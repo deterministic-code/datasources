@@ -10,7 +10,6 @@ use crate::generated::repositories::skillTreesRepository::SkillTreesRepository;
 use crate::generated::repositories::skillsRepository::SkillsRepository;
 use crate::generated::repositories::usersRepository::UsersRepository;
 use crate::json_object::JsonObjectSerializer;
-use crate::{Category, Contact, Game, GameState, Item, ItemLink, Review, Skill, User};
 use datasources::{
     Connection, CRUDRepository, DatasourceError, EnrichmentSelection, Entity, Expression, Identifier,
     IReadonlyRepository, Operator, ReadonlyRepositoryMappingOptions, Value, Where,
