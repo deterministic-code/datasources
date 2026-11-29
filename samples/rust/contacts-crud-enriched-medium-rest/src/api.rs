@@ -87,7 +87,7 @@ impl Api {
         if self.contacts.read_single_where(&by, None).await?.is_none() {
             return Ok(empty(404));
         }
-        let mut contact = read(body)?;
+        let mut contact: Contact = read(body)?;
         contact.id = i32::try_from(id).map_err(|_| ApiError::bad("id is required"))?;
         self.contacts.update(contact, None).await?;
         Ok(ok(200, &self.contacts.read_single_where(&by, None).await?.unwrap_or_default())?)
@@ -122,7 +122,7 @@ impl Api {
         if self.groups_repo.read_single_where(&by, None).await?.is_none() {
             return Ok(empty(404));
         }
-        let mut group = read(body)?;
+        let mut group: ContactGroup = read(body)?;
         group.id = i32::try_from(id).map_err(|_| ApiError::bad("id is required"))?;
         self.groups_repo.update(group, None).await?;
         Ok(ok(200, &self.groups_repo.read_single_where(&by, None).await?.unwrap_or_default())?)
