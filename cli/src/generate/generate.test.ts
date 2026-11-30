@@ -1629,7 +1629,7 @@ types:
     expect(text).not.toContain("public CategoriesRepository Category");
     const types = await deterministic.generateTypes({ dialect: "csharp", reader: memoryReader(files), settings });
     const category = textOf(types, "View/Category.cs");
-    expect(category).toContain("public record class Category");
+    expect(category).toContain("public class Category");
     expect(category).toContain("public Category? Parent");
     expect(category).not.toContain("ParentId");
     expect(category).not.toContain(": Backend.Types.Datasource.CategoryBase");

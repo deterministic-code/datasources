@@ -171,11 +171,15 @@ fn row_from_peek(value: Peek<'_, '_>) -> Option<Row> {
     let st = value.into_struct().ok()?;
     let mut row = Row::new();
     for (field, cell) in st.fields() {
-        if !is_column(field.shape()) {
+        if is_column(field.shape()) {
+            if let Some(value) = peek_value(cell).filter(|value| *value != Value::Null) {
+                row.insert(field.name.to_string(), value);
+            }
             continue;
         }
-        if let Some(value) = peek_value(cell).filter(|value| *value != Value::Null) {
-            row.insert(field.name.to_string(), value);
+        let nested = payload_from_peek(cell);
+        if !nested.is_empty() {
+            row.insert(field.name.to_string(), encode_rows(&nested));
         }
     }
     Some(row)
@@ -241,14 +245,19 @@ fn unwrap_peek<'mem, 'facet>(value: Peek<'mem, 'facet>) -> Peek<'mem, 'facet> {
     value
 }
 
+pub(crate) fn nested_rows_from_peek(value: Peek<'_, '_>) -> Vec<Row> {
+    payload_from_peek(value)
+}
+
 fn payload_from_peek(value: Peek<'_, '_>) -> Vec<Row> {
+    let value = unwrap_peek(value);
     if let Ok(list) = value.into_list() {
         return list.iter().filter_map(row_from_peek).collect();
     }
     if let Ok(map) = value.into_map() {
         return map.iter().map(|(key, value)| row_from_map_entry(key, value)).collect();
     }
-    match row_from_peek(unwrap_peek(value)) {
+    match row_from_peek(value) {
         Some(row) => vec![row],
         None => Vec::new(),
     }
@@ -388,6 +397,13 @@ fn set_row_field<'a>(
             field.shape(),
             true,
         ),
+        (false, Some(cell)) => set_destination(
+            partial.begin_field(field.name).map_err(reflect)?,
+            field.shape(),
+            decode_rows(Some(cell)),
+        )?
+        .end()
+        .map_err(reflect),
         _ => partial.set_nth_field_to_default(index).map_err(reflect),
     }
 }
@@ -475,6 +491,59 @@ mod tests {
         let copied = set_payload_on_struct(&House::default(), "kids", rows).unwrap();
         assert_eq!(copied.kids[0].label, "a");
         assert_eq!(copied.kids[0].id, 2);
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Facet)]
+    struct PlayUserRow {
+        id: i64,
+        user_id: i64,
+        settings: std::collections::HashMap<String, String>,
+        events: Vec<Kid>,
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Facet)]
+    struct PlayRow {
+        id: i64,
+        users: Vec<PlayUserRow>,
+        user_events: Vec<Kid>,
+    }
+
+    impl SchemaObject for PlayUserRow {}
+    impl SchemaObject for PlayRow {}
+
+    #[test]
+    fn struct_payload_keeps_nested_list_and_map_on_a_list_child() {
+        let play = PlayRow {
+            id: 1,
+            users: vec![PlayUserRow {
+                id: 2,
+                user_id: 9,
+                settings: std::collections::HashMap::from([("theme".into(), "dark".into())]),
+                events: vec![Kid {
+                    id: 3,
+                    label: "join".into(),
+                    extra: None,
+                }],
+            }],
+            user_events: vec![Kid {
+                id: 3,
+                label: "join".into(),
+                extra: None,
+            }],
+        };
+        let rows = payload_from_struct(&play, "users");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get("id"), Some(&Value::from(2_i64)));
+        let nested_events = crate::default_write_enrichment_strategy::decode_rows(rows[0].get("events"));
+        assert_eq!(nested_events.len(), 1);
+        assert_eq!(nested_events[0].get("id"), Some(&Value::from(3_i64)));
+        let nested_settings = crate::default_write_enrichment_strategy::decode_rows(rows[0].get("settings"));
+        assert_eq!(nested_settings.len(), 1);
+        assert_eq!(nested_settings[0].get("key"), Some(&Value::from("theme")));
+        let copied = set_payload_on_struct(&PlayRow::default(), "users", rows).unwrap();
+        assert_eq!(copied.users[0].id, 2);
+        assert_eq!(copied.users[0].events[0].id, 3);
+        assert_eq!(copied.users[0].settings.get("theme").map(String::as_str), Some("dark"));
     }
 
     #[derive(Clone, Debug, Default, PartialEq, Facet)]

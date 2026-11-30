@@ -1,19 +1,27 @@
 import "../generated/repositories/repositoryRegistry.ts";
 import "./datasources-register.ts";
 import { Datasource, Operator, Where } from "@deterministic-code/datasources";
+import { AddressesRepository } from "../generated/repositories/addressesRepository.ts";
 import { CategoriesRepository } from "../generated/repositories/categoriesRepository.ts";
+import { ContactPreferencesRepository } from "../generated/repositories/contactPreferencesRepository.ts";
+import { ContactSettingsRepository } from "../generated/repositories/contactSettingsRepository.ts";
 import { ContactSourcesRepository } from "../generated/repositories/contactSourcesRepository.ts";
 import { ContactsRepository } from "../generated/repositories/contactsRepository.ts";
+import { GameSettingsRepository } from "../generated/repositories/gameSettingsRepository.ts";
 import { GameStatesRepository } from "../generated/repositories/gameStatesRepository.ts";
 import { GamesRepository } from "../generated/repositories/gamesRepository.ts";
 import { GroupsRepository } from "../generated/repositories/groupsRepository.ts";
 import { ItemGraphsRepository } from "../generated/repositories/itemGraphsRepository.ts";
 import { ItemLinksRepository } from "../generated/repositories/itemLinksRepository.ts";
 import { ItemsRepository } from "../generated/repositories/itemsRepository.ts";
+import { PhonesRepository } from "../generated/repositories/phonesRepository.ts";
 import { ReviewsRepository } from "../generated/repositories/reviewsRepository.ts";
 import { RolesRepository } from "../generated/repositories/rolesRepository.ts";
 import { SkillsRepository } from "../generated/repositories/skillsRepository.ts";
 import { SkillTreesRepository } from "../generated/repositories/skillTreesRepository.ts";
+import { UserGroupsRepository } from "../generated/repositories/userGroupsRepository.ts";
+import { UserRolesRepository } from "../generated/repositories/userRolesRepository.ts";
+import { UserSettingsRepository } from "../generated/repositories/userSettingsRepository.ts";
 import { UsersRepository } from "../generated/repositories/usersRepository.ts";
 import type { Group } from "../generated/types/datasource/group.ts";
 import type { Role } from "../generated/types/datasource/role.ts";
@@ -54,6 +62,23 @@ const user = await call(api, "POST", "/users", {
 const userId = user.id;
 const listed = await call(api, "GET", "/users?username=ada", undefined, 200);
 if (!Array.isArray(listed) || listed.length !== 1) throw new Error("get users username");
+{
+  const usersRepo = new UsersRepository(connection);
+  const settingsRepo = new UserSettingsRepository(connection);
+  const rolesRepo = new UserRolesRepository(connection);
+  const groupsRepo = new UserGroupsRepository(connection);
+  const byUser = new Where(new Operator.Equals("userId", userId));
+  const settingIds = keys(await collect(settingsRepo.read(byUser)), (row) => [row.id, row.uuid]);
+  const roleIds = keys(await collect(rolesRepo.read(byUser)), (row) => [row.id, row.uuid]);
+  const groupIds = keys(await collect(groupsRepo.read(byUser)), (row) => [row.id, row.uuid]);
+  const userRow = await usersRepo.readSingleById(userId);
+  if (userRow == null) throw new Error("user row");
+  userRow.username = "ada-keep";
+  await usersRepo.update(userRow);
+  same("user_settings", settingIds, await collect(settingsRepo.read(byUser)), (row) => [row.id, row.uuid]);
+  same("user_roles", roleIds, await collect(rolesRepo.read(byUser)), (row) => [row.id, row.uuid]);
+  same("user_groups", groupIds, await collect(groupsRepo.read(byUser)), (row) => [row.id, row.uuid]);
+}
 await call(api, "PUT", `/users?id=${userId}`, {
   username: "ada-byron",
   password: "secret",
@@ -74,6 +99,15 @@ if (!Array.isArray(roots) || roots.length !== 1 || roots[0].id !== rootId) throw
 const children = await call(api, "GET", `/categories?categoryId=${rootId}`, undefined, 200);
 if (!Array.isArray(children) || children.length !== 1 || children[0].id !== childId) throw new Error("get category children");
 if (children[0].parent?.id !== rootId || children[0].parent?.name !== "arcade") throw new Error("read nested parent");
+{
+  const categoriesRepo = new CategoriesRepository(connection);
+  const category = await categoriesRepo.readSingleById(childId);
+  if (category == null) throw new Error("category row");
+  category.description = "kept";
+  await categoriesRepo.update(category);
+  const loaded = await categoriesRepo.readSingleById(childId);
+  if (loaded?.parent?.id !== rootId) throw new Error("category parent id");
+}
 
 const game = await call(api, "POST", "/games", {
   name: "star",
@@ -84,6 +118,17 @@ const game = await call(api, "POST", "/games", {
 }, 201);
 const gameId = game.id;
 await call(api, "GET", `/games?id=${gameId}`, undefined, 200);
+{
+  const gamesRepo = new GamesRepository(connection);
+  const settingsRepo = new GameSettingsRepository(connection);
+  const byGame = new Where(new Operator.Equals("gameId", gameId));
+  const settingIds = keys(await collect(settingsRepo.read(byGame)), (row) => [row.id, row.uuid]);
+  const gameRow = await gamesRepo.readSingleById(gameId);
+  if (gameRow == null) throw new Error("game row");
+  gameRow.location = "dock";
+  await gamesRepo.update(gameRow);
+  same("game_settings", settingIds, await collect(settingsRepo.read(byGame)), (row) => [row.id, row.uuid]);
+}
 await call(api, "PUT", `/games?id=${gameId}`, {
   name: "star-2",
   description: "space",
@@ -116,6 +161,26 @@ const contact = await call(api, "POST", "/contacts", {
 const contactId = contact.id;
 const created = await call(api, "GET", `/contacts?id=${contactId}`, undefined, 200);
 requireAdaChildren(created, "Home", "London", "555-0100");
+{
+  const contactsRepo = new ContactsRepository(connection);
+  const addressesRepo = new AddressesRepository(connection);
+  const phonesRepo = new PhonesRepository(connection);
+  const settingsRepo = new ContactSettingsRepository(connection);
+  const prefsRepo = new ContactPreferencesRepository(connection);
+  const byContact = new Where(new Operator.Equals("contactId", contactId));
+  const addressIds = keys(await collect(addressesRepo.read(byContact)), (row) => [row.id, row.uuid]);
+  const phoneIds = keys(await collect(phonesRepo.read(byContact)), (row) => [row.id, row.uuid]);
+  const settingIds = keys(await collect(settingsRepo.read(byContact)), (row) => [row.id, row.uuid]);
+  const prefIds = keys(await collect(prefsRepo.read(byContact)), (row) => [row.id, row.uuid]);
+  const loadedContact = await contactsRepo.readSingleById(contactId);
+  if (loadedContact == null) throw new Error("contact row");
+  loadedContact.notes = "kept";
+  await contactsRepo.update(loadedContact);
+  same("addresses", addressIds, await collect(addressesRepo.read(byContact)), (row) => [row.id, row.uuid]);
+  same("phones", phoneIds, await collect(phonesRepo.read(byContact)), (row) => [row.id, row.uuid]);
+  same("contact_settings", settingIds, await collect(settingsRepo.read(byContact)), (row) => [row.id, row.uuid]);
+  same("contact_preferences", prefIds, await collect(prefsRepo.read(byContact)), (row) => [row.id, row.uuid]);
+}
 if (contactRow(created).contactSourceName !== source.name) throw new Error("contact source name");
 if (addressByLine1(contactRow(created), "1 Strand").addressTypeName !== "Work")
   throw new Error("create work address");
@@ -183,6 +248,21 @@ for (const target of [
   await call(api, "DELETE", target, undefined, 204);
   await call(api, "DELETE", target, undefined, 404);
   await call(api, "PUT", target, {}, 404);
+}
+
+async function collect<T>(rows: AsyncIterable<T>): Promise<T[]> {
+  const collected: T[] = [];
+  for await (const row of rows) collected.push(row);
+  return collected;
+}
+
+function keys<T>(rows: T[], key: (row: T) => [number, string]): [number, string][] {
+  return rows.map(key).sort((left, right) => left[0] - right[0]);
+}
+
+function same<T>(name: string, before: [number, string][], rows: T[], key: (row: T) => [number, string]) {
+  const after = keys(rows, key);
+  if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error(`${name} ids`);
 }
 
 async function call(api: Api, method: string, target: string, body: object | undefined, status: number) {

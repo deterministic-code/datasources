@@ -14,6 +14,7 @@ public sealed class DefaultUpdateEnrichmentStrategy<T> : UpdateEnrichmentStrateg
             foreach (var pair in enrichment.Pairs())
                 Stamp(related, pair.RelatedKey, Get(parent, pair.SourceProperty));
         var keys = writer.Ids;
+        StampDictionaryIdentity(enrichment, payload, existing, keys);
         var keep = payload.Where(row => HasKey(row, keys)).Select(row => KeyOf(row, keys)).ToHashSet();
         foreach (var row in existing.Where(row => !keep.Contains(KeyOf(row, keys))))
             await writer.Delete(row, DeleteEnrichmentStrategy<T>.ChildrenWhere(writer, enrichment, parent));
@@ -54,4 +55,31 @@ public sealed class DefaultUpdateEnrichmentStrategy<T> : UpdateEnrichmentStrateg
             await writer.Create(row);
         }
     }
+
+    static void StampDictionaryIdentity<TChild>(
+        Enrichment enrichment,
+        IReadOnlyList<TChild> related,
+        List<TChild> existing,
+        IReadOnlyList<string> ids)
+        where TChild : new()
+    {
+        if (enrichment.Type is not EnrichmentPropertyType.Dictionary) return;
+        var keyName = EnrichmentCells.MapKey(enrichment);
+        foreach (var child in related)
+        {
+            if (HasKey(child, ids)) continue;
+            var key = Text(Value.From(Get(child, keyName)));
+            var stored = existing.FirstOrDefault(row => Text(Value.From(Get(row, keyName))) == key);
+            if (stored is null) continue;
+            foreach (var name in IdentityNames(ids))
+            {
+                if (Get(stored, name) is not { } value) continue;
+                if (child is System.Collections.IDictionary || child!.GetType().GetProperty(name) is not null)
+                    Set(child, name, value);
+            }
+        }
+    }
+
+    static IEnumerable<string> IdentityNames(IReadOnlyList<string> ids) =>
+        ids.Concat(["Uuid", "uuid", "Created", "created", "Version", "version"]).Distinct();
 }
