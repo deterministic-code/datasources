@@ -93,6 +93,9 @@ mod bulk_write_enrichment;
 #[path = "../tests/tree_graph_enrichment.rs"]
 mod tree_graph_enrichment;
 #[cfg(test)]
+#[path = "../tests/nested_child_update.rs"]
+mod nested_child_update;
+#[cfg(test)]
 #[path = "../tests/mapping_cell.rs"]
 mod mapping_cell;
 #[cfg(test)]

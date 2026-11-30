@@ -1,4 +1,4 @@
-import { enrichmentMatches } from "./Enrichment.ts";
+import { dictionaryMapKey, enrichmentMatches } from "./Enrichment.ts";
 import { DatasourceError } from "./DatasourceError.ts";
 import { DeleteEnrichmentStrategy } from "./DeleteEnrichmentStrategy.ts";
 import type { Enrichment } from "./Enrichment.ts";
@@ -22,6 +22,7 @@ export class DefaultUpdateEnrichmentStrategy<T> extends UpdateEnrichmentStrategy
       for (const match of enrichmentMatches(enrichment))
         this.stampCell(related, match.relatedKey, this.getCell(parent, match.sourceProperty));
     const keys = this.namesOf(writer, rows[0] ?? existing[0] ?? {} as TChild);
+    this.stampDictionaryIdentity(enrichment, rows, existing, keys);
     const keep = new Set(rows.filter((row) => this.hasKey(row, keys)).map((row) => this.keyOf(row, keys)));
     for (const row of existing.filter((row) => !keep.has(this.keyOf(row, keys))))
       await writer.delete(row, DeleteEnrichmentStrategy.childrenWhere(writer, enrichment, parent));
@@ -58,4 +59,35 @@ export class DefaultUpdateEnrichmentStrategy<T> extends UpdateEnrichmentStrategy
       await writer.create({ [association.parent]: parentKey, [association.related]: id } as TChild);
     }
   }
+
+  private stampDictionaryIdentity<TChild extends object>(
+    enrichment: Enrichment,
+    related: TChild[],
+    existing: TChild[],
+    ids: readonly string[],
+  ): void {
+    if (enrichment.type !== "dictionary") return;
+    const keyName = dictionaryMapKey(enrichment);
+    for (const child of related) {
+      if (this.hasKey(child, ids)) continue;
+      const key = String(this.getCell(child, keyName) ?? "");
+      const stored = existing.find((row) => String(this.getCell(row, keyName) ?? "") === key);
+      if (!stored) continue;
+      for (const name of identityNames(ids)) {
+        const value = this.getCell(stored, name);
+        if (value === undefined) continue;
+        Object.assign(child, { [name]: value });
+      }
+    }
+  }
 }
+
+const identityNames = (ids: readonly string[]): string[] => [
+  ...ids,
+  "uuid",
+  "Uuid",
+  "created",
+  "Created",
+  "version",
+  "Version",
+];

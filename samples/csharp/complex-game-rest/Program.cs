@@ -1,7 +1,12 @@
 using System.Text.Json;
 using Backend.Types.Datasource;
+using Backend.Types.View;
 using ComplexGameRest;
 using Datasources;
+using Category = Backend.Types.View.Category;
+using Contact = Backend.Types.View.Contact;
+using Game = Backend.Types.View.Game;
+using User = Backend.Types.View.User;
 
 await using var ds = Datasource.Default;
 var connection = await ds.CreateConnection();
@@ -37,6 +42,21 @@ var user = await Call(api, "POST", "/users", Json(new
 var userId = user.GetProperty("id").GetInt64();
 var listed = await Call(api, "GET", "/users?username=ada", null, 200);
 if (listed.GetArrayLength() != 1) throw new InvalidOperationException("get users username");
+{
+    var usersRepo = new UsersRepository(connection);
+    var settingsRepo = new UserSettingsRepository(connection);
+    var rolesRepo = new UserRolesRepository(connection);
+    var groupsRepo = new UserGroupsRepository(connection);
+    var settingIds = Keys(await Collect(settingsRepo.Read(new Where(new Datasources.Operator.Equals("UserId", userId)))), row => (row.Id, row.Uuid));
+    var roleIds = Keys(await Collect(rolesRepo.Read(new Where(new Datasources.Operator.Equals("UserId", userId)))), row => (row.Id, row.Uuid));
+    var groupIds = Keys(await Collect(groupsRepo.Read(new Where(new Datasources.Operator.Equals("UserId", userId)))), row => (row.Id, row.Uuid));
+    var userRow = await usersRepo.ReadSingleById(userId) ?? throw new InvalidOperationException("user row");
+    userRow.Username = "ada-keep";
+    await usersRepo.Update(userRow);
+    Same("user_settings", settingIds, await Collect(settingsRepo.Read(new Where(new Datasources.Operator.Equals("UserId", userId)))), row => (row.Id, row.Uuid));
+    Same("user_roles", roleIds, await Collect(rolesRepo.Read(new Where(new Datasources.Operator.Equals("UserId", userId)))), row => (row.Id, row.Uuid));
+    Same("user_groups", groupIds, await Collect(groupsRepo.Read(new Where(new Datasources.Operator.Equals("UserId", userId)))), row => (row.Id, row.Uuid));
+}
 await Call(api, "PUT", $"/users?id={userId}", Json(new
 {
     username = "ada-byron",
@@ -63,6 +83,14 @@ if (children.GetArrayLength() != 1 || children[0].GetProperty("id").GetInt64() !
 if (children[0].GetProperty("parent").GetProperty("id").GetInt64() != rootId
     || children[0].GetProperty("parent").GetProperty("name").GetString() != "arcade")
     throw new InvalidOperationException("read nested parent");
+{
+    var categoriesRepo = new CategoriesRepository(connection);
+    var category = await categoriesRepo.ReadSingleById(childId) ?? throw new InvalidOperationException("category row");
+    category.Description = "kept";
+    await categoriesRepo.Update(category);
+    var loadedCategory = await categoriesRepo.ReadSingleById(childId) ?? throw new InvalidOperationException("category after");
+    if (loadedCategory.Parent?.Id != rootId) throw new InvalidOperationException("category parent id");
+}
 
 var game = await Call(api, "POST", "/games", Json(new
 {
@@ -74,6 +102,15 @@ var game = await Call(api, "POST", "/games", Json(new
 }), 201);
 var gameId = game.GetProperty("id").GetInt64();
 await Call(api, "GET", $"/games?id={gameId}", null, 200);
+{
+    var gamesRepo = new GamesRepository(connection);
+    var settingsRepo = new GameSettingsRepository(connection);
+    var settingIds = Keys(await Collect(settingsRepo.Read(new Where(new Datasources.Operator.Equals("GameId", gameId)))), row => (row.Id, row.Uuid));
+    var gameRow = await gamesRepo.ReadSingleById(gameId) ?? throw new InvalidOperationException("game row");
+    gameRow.Location = "dock";
+    await gamesRepo.Update(gameRow);
+    Same("game_settings", settingIds, await Collect(settingsRepo.Read(new Where(new Datasources.Operator.Equals("GameId", gameId)))), row => (row.Id, row.Uuid));
+}
 await Call(api, "PUT", $"/games?id={gameId}", Json(new
 {
     name = "star-2",
@@ -109,6 +146,24 @@ var contact = await Call(api, "POST", "/contacts", Json(new
 var contactId = contact.GetProperty("id").GetInt64();
 var created = await Call(api, "GET", $"/contacts?id={contactId}", null, 200);
 RequireAdaChildren(created, "Home", "London", "555-0100");
+{
+    var contactsRepo = new ContactsRepository(connection);
+    var addressesRepo = new AddressesRepository(connection);
+    var phonesRepo = new PhonesRepository(connection);
+    var settingsRepo = new ContactSettingsRepository(connection);
+    var prefsRepo = new ContactPreferencesRepository(connection);
+    var addressIds = Keys(await Collect(addressesRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+    var phoneIds = Keys(await Collect(phonesRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+    var settingIds = Keys(await Collect(settingsRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+    var prefIds = Keys(await Collect(prefsRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+    var contactRow = await contactsRepo.ReadSingleById(contactId) ?? throw new InvalidOperationException("contact row");
+    contactRow.Notes = "kept";
+    await contactsRepo.Update(contactRow);
+    Same("addresses", addressIds, await Collect(addressesRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+    Same("phones", phoneIds, await Collect(phonesRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+    Same("contact_settings", settingIds, await Collect(settingsRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+    Same("contact_preferences", prefIds, await Collect(prefsRepo.Read(new Where(new Datasources.Operator.Equals("ContactId", contactId)))), row => (row.Id, row.Uuid));
+}
 if (AddressByLine1(ContactRow(created), "1 Strand").GetProperty("addressTypeName").GetString() != "Work")
     throw new InvalidOperationException("create work address");
 var engine = AddressByLine1(ContactRow(created), "12 Analytical Engine");
@@ -190,6 +245,22 @@ foreach (var target in new[]
     await Call(api, "DELETE", target, null, 204);
     await Call(api, "DELETE", target, null, 404);
     await Call(api, "PUT", target, "{}", 404);
+}
+
+static async Task<List<T>> Collect<T>(IAsyncEnumerable<T> rows)
+{
+    var collected = new List<T>();
+    await foreach (var row in rows) collected.Add(row);
+    return collected;
+}
+
+static List<(long Id, Guid Uuid)> Keys<T>(IEnumerable<T> rows, Func<T, (long Id, Guid Uuid)> key) =>
+    [.. rows.Select(key).OrderBy(pair => pair.Id)];
+
+static void Same<T>(string name, List<(long Id, Guid Uuid)> before, IEnumerable<T> rows, Func<T, (long Id, Guid Uuid)> key)
+{
+    var after = Keys(rows, key);
+    if (!before.SequenceEqual(after)) throw new InvalidOperationException($"{name} ids");
 }
 
 static JsonElement ContactRow(JsonElement listed)

@@ -1,5 +1,7 @@
 use crate::converters::type_converter::TypeConverter;
 use crate::datasource_error::DatasourceError;
+use crate::default_write_enrichment_strategy::encode_rows;
+use crate::enrichment_fields::nested_rows_from_peek;
 use crate::mappers::{IdentityMapper, Mapper};
 use crate::result::Result;
 use crate::row::Row;
@@ -136,14 +138,18 @@ impl<T: SchemaObject> TypeConverter<T, Row> for MetaDataRowTypeConverter<T> {
     fn reverse_convert(&self, to: &T) -> Result<Row> {
         let mut row = Row::new();
         for (field, value) in Peek::new(to).into_struct().map_err(reflect)?.fields() {
-            if !is_column(field.shape()) {
+            if is_column(field.shape()) {
+                if let Some(cell) = peek_value(value) {
+                    row.insert(
+                        field.name.to_string(),
+                        self.converted(field.name, cell, true)?,
+                    );
+                }
                 continue;
             }
-            if let Some(cell) = peek_value(value) {
-                row.insert(
-                    field.name.to_string(),
-                    self.converted(field.name, cell, true)?,
-                );
+            let nested = nested_rows_from_peek(value);
+            if !nested.is_empty() {
+                row.insert(field.name.to_string(), encode_rows(&nested));
             }
         }
         Ok(row)

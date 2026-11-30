@@ -1,7 +1,8 @@
 use complex_game_rest::{
     register, Api, Category, Contact, Game, GameState, Group, Repositories, Review, Role, User,
 };
-use datasources::{default, DatasourceError, Operator, Result, Where};
+use datasources::{default, DatasourceError, Operator, Result, Where, Value as Cell};
+use futures_util::TryStreamExt;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -30,6 +31,17 @@ async fn main() -> Result<()> {
     let listed = call(&api, "GET", "/users?username=ada", None, 200).await?;
     if listed.as_array().map(Vec::len) != Some(1) {
         return Err(DatasourceError::message("get users username"));
+    }
+    {
+        let setting_ids = keyed_ids(ds.user_settings().read_where(&Where::new(Operator::equals("user_id", Cell::from(user_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let role_ids = keyed_ids(ds.user_roles().read_where(&Where::new(Operator::equals("user_id", Cell::from(user_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let group_ids = keyed_ids(ds.user_groups().read_where(&Where::new(Operator::equals("user_id", Cell::from(user_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let mut user = ds.users().read_single_by_id(&Cell::Int(user_id)).await?.ok_or_else(|| DatasourceError::message("user row"))?;
+        user.username = "ada-keep".into();
+        ds.users().update(user, None).await?;
+        same_ids("user_settings", setting_ids, ds.user_settings().read_where(&Where::new(Operator::equals("user_id", Cell::from(user_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        same_ids("user_roles", role_ids, ds.user_roles().read_where(&Where::new(Operator::equals("user_id", Cell::from(user_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        same_ids("user_groups", group_ids, ds.user_groups().read_where(&Where::new(Operator::equals("user_id", Cell::from(user_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
     }
     call(&api, "PUT", &format!("/users?id={user_id}"), Some(json(&[
         ("username", Value::String("ada-byron".into())),
@@ -65,6 +77,16 @@ async fn main() -> Result<()> {
     if children[0]["parent"]["id"] != root_id || children[0]["parent"]["name"] != "arcade" {
         return Err(DatasourceError::message("read nested parent"));
     }
+    {
+        let mut category = ds.categories().read_single_by_id(&Cell::Int(child_id)).await?.ok_or_else(|| DatasourceError::message("category row"))?;
+        category.description = "kept".into();
+        ds.categories().update(category, None).await?;
+        let loaded = ds.categories().read_single_by_id(&Cell::Int(child_id)).await?.ok_or_else(|| DatasourceError::message("category after"))?;
+        let parent = loaded.parent.as_deref().ok_or_else(|| DatasourceError::message("category parent"))?;
+        if parent.id != root_id {
+            return Err(DatasourceError::message("category parent id"));
+        }
+    }
 
     let game = call(&api, "POST", "/games", Some(json(&[
         ("name", Value::String("star".into())),
@@ -75,6 +97,13 @@ async fn main() -> Result<()> {
     ])), 201).await?;
     let game_id = game["id"].as_i64().ok_or_else(|| DatasourceError::message("game id"))?;
     call(&api, "GET", &format!("/games?id={game_id}"), None, 200).await?;
+    {
+        let setting_ids = keyed_ids(ds.game_settings().read_where(&Where::new(Operator::equals("game_id", Cell::from(game_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let mut game_row = ds.games().read_single_by_id(&Cell::Int(game_id)).await?.ok_or_else(|| DatasourceError::message("game row"))?;
+        game_row.location = "dock".into();
+        ds.games().update(game_row, None).await?;
+        same_ids("game_settings", setting_ids, ds.game_settings().read_where(&Where::new(Operator::equals("game_id", Cell::from(game_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+    }
     call(&api, "PUT", &format!("/games?id={game_id}"), Some(json(&[
         ("name", Value::String("star-2".into())),
         ("description", Value::String("space".into())),
@@ -140,6 +169,19 @@ async fn main() -> Result<()> {
     let contact_id = contact["id"].as_i64().ok_or_else(|| DatasourceError::message("contact id"))?;
     let created = call(&api, "GET", &format!("/contacts?id={contact_id}"), None, 200).await?;
     require_ada_children(&created, "Home", "London", "555-0100")?;
+    {
+        let address_ids = keyed_ids(ds.addresses().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let phone_ids = keyed_ids(ds.phones().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let setting_ids = keyed_ids(ds.contact_settings().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let pref_ids = keyed_ids(ds.contact_preferences().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        let mut contact_row = ds.contacts().read_single_by_id(&Cell::Int(contact_id)).await?.ok_or_else(|| DatasourceError::message("contact row"))?;
+        contact_row.notes = Some("kept".into());
+        ds.contacts().update(contact_row, None).await?;
+        same_ids("addresses", address_ids, ds.addresses().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        same_ids("phones", phone_ids, ds.phones().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        same_ids("contact_settings", setting_ids, ds.contact_settings().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+        same_ids("contact_preferences", pref_ids, ds.contact_preferences().read_where(&Where::new(Operator::equals("contact_id", Cell::from(contact_id))), None).try_collect::<Vec<_>>().await?, |row| (row.id, row.uuid))?;
+    }
     if address_by_line1(contact_row(&created)?, "1 Strand")?["address_type_name"] != "Work" {
         return Err(DatasourceError::message("create work address"));
     }
@@ -235,6 +277,28 @@ async fn main() -> Result<()> {
         call(&api, "PUT", &target, Some("{}".into()), 404).await?;
     }
     let _ = (User::default(), Game::default(), Category::default(), Review::default(), GameState::default(), Contact::default());
+    Ok(())
+}
+
+fn keyed_ids<T>(
+    rows: Vec<T>,
+    key: impl Fn(&T) -> (i64, datasources::uuid::Uuid),
+) -> Result<Vec<(i64, datasources::uuid::Uuid)>> {
+    let mut ids: Vec<_> = rows.iter().map(key).collect();
+    ids.sort_by_key(|(id, _)| *id);
+    Ok(ids)
+}
+
+fn same_ids<T>(
+    name: &str,
+    before: Vec<(i64, datasources::uuid::Uuid)>,
+    rows: Vec<T>,
+    key: impl Fn(&T) -> (i64, datasources::uuid::Uuid),
+) -> Result<()> {
+    let after = keyed_ids(rows, key)?;
+    if before != after {
+        return Err(DatasourceError::message(format!("{name} ids")));
+    }
     Ok(())
 }
 

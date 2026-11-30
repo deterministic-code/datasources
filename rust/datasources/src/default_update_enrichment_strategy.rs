@@ -66,6 +66,7 @@ pub(crate) async fn update_children_with<T: Entity, TChild: Entity>(
         }
     }
     let ids = writer.id_names();
+    stamp_dictionary_identity(enrichment, &mut related, &existing, &ids)?;
     let keep: HashSet<String> = related.iter().filter_map(|child| child_key(child, &ids)).collect();
     let clause = children_where(writer, enrichment, parent);
     let by_parent = predicate(&clause);
@@ -157,6 +158,43 @@ pub(crate) async fn update_linked_with<T: Entity, TLink: Entity>(
         writer.create(row).await?;
     }
     Ok(())
+}
+
+fn stamp_dictionary_identity<TChild: Entity>(
+    enrichment: &Enrichment,
+    related: &mut [TChild],
+    existing: &[TChild],
+    ids: &[String],
+) -> Result<()> {
+    if enrichment.r#type != crate::EnrichmentPropertyType::Dictionary {
+        return Ok(());
+    }
+    let key_name = enrichment.map_key()?;
+    for child in related {
+        if child_key(child, ids).is_some() {
+            continue;
+        }
+        let key = dict_key(child, key_name);
+        let Some(stored) = existing.iter().find(|row| dict_key(*row, key_name) == key) else {
+            continue;
+        };
+        for name in identity_names(ids) {
+            if let Some(value) = stored.cell(&name) {
+                set(child, &name, value)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn identity_names(ids: &[String]) -> Vec<String> {
+    let mut names = ids.to_vec();
+    for extra in ["uuid", "Uuid", "created", "Created", "version", "Version"] {
+        if !names.iter().any(|name| name == extra) {
+            names.push((*extra).into());
+        }
+    }
+    names
 }
 
 fn child_key<TChild: Entity>(child: &TChild, ids: &[String]) -> Option<String> {
