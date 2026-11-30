@@ -252,6 +252,7 @@ fn write_value<'a>(
         Value::Uuid(id) => partial.set(*id),
         Value::Decimal(number) => partial.set(*number),
         Value::Binary(bytes) => partial.set(bytes.clone()),
+        Value::Rows(_) => partial.set_default(),
         Value::Null if shape.type_identifier.contains("DateTime") => {
             partial.set(chrono::DateTime::<chrono::Utc>::default())
         }
@@ -312,6 +313,20 @@ fn coerced(cell: &Value, shape: &'static Shape, coerce_id: bool) -> Option<Value
         (Value::Int(n), ScalarType::I32) if coerce_id => Some(Value::Int(*n)),
         (Value::Int(n), ScalarType::I64) => Some(Value::Int(*n)),
         (Value::Int(n), ScalarType::Bool) => Some(Value::Bool(*n != 0)),
+        (Value::Text(text), ScalarType::I64) => text.parse::<i64>().ok().map(Value::Int),
+        (Value::Text(text), ScalarType::I32) => text
+            .parse::<i32>()
+            .ok()
+            .map(|number| Value::Int(number.into())),
+        (Value::Text(text), ScalarType::U32) => text
+            .parse::<u32>()
+            .ok()
+            .map(|number| Value::Int(number.into())),
+        (Value::Text(text), ScalarType::Bool) => match text.as_str() {
+            "true" => Some(Value::Bool(true)),
+            "false" => Some(Value::Bool(false)),
+            _ => None,
+        },
         (Value::Uuid(id), ScalarType::String) => Some(Value::from(id.to_string())),
         _ => None,
     }
@@ -477,6 +492,33 @@ mod tests {
     }
 
     impl SchemaObject for Flag {}
+
+    #[derive(Clone, Debug, Default, PartialEq, Facet)]
+    struct Count {
+        n: i64,
+        code: String,
+    }
+
+    impl SchemaObject for Count {}
+
+    #[test]
+    fn coerces_text_to_integer_and_keeps_string() {
+        let converter = MetaDataRowTypeConverter::<Count>::new();
+        let count = TypeConverter::<Count, Row>::convert(
+            &converter,
+            &record(&[("n", Value::from("007")), ("code", Value::from("007"))]),
+        )
+        .unwrap();
+        assert_eq!(count.n, 7);
+        assert_eq!(count.code, "007");
+        let plus = TypeConverter::<Count, Row>::convert(
+            &converter,
+            &record(&[("n", Value::from("+5")), ("code", Value::from("+5"))]),
+        )
+        .unwrap();
+        assert_eq!(plus.n, 5);
+        assert_eq!(plus.code, "+5");
+    }
 
     #[test]
     fn coerces_int_to_bool() {

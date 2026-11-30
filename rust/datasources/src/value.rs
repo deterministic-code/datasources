@@ -13,6 +13,7 @@ pub enum Value {
     Uuid(Uuid),
     Decimal(Decimal),
     Binary(Vec<u8>),
+    Rows(Vec<std::collections::HashMap<String, Value>>),
 }
 
 impl Value {
@@ -33,6 +34,7 @@ impl Value {
             Value::Binary(bytes) => {
                 base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes)
             }
+            Value::Rows(_) => String::new(),
         }
     }
 }

@@ -443,16 +443,16 @@ mod users_view_roles {
     }
 
     fn role_names(value: &Value) -> Vec<String> {
-        value
-            .wire_text()
-            .split('|')
-            .filter(|part| !part.is_empty())
-            .filter_map(|part| {
-                part.split(',')
-                    .find_map(|field| field.strip_prefix("Name="))
-                    .map(str::to_string)
-            })
+        datasources::decode_rows(Some(value))
+            .into_iter()
+            .filter_map(|row| row.get("Name").map(Value::wire_text))
             .collect()
+    }
+
+    fn role_has_user(value: &Value, user_id: &str) -> bool {
+        datasources::decode_rows(Some(value))
+            .iter()
+            .any(|row| row.get("UserId").map(Value::wire_text).as_deref() == Some(user_id))
     }
 
     #[tokio::test]
@@ -518,11 +518,7 @@ mod users_view_roles {
         let mut names = role_names(users_view.get("Roles").unwrap());
         names.sort();
         assert_eq!(names, ["admin", "editor"]);
-        assert!(users_view
-            .get("Roles")
-            .unwrap()
-            .wire_text()
-            .contains(&format!("UserId={ADA}")));
+        assert!(role_has_user(users_view.get("Roles").unwrap(), ADA));
     }
 
     #[tokio::test]
@@ -610,11 +606,7 @@ mod users_view_roles {
         let mut names = role_names(ada.get("Roles").unwrap());
         names.sort();
         assert_eq!(names, ["admin", "editor"]);
-        assert!(ada
-            .get("Roles")
-            .unwrap()
-            .wire_text()
-            .contains(&format!("UserId={ADA}")));
+        assert!(role_has_user(ada.get("Roles").unwrap(), ADA));
         assert_eq!(grace.get("Key"), Some(&Value::from(GRACE)));
         assert_eq!(grace.get("Login"), Some(&Value::from("grace")));
         assert_eq!(grace.get("Active"), Some(&Value::Bool(true)));
@@ -624,11 +616,7 @@ mod users_view_roles {
         );
         assert_eq!(grace.get("UserType"), Some(&Value::from("user")));
         assert_eq!(role_names(grace.get("Roles").unwrap()), ["viewer"]);
-        assert!(grace
-            .get("Roles")
-            .unwrap()
-            .wire_text()
-            .contains(&format!("UserId={GRACE}")));
+        assert!(role_has_user(grace.get("Roles").unwrap(), GRACE));
         assert_eq!(lin.get("Key"), Some(&Value::from(LIN)));
         assert_eq!(lin.get("Login"), Some(&Value::from("lin")));
         assert_eq!(lin.get("Active"), Some(&Value::Bool(false)));
@@ -637,7 +625,7 @@ mod users_view_roles {
             Some(&Value::from("2024-06-01T00:00:00.000Z"))
         );
         assert_eq!(lin.get("UserType"), Some(&Value::from("service")));
-        assert_eq!(lin.get("Roles"), Some(&Value::from("")));
+        assert!(datasources::decode_rows(lin.get("Roles")).is_empty());
     }
 }
 
@@ -724,15 +712,9 @@ mod user_crud {
 
 
         fn role_names(value: &Value) -> Vec<String> {
-            value
-                .wire_text()
-                .split('|')
-                .filter(|part| !part.is_empty())
-                .filter_map(|part| {
-                    part.split(',')
-                        .find_map(|field| field.strip_prefix("Name="))
-                        .map(str::to_string)
-                })
+            datasources::decode_rows(Some(value))
+                .into_iter()
+                .filter_map(|row| row.get("Name").map(Value::wire_text))
                 .collect()
         }
 
@@ -875,7 +857,9 @@ mod user_crud {
         assert_eq!(current.get("Version"), Some(&Value::Int(2)));
         assert_eq!(current.get("Login"), Some(&Value::from("ada-v2")));
         assert_eq!(current.get("Active"), Some(&Value::Bool(true)));
-        assert_eq!(current.get("UserType"), Some(&Value::from("Id=2,Name=member")));
+        let user_type = datasources::decode_rows(current.get("UserType"));
+        assert_eq!(user_type[0].get("Id"), Some(&Value::Int(2)));
+        assert_eq!(user_type[0].get("Name"), Some(&Value::from("member")));
         let mut current_names = role_names(current.get("Roles").unwrap());
         current_names.sort();
         assert_eq!(current_names, ["admin", "editor", "owner"]);

@@ -43,7 +43,7 @@ public sealed class MetaDataRowTypeConverter<T> : TypeConverter<T, Row> where T 
             var raw = cell.ToObject();
             if (raw is null ? underlying is not null || !type.IsValueType : type.IsInstanceOfType(raw))
                 prop.SetValue(target, raw);
-            else if (Coerced(raw, type) is { } coerced)
+            else if (Coerced(raw, type, ShouldCoerceId) is { } coerced)
                 prop.SetValue(target, coerced);
         }
         return target;
@@ -103,11 +103,16 @@ public sealed class MetaDataRowTypeConverter<T> : TypeConverter<T, Row> where T 
     TypeConverter<Value, Value>? Converter(string key) =>
         Fields.TryGetValue(key, out var field) ? field : null;
 
-    object? Coerced(object? raw, Type type)
+    internal static object? Coerced(object? raw, Type type, bool coerceId)
     {
         if (raw is null) return null;
-        if (ShouldCoerceId && Integral(raw.GetType()) && Integral(type))
+        if (coerceId && Integral(raw.GetType()) && Integral(type))
             return System.Convert.ChangeType(raw, type);
+        if (Integral(type) && raw is string integerText
+            && long.TryParse(integerText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+            return System.Convert.ChangeType(number, type);
+        if (type == typeof(bool) && raw is string flag)
+            return flag switch { "true" => true, "false" => false, _ => null };
         if (type == typeof(bool) && Integral(raw.GetType()))
             return System.Convert.ToInt64(raw, CultureInfo.InvariantCulture) != 0;
         if (type == typeof(string) && raw is System.Guid fromGuid)

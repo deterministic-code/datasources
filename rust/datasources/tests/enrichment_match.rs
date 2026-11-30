@@ -290,8 +290,23 @@ async fn create_stamps_a_dictionary_on_every_key() {
     let rows: Vec<Row> = seats.read(None, None).try_collect().await.unwrap();
     let seven = rows.iter().find(|row| num(row, "UserId") == 7).unwrap();
     let eight = rows.iter().find(|row| num(row, "UserId") == 8).unwrap();
-    assert!(seven["Settings"].wire_text().contains("Value=blue"));
-    assert!(!seven["Settings"].wire_text().contains("Value=red"));
-    assert!(eight["Settings"].wire_text().contains("Value=red"));
-    assert!(!eight["Settings"].wire_text().contains("Value=blue"));
+    assert!(nested_has(seven, "Settings", "Value", "blue"));
+    assert!(!nested_has(seven, "Settings", "Value", "red"));
+    assert!(nested_has(eight, "Settings", "Value", "red"));
+    assert!(!nested_has(eight, "Settings", "Value", "blue"));
+}
+
+fn nested_has(row: &Row, into: &str, field: &str, want: &str) -> bool {
+    decode_rows(row.get(into)).iter().any(|child| cell_has(child, field, want))
+}
+
+fn cell_has(row: &Row, field: &str, want: &str) -> bool {
+    row.iter().any(|(key, value)| {
+        if key.eq_ignore_ascii_case(field) && value.wire_text() == want {
+            return true;
+        }
+        decode_rows(Some(value))
+            .iter()
+            .any(|nested| cell_has(nested, field, want))
+    })
 }

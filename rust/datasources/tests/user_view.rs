@@ -49,12 +49,9 @@ fn names(rows: &[Row]) -> Vec<String> {
 }
 
 fn contains_id(row: &Row, into: &str, id: i64) -> bool {
-    match row.get(into) {
-        Some(Value::Text(text)) => text
-            .split('|')
-            .any(|part| part.split(',').any(|pair| pair == format!("id={id}"))),
-        _ => false,
-    }
+    decode_rows(row.get(into)).iter().any(|child| {
+        child.get("id").map(Value::wire_text) == Some(id.to_string())
+    })
 }
 
 async fn open(write: Option<Arc<dyn WriteEnrichmentStrategy>>) -> (CRUDRepository, Seed) {
@@ -340,7 +337,7 @@ async fn null_list_clears_that_association() {
         contains_id(&loaded, "groups", num(&seeded.engineering, "id")),
         true
     );
-    assert_eq!(loaded.get("roles"), Some(&Value::Text(String::new())));
+    assert!(decode_rows(loaded.get("roles")).is_empty());
     assert!(user_roles.is_empty());
     assert_eq!(ints(&user_groups, "user_id"), vec![num(&created, "id")]);
     assert_eq!(
@@ -388,7 +385,7 @@ async fn empty_list_clears_that_association() {
         contains_id(&loaded, "user_type", num(&seeded.admin_type, "id")),
         true
     );
-    assert_eq!(loaded.get("roles"), Some(&Value::Text(String::new())));
+    assert!(decode_rows(loaded.get("roles")).is_empty());
     assert_eq!(
         contains_id(&loaded, "groups", num(&seeded.engineering, "id")),
         true

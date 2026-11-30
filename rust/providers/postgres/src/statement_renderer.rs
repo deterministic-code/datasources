@@ -311,6 +311,7 @@ fn logical(value: &Value) -> Option<&'static str> {
         Value::Decimal(_) => Some("decimal"),
         Value::Binary(_) => Some("binary"),
         Value::DateTime(_) => Some("datetime"),
+        Value::Rows(_) => None,
     }
 }
 

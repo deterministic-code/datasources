@@ -214,6 +214,45 @@ describe("generated rust compiles", () => {
     30_000,
   );
 
+  it("boxes a nullable self-typed parent field", async () => {
+    const texts = await generate(
+      {
+        "types.yaml": `version: 1.0.0
+types:
+  - category_base:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - parent_id:
+            references: category_base.id
+            is_nullable: true
+        - name:
+            type: string
+  - category:
+      tags: [view_type]
+      inherits: category_base
+      fields:
+        - parent:
+            type: category
+            references: category_base.parent_id
+            is_nullable: true
+`,
+        "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`,
+      },
+      {},
+      true,
+    );
+    expect(textOf(texts, "types/view/category.rs")).toContain("pub parent: Option<Box<Category>>");
+    expect(textOf(texts, "types/view/category.rs")).not.toContain("pub parent: Option<Category>");
+  });
+
   it("plain", async () => {
     const texts = await generate(yaml(entity("contact", idName())));
     expect(textOf(texts, "contactsRepository.rs")).toContain("pub struct ContactsRepository");

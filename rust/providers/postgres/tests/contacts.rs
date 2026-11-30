@@ -4,7 +4,8 @@ use super::isolate;
 use datasources::Connection;
 use datasources_tests::{
     add_extra_contact, apply_sql, as_contacts_view, contact_lookup_ids, contact_schema,
-    contact_with, contacts_parity, contacts_service_of, expect_contacts_view, seed_contacts_sql,
+    contact_with, contacts_parity, contacts_service_of, expect_contacts_view, nested_has,
+    seed_contacts_sql,
     SEED_CONTACT_COUNT,
 };
 use std::sync::Arc;
@@ -49,15 +50,16 @@ async fn matches_enriched_contacts_service_to_flat_mapper() {
     .await
     .unwrap();
     assert_eq!(extra["FirstName"], datasources::Value::from("Extra"));
-    assert!(extra["Addresses"].wire_text().contains("Line1=9 Extra"));
-    assert!(extra["Addresses"]
-        .wire_text()
-        .contains(&format!("Contact={}", extra["Id"].wire_text())));
-    assert!(extra["Phones"].wire_text().contains("Number=555-extra"));
-    assert!(extra["Addresses"].wire_text().contains("Name=Home")
-        || extra["Addresses"].wire_text().contains("Name%3DHome"));
-    assert!(extra["Phones"].wire_text().contains("Name=Mobile")
-        || extra["Phones"].wire_text().contains("Name%3DMobile"));
+    assert!(nested_has(&extra, "Addresses", "Line1", "9 Extra"));
+    assert!(nested_has(
+        &extra,
+        "Addresses",
+        "Contact",
+        &extra["Id"].wire_text()
+    ));
+    assert!(nested_has(&extra, "Phones", "Number", "555-extra"));
+    assert!(nested_has(&extra, "Addresses", "Name", "Home"));
+    assert!(nested_has(&extra, "Phones", "Name", "Mobile"));
 
     conn.close().await.ok();
     isolated.drop().await;
