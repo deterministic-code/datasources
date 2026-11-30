@@ -49,6 +49,12 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
       if (converter) record[key] = converter.convert(value);
       else if (typeof sample[key] === "boolean" && typeof value === "number")
         record[key] = value !== 0;
+      else if (typeof sample[key] === "boolean" && value === "true") record[key] = true;
+      else if (typeof sample[key] === "boolean" && value === "false") record[key] = false;
+      else if (typeof sample[key] === "number" && typeof value === "string" && value !== "") {
+        const number = Number(value);
+        if (Number.isFinite(number)) record[key] = number;
+      }
     }
     return dest;
   };

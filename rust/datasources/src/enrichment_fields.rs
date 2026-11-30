@@ -699,6 +699,25 @@ mod tests {
         assert_eq!(copied.settings.get("theme"), Some(&"dark".to_string()));
     }
 
+    #[test]
+    fn struct_payload_keeps_leading_zeros_and_plus_on_string_map() {
+        let house = House {
+            settings: std::collections::HashMap::from([
+                ("pad".into(), "007".into()),
+                ("delta".into(), "+5".into()),
+            ]),
+            ..House::default()
+        };
+        let copied = set_payload_on_struct(
+            &House::default(),
+            "settings",
+            payload_from_struct(&house, "settings"),
+        )
+        .unwrap();
+        assert_eq!(copied.settings.get("pad"), Some(&"007".to_string()));
+        assert_eq!(copied.settings.get("delta"), Some(&"+5".to_string()));
+    }
+
     #[derive(Clone, Debug, Default, PartialEq, Facet)]
     struct SettingRow {
         id: i32,

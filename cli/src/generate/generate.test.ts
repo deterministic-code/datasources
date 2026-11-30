@@ -1634,6 +1634,10 @@ types:
     expect(category).not.toContain("ParentId");
     expect(category).not.toContain(": Backend.Types.Datasource.CategoryBase");
     expect(category).not.toContain(": CategoryBase");
+    const rustTypes = await deterministic.generateTypes({ dialect: "rust", reader: memoryReader(files), settings });
+    const rustCategory = textOf(rustTypes, "types/view/category.rs");
+    expect(rustCategory).toContain("pub parent: Option<Box<Category>>");
+    expect(rustCategory).not.toContain("pub parent: Option<Category>");
     const listed = await DeterministicParser(
       memoryReader({
         "types.yaml": `version: 1.0.0

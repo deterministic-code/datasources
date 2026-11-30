@@ -242,6 +242,7 @@ fn scalar(value: &Value) -> String {
         Value::Uuid(id) => quote(&uuid_text(id)),
         Value::Decimal(number) => quote(&decimal_text(number)),
         Value::Binary(bytes) => quote(&base64::engine::general_purpose::STANDARD.encode(bytes)),
+        Value::Rows(_) => "null".to_string(),
     }
 }
 

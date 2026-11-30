@@ -460,64 +460,13 @@ pub(crate) fn required<T: Entity>(parent: &T, name: &str, into: &str) -> Result<
 
 pub fn decode_rows(value: Option<&Value>) -> Vec<Row> {
     match value {
-        Some(Value::Text(text)) if !text.is_empty() => text.split('|').map(decode_row).collect(),
+        Some(Value::Rows(rows)) => rows.clone(),
         _ => Vec::new(),
     }
 }
 
-fn decode_row(text: &str) -> Row {
-    text.split(',')
-        .filter_map(|pair| {
-            let (key, value) = pair.split_once('=')?;
-            Some((key.to_string(), parse_value(&unescape(value))))
-        })
-        .collect()
-}
-
-fn parse_value(text: &str) -> Value {
-    match text {
-        "true" => Value::Bool(true),
-        "false" => Value::Bool(false),
-        _ => text
-            .parse::<i64>()
-            .map(Value::Int)
-            .unwrap_or_else(|_| Value::Text(text.into())),
-    }
-}
-
 pub fn encode_rows(rows: &[Row]) -> Value {
-    Value::Text(
-        rows.iter()
-            .map(encode_row_text)
-            .collect::<Vec<_>>()
-            .join("|"),
-    )
-}
-
-fn unescape(text: &str) -> String {
-    text.replace("%7C", "|")
-        .replace("%2C", ",")
-        .replace("%3D", "=")
-        .replace("%25", "%")
-}
-
-fn escape_cell(text: &str) -> String {
-    text.replace('%', "%25")
-        .replace('|', "%7C")
-        .replace(',', "%2C")
-        .replace('=', "%3D")
-}
-
-fn encode_row_text(row: &Row) -> String {
-    let mut keys: Vec<_> = row.keys().cloned().collect();
-    keys.sort();
-    keys.into_iter()
-        .filter_map(|key| {
-            row.get(&key)
-                .map(|value| format!("{key}={}", escape_cell(&value.wire_text())))
-        })
-        .collect::<Vec<_>>()
-        .join(",")
+    Value::Rows(rows.to_vec())
 }
 
 #[cfg(test)]
@@ -526,7 +475,7 @@ mod tests {
     use crate::converters::{RowTypeConverter, TypeConverter};
     use crate::crud_repository::CRUDRepository;
     use crate::enrichment_property_type::EnrichmentPropertyType;
-    use crate::schema::Schema;
+    use crate::schema::{Schema, SchemaColumn};
     use std::collections::HashMap;
     use uuid::Uuid;
 
@@ -625,5 +574,44 @@ mod tests {
         assert!(!converted.contains_key("type_id"));
         assert_eq!(converted["Type"], Value::Text(id.to_string()));
         assert_eq!(converted["Active"], Value::Int(1));
+    }
+
+    #[tokio::test]
+    async fn lookup_clears_nullable_device_id_when_device_is_empty() {
+        let devices = Arc::new(CRUDRepository::<Row>::memory(vec![]));
+        let mut sessions = CRUDRepository::<Row>::memory(vec![]);
+        sessions.add_enriched(
+            Enrichment::new(
+                "device",
+                "device_id",
+                "id",
+                None,
+                EnrichmentPropertyType::Object,
+            ),
+            devices,
+            None,
+        );
+        let write = DefaultWriteEnrichmentStrategy::<Row>::default();
+        let mut item = Row::new();
+        item.insert("device_id".into(), Value::Int(9));
+        let schema = Schema::new(HashMap::from([(
+            "device_id".into(),
+            SchemaColumn {
+                nullable: true,
+                ..SchemaColumn::new("integer")
+            },
+        )]));
+        let converted = write
+            .lookup_row(
+                &sessions.tree,
+                &mut item,
+                &schema,
+                <Row as crate::entity::Entity>::object_converter(),
+                None,
+                write.mapped_sources(&sessions.tree, &|name| name.into()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(converted.get("device_id"), Some(&Value::Null));
     }
 }

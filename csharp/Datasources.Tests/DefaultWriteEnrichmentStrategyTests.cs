@@ -26,6 +26,18 @@ public class DefaultWriteEnrichmentStrategyTests
         public string Name { get; set; } = "";
     }
 
+    sealed class Device
+    {
+        public long Id { get; set; }
+    }
+
+    sealed class Session
+    {
+        public long Id { get; set; }
+        public long DeviceId { get; set; }
+        public Device? Device { get; set; }
+    }
+
     static string Column(string property) => property == "Type" ? "type_id" : property;
 
     [Fact]
@@ -105,6 +117,24 @@ public class DefaultWriteEnrichmentStrategyTests
         Assert.False(converted.ContainsKey("type_id"));
         Assert.Equal(new Value.Text(id.ToString()), converted["Type"]);
         Assert.Equal(new Value.Int(1), converted["Active"]);
+    }
+
+    [Fact]
+    public async Task LookupClearsNullableDeviceIdWhenDeviceIsNull()
+    {
+        var connection = new MemoryDriver().Connection(null);
+        var sessions = Open<Session>(connection);
+        sessions.AddEnriched(new("Device", "DeviceId", "Id"), Open<Device>(connection));
+        var write = new DefaultWriteEnrichmentStrategy<Session>();
+        var tree = new RepositoryTree(new RepositoryTreeNode(sessions, ""));
+        var record = new Row { ["DeviceId"] = 9L };
+        await write.Lookup(
+            tree,
+            [new Session { DeviceId = 9 }],
+            record,
+            new Schema(new Dictionary<string, SchemaColumn> { ["DeviceId"] = new("integer", true) }),
+            name => name);
+        Assert.Equal(Value.Null.Instance, record["DeviceId"]);
     }
 
     sealed class Flag : TypeConverter<Value, Value>

@@ -67,6 +67,25 @@ public class RowTypeConverterTests
     }
 
     [Fact]
+    public void CoercesTextToLongAndKeepsString()
+    {
+        var user = new MetaDataRowTypeConverter<User>().Convert(new Row
+        {
+            ["Id"] = "007",
+            ["Username"] = "007",
+        });
+        Assert.Equal(7L, user.Id);
+        Assert.Equal("007", user.Username);
+        var plus = new MetaDataRowTypeConverter<User>().Convert(new Row
+        {
+            ["Id"] = "+5",
+            ["Username"] = "+5",
+        });
+        Assert.Equal(5L, plus.Id);
+        Assert.Equal("+5", plus.Username);
+    }
+
+    [Fact]
     public void CoercesLongToBool()
     {
         var user = new MetaDataRowTypeConverter<User>().Convert(new Row

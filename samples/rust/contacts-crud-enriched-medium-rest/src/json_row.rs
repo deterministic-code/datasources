@@ -1,4 +1,4 @@
-use datasources::{encode_rows, Row, Value};
+use datasources::{decode_rows, encode_rows, Row, Value};
 use serde_json::{Map, Number, Value as Json};
 
 const LISTS: [&str; 3] = ["addresses", "phones", "members"];
@@ -152,40 +152,7 @@ fn value_json(value: &Value) -> Json {
                 V::Binary(bytes.clone()).wire_text()
             },
         ),
-    }
-}
-
-fn decode_rows(value: Option<&Value>) -> Vec<Row> {
-    match value {
-        Some(Value::Text(text)) if !text.is_empty() => text.split('|').map(decode_row).collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn decode_row(text: &str) -> Row {
-    text.split(',')
-        .filter_map(|pair| {
-            let (key, value) = pair.split_once('=')?;
-            Some((key.to_string(), parse_value(&unescape(value))))
-        })
-        .collect()
-}
-
-fn unescape(text: &str) -> String {
-    text.replace("%7C", "|")
-        .replace("%2C", ",")
-        .replace("%3D", "=")
-        .replace("%25", "%")
-}
-
-fn parse_value(text: &str) -> Value {
-    match text {
-        "true" => Value::Bool(true),
-        "false" => Value::Bool(false),
-        _ => text
-            .parse::<i64>()
-            .map(Value::Int)
-            .unwrap_or_else(|_| Value::Text(text.into())),
+        Value::Rows(rows) => Json::Array(rows.iter().map(row_to_json).collect()),
     }
 }
 

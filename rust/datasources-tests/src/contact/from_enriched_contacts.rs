@@ -1,5 +1,5 @@
 use super::contact_view::{AddressView, ContactView, PhoneView};
-use datasources::{Row, Value};
+use datasources::{decode_rows, Row, Value};
 
 fn text(row: &Row, key: &str) -> String {
     match row.get(key) {
@@ -17,40 +17,11 @@ fn id_of(row: &Row, key: &str) -> i64 {
 }
 
 fn nested_text(row: &Row, key: &str, field: &str) -> String {
-    let raw = text(row, key);
-    let prefix = format!("{field}=");
-    raw.split(',')
-        .find_map(|pair| pair.strip_prefix(&prefix))
-        .unwrap_or("")
-        .replace("%7C", "|")
-        .replace("%2C", ",")
-        .replace("%3D", "=")
-        .replace("%25", "%")
-}
-
-fn unescape(text: &str) -> String {
-    text.replace("%7C", "|")
-        .replace("%2C", ",")
-        .replace("%3D", "=")
-        .replace("%25", "%")
-}
-
-fn parse_rows(encoded: &str) -> Vec<Row> {
-    if encoded.is_empty() {
-        return Vec::new();
-    }
-    encoded
-        .split('|')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            part.split(',')
-                .filter_map(|pair| {
-                    let (key, value) = pair.split_once('=')?;
-                    Some((key.to_string(), Value::from(unescape(value))))
-                })
-                .collect()
-        })
-        .collect()
+    decode_rows(row.get(key))
+        .into_iter()
+        .next()
+        .map(|child| text(&child, field))
+        .unwrap_or_default()
 }
 
 pub fn from_enriched_contacts(rows: &[Row]) -> Vec<ContactView> {
@@ -62,7 +33,7 @@ pub fn from_enriched_contacts(rows: &[Row]) -> Vec<ContactView> {
             email: text(row, "Email"),
             contact_source_name: nested_text(row, "ContactSource", "Name"),
             contact_type_name: nested_text(row, "ContactType", "Name"),
-            addresses: parse_rows(&text(row, "Addresses"))
+            addresses: decode_rows(row.get("Addresses"))
                 .into_iter()
                 .map(|child| AddressView {
                     id: id_of(&child, "Id"),
@@ -71,7 +42,7 @@ pub fn from_enriched_contacts(rows: &[Row]) -> Vec<ContactView> {
                     address_type_name: nested_text(&child, "AddressType", "Name"),
                 })
                 .collect(),
-            phones: parse_rows(&text(row, "Phones"))
+            phones: decode_rows(row.get("Phones"))
                 .into_iter()
                 .map(|child| PhoneView {
                     id: id_of(&child, "Id"),

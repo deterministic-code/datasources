@@ -29,6 +29,16 @@ class UserType {
   Name = "";
 }
 
+class Device {
+  Id = 0;
+}
+
+class Session {
+  Id = 0;
+  DeviceId = 9;
+  Device: Device | null = null;
+}
+
 const column = (property: string): string => (property === "Type" ? "type_id" : property);
 
 const graph = () => {
@@ -131,6 +141,26 @@ describe("DefaultWriteEnrichmentStrategy", () => {
     const skipped = await write.lookupRow(tree, item, new Schema({}), column, new MetaDataRowTypeConverter());
     expect(skipped.Type).toBe(id);
     expect(skipped.Active).toBe(true);
+  });
+
+  it("lookup clears a nullable device id when device is null", async () => {
+    const connection = new MemoryDriver().connection();
+    const sessions = new CRUDRepository(Session, connection);
+    sessions.addEnriched(
+      { destinationProperty: "Device", sourceProperty: "DeviceId", relatedKey: "Id" },
+      new CRUDRepository(Device, connection),
+    );
+    const write = new DefaultWriteEnrichmentStrategy<Session>();
+    const tree = new RepositoryTree(new RepositoryTreeNode(sessions, ""));
+    const record: Record<string, number | null> = { DeviceId: 9 };
+    await write.lookup(
+      tree,
+      [Object.assign(new Session(), { DeviceId: 9, Device: null })],
+      record,
+      new Schema({ DeviceId: { type: "integer", nullable: true, hasDefault: false } }),
+      (name) => name,
+    );
+    expect(record.DeviceId).toBeNull();
   });
 
   it("sources and destination are empty without enrichments", async () => {

@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use datasources::{
-    encode_rows, BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepository,
+    decode_rows, encode_rows, BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepository,
     CRUDRepositoryOptions, Connection, DictionaryMapper, Enrichment, EnrichmentPropertyType,
     FlatToNestedMapper, HashsetOptimizedReadonlyEnrichmentStrategy, IReadonlyRepository, Join,
     MappedValue, Mapper, Native, Result, Row, RowTypeConverter, SelectStatement,
@@ -491,43 +491,15 @@ fn parse_date(text: &str) -> DateTime<Utc> {
 }
 
 fn mutate_children(parent: &mut Row, field: &str, key: &str, value: &str) {
-    let children = match parent.get(field) {
-        Some(Value::Text(text)) if !text.is_empty() => text
-            .split('|')
-            .map(|row| {
-                let mut mapped = decode_row(row);
-                mapped.insert(key.into(), Value::from(value));
-                mapped
-            })
-            .collect::<Vec<_>>(),
-        _ => Vec::new(),
-    };
+    let mut children = decode_rows(parent.get(field));
+    for child in &mut children {
+        child.insert(key.into(), Value::from(value));
+    }
     parent.insert(field.into(), encode_rows(&children));
 }
 
-fn decode_row(text: &str) -> Row {
-    text.split(',')
-        .filter_map(|pair| {
-            let (key, value) = pair.split_once('=')?;
-            Some((
-                key.to_string(),
-                Value::from(
-                    value
-                        .replace("%7C", "|")
-                        .replace("%2C", ",")
-                        .replace("%3D", "=")
-                        .replace("%25", "%"),
-                ),
-            ))
-        })
-        .collect()
-}
-
 fn related_count(contact: &Row) -> i64 {
-    match contact.get("addresses") {
-        Some(Value::Text(text)) if !text.is_empty() => text.split('|').count() as i64,
-        _ => 0,
-    }
+    decode_rows(contact.get("addresses")).len() as i64
 }
 
 async fn time<F, Fut>(work: F) -> Result<f64>
@@ -782,10 +754,7 @@ fn check_mapped(loaded: &[datasources::MappedRow], expected: usize, related: usi
 }
 
 fn encoded_count(row: &Row, name: &str) -> usize {
-    match row.get(name) {
-        Some(Value::Text(text)) if !text.is_empty() => text.split('|').count(),
-        _ => 0,
-    }
+    decode_rows(row.get(name)).len()
 }
 
 fn many_count(row: &datasources::MappedRow, name: &str) -> usize {

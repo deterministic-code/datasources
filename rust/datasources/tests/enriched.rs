@@ -4,6 +4,21 @@ use datasources_memory::MemoryDriver;
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 
+fn nested_has(row: &Row, into: &str, field: &str, want: &str) -> bool {
+    decode_rows(row.get(into)).iter().any(|child| cell_has(child, field, want))
+}
+
+fn cell_has(row: &Row, field: &str, want: &str) -> bool {
+    row.iter().any(|(key, value)| {
+        if key.eq_ignore_ascii_case(field) && value.wire_text() == want {
+            return true;
+        }
+        decode_rows(Some(value))
+            .iter()
+            .any(|nested| cell_has(nested, field, want))
+    })
+}
+
 fn record(pairs: &[(&str, Value)]) -> Row {
     pairs
         .iter()
@@ -617,15 +632,13 @@ async fn round_trips_string_and_object_dictionaries() {
         .unwrap();
     assert!(num(&created, "Id") > 0);
     let loaded = hosts.read_single(None, None).await.unwrap().unwrap();
-    let settings_text = loaded["Settings"].wire_text();
-    assert!(settings_text.contains("Name=theme"));
-    assert!(settings_text.contains("Value=dark"));
-    assert!(settings_text.contains("Name=density"));
-    assert!(settings_text.contains("Value=comfortable"));
-    let prefs_text = loaded["Prefs"].wire_text();
-    assert!(prefs_text.contains("Name=home"));
-    assert!(prefs_text.contains("Timezone=Europe/London"));
-    assert!(prefs_text.contains("Name=travel"));
+    assert!(nested_has(&loaded, "Settings", "Name", "theme"));
+    assert!(nested_has(&loaded, "Settings", "Value", "dark"));
+    assert!(nested_has(&loaded, "Settings", "Name", "density"));
+    assert!(nested_has(&loaded, "Settings", "Value", "comfortable"));
+    assert!(nested_has(&loaded, "Prefs", "Name", "home"));
+    assert!(nested_has(&loaded, "Prefs", "Timezone", "Europe/London"));
+    assert!(nested_has(&loaded, "Prefs", "Name", "travel"));
     let updated_row_1 = record(&[
         ("Id", created["Id"].clone()),
         ("Label", Value::from("ada")),
@@ -657,15 +670,13 @@ async fn round_trips_string_and_object_dictionaries() {
         .await
         .unwrap();
     let updated = hosts.read_single(None, None).await.unwrap().unwrap();
-    let settings_text = updated["Settings"].wire_text();
-    assert!(settings_text.contains("Name=theme"));
-    assert!(settings_text.contains("Value=light"));
-    assert!(settings_text.contains("Name=locale"));
-    assert!(!settings_text.contains("Name=density"));
-    let prefs_text = updated["Prefs"].wire_text();
-    assert!(prefs_text.contains("Timezone=Europe/Paris"));
-    assert!(prefs_text.contains("Name=work"));
-    assert!(!prefs_text.contains("Name=travel"));
+    assert!(nested_has(&updated, "Settings", "Name", "theme"));
+    assert!(nested_has(&updated, "Settings", "Value", "light"));
+    assert!(nested_has(&updated, "Settings", "Name", "locale"));
+    assert!(!nested_has(&updated, "Settings", "Name", "density"));
+    assert!(nested_has(&updated, "Prefs", "Timezone", "Europe/Paris"));
+    assert!(nested_has(&updated, "Prefs", "Name", "work"));
+    assert!(!nested_has(&updated, "Prefs", "Name", "travel"));
     let settings_rows = settings.read(None, None).try_collect::<Vec<_>>().await.unwrap();
     assert_eq!(settings_rows.len(), 2);
     let pref_rows = prefs.read(None, None).try_collect::<Vec<_>>().await.unwrap();
@@ -747,25 +758,13 @@ async fn contacts_service_fills_names_and_child_lists() {
         .unwrap();
     assert_eq!(contact["Id"], created["Id"]);
     assert_ne!(contact["Id"], other["Id"]);
-    assert!(contact["ContactType"].wire_text().contains("Name=person")
-        || contact["ContactType"].wire_text().contains("name=person"));
-    assert!(contact["ContactSource"].wire_text().contains("Name=import")
-        || contact["ContactSource"].wire_text().contains("name=import"));
-    let addresses = contact["Addresses"].wire_text();
-    assert!(addresses.contains("Line1=1 Main"), "{addresses}");
-    assert!(
-        addresses.contains("Name=Home")
-            || addresses.contains("name=Home")
-            || addresses.contains("Name%3DHome"),
-        "{addresses}"
-    );
-    assert!(!contact["Addresses"].wire_text().contains("Line1=other"));
-    let phones = contact["Phones"].wire_text();
-    assert!(phones.contains("Number=555"), "{phones}");
-    assert!(
-        phones.contains("Name=Work") || phones.contains("name=Work") || phones.contains("Name%3DWork"),
-        "{phones}"
-    );
+    assert!(nested_has(&contact, "ContactType", "Name", "person"));
+    assert!(nested_has(&contact, "ContactSource", "Name", "import"));
+    assert!(nested_has(&contact, "Addresses", "Line1", "1 Main"));
+    assert!(nested_has(&contact, "Addresses", "Name", "Home"));
+    assert!(!nested_has(&contact, "Addresses", "Line1", "other"));
+    assert!(nested_has(&contact, "Phones", "Number", "555"));
+    assert!(nested_has(&contact, "Phones", "Name", "Work"));
 }
 
 fn domain_crud(connection: Arc<dyn Connection>, entity: &str) -> CRUDRepository {

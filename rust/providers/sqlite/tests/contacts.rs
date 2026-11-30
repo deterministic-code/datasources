@@ -9,7 +9,8 @@ use datasources::{
 use datasources_tests::{
     add_extra_contact, apply_sql, as_contacts_view, columns, contact_entity, contact_lookup_ids,
     contact_schema, contact_with, contacts_join_query, contacts_parity, join_entity,
-    contacts_service_of, contacts_view, expect_contacts_view, from_mapped_contacts, references,
+    contacts_service_of, contacts_view, expect_contacts_view, from_mapped_contacts, nested_has,
+    references,
     seed_contacts_sql, snake, SEED_CONTACT_COUNT,
 };
 use std::sync::Arc;
@@ -51,15 +52,16 @@ async fn matches_enriched_contacts_service_to_flat_mapper() {
     .await
     .unwrap();
     assert_eq!(extra["FirstName"], datasources::Value::from("Extra"));
-    assert!(extra["Addresses"].wire_text().contains("Line1=9 Extra"));
-    assert!(extra["Addresses"]
-        .wire_text()
-        .contains(&format!("Contact={}", extra["Id"].wire_text())));
-    assert!(extra["Phones"].wire_text().contains("Number=555-extra"));
-    assert!(extra["Addresses"].wire_text().contains("Name=Home")
-        || extra["Addresses"].wire_text().contains("Name%3DHome"));
-    assert!(extra["Phones"].wire_text().contains("Name=Mobile")
-        || extra["Phones"].wire_text().contains("Name%3DMobile"));
+    assert!(nested_has(&extra, "Addresses", "Line1", "9 Extra"));
+    assert!(nested_has(
+        &extra,
+        "Addresses",
+        "Contact",
+        &extra["Id"].wire_text()
+    ));
+    assert!(nested_has(&extra, "Phones", "Number", "555-extra"));
+    assert!(nested_has(&extra, "Addresses", "Name", "Home"));
+    assert!(nested_has(&extra, "Phones", "Name", "Mobile"));
 }
 
 #[tokio::test]
@@ -234,38 +236,10 @@ async fn writes_enriched_contact() {
         .unwrap()
         .unwrap();
     assert_eq!(loaded.get("FirstName"), Some(&Value::from("Extra")));
-    assert!(loaded
-        .get("ContactType")
-        .unwrap()
-        .wire_text()
-        .contains("Name=Person")
-        || loaded.get("ContactType").unwrap().wire_text().contains("Name%3DPerson"));
-    assert!(loaded
-        .get("ContactSource")
-        .unwrap()
-        .wire_text()
-        .contains("Name=Web")
-        || loaded.get("ContactSource").unwrap().wire_text().contains("Name%3DWeb"));
-    assert!(loaded
-        .get("Addresses")
-        .unwrap()
-        .wire_text()
-        .contains("Line1=9 Extra"));
-    assert!(loaded
-        .get("Addresses")
-        .unwrap()
-        .wire_text()
-        .contains("Name=Home")
-        || loaded.get("Addresses").unwrap().wire_text().contains("Name%3DHome"));
-    assert!(loaded
-        .get("Phones")
-        .unwrap()
-        .wire_text()
-        .contains("Number=555-extra"));
-    assert!(loaded
-        .get("Phones")
-        .unwrap()
-        .wire_text()
-        .contains("Name=Mobile")
-        || loaded.get("Phones").unwrap().wire_text().contains("Name%3DMobile"));
+    assert!(nested_has(&loaded, "ContactType", "Name", "Person"));
+    assert!(nested_has(&loaded, "ContactSource", "Name", "Web"));
+    assert!(nested_has(&loaded, "Addresses", "Line1", "9 Extra"));
+    assert!(nested_has(&loaded, "Addresses", "Name", "Home"));
+    assert!(nested_has(&loaded, "Phones", "Number", "555-extra"));
+    assert!(nested_has(&loaded, "Phones", "Name", "Mobile"));
 }

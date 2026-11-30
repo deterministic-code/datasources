@@ -34,6 +34,17 @@ describe("MetaDataRowTypeConverter", () => {
     expect(converter.convert({ flag: 1 }, Item)).toBeInstanceOf(Item);
   });
 
+  it("coerces text to a number property and keeps a string", () => {
+    class Item {
+      n = 0;
+      code = "";
+    }
+    const converter = new MetaDataRowTypeConverter<Item>();
+    expect(converter.convert({ n: "007", code: "007" }, Item)).toMatchObject({ n: 7, code: "007" });
+    expect(converter.convert({ n: "+5", code: "+5" }, Item)).toMatchObject({ n: 5, code: "+5" });
+    expect(converter.convert({ n: "x" }, Item).n).toBe("x");
+  });
+
   it("coerces a number to a boolean property", () => {
     class Item {
       flag = false;
@@ -41,6 +52,8 @@ describe("MetaDataRowTypeConverter", () => {
     const converter = new MetaDataRowTypeConverter<Item>();
     expect(converter.convert({ flag: 1 }, Item).flag).toBe(true);
     expect(converter.convert({ flag: 0 }, Item).flag).toBe(false);
+    expect(converter.convert({ flag: "true" }, Item).flag).toBe(true);
+    expect(converter.convert({ flag: "false" }, Item).flag).toBe(false);
   });
 
   it("keeps a null in a string field", () => {

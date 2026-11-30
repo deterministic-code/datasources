@@ -58,12 +58,13 @@ export abstract class CreateEnrichmentStrategy<T> {
         const { enrichment } = entry;
         if ((enrichment.type ?? "object") !== "object" || enrichment.association) continue;
         if (enrichment.relatedProperty) continue;
-        if (this.presentCell(record[enrichment.sourceProperty])) continue;
         const nested = this.getCell(item, enrichment.destinationProperty);
-        if (nested === null || nested === undefined || typeof nested !== "object") continue;
-        const nestedId = this.getCell(nested, enrichment.relatedKey);
-        if (!this.presentCell(nestedId)) continue;
-        record[enrichment.sourceProperty] = nestedId;
+        const nestedId =
+          nested !== null && nested !== undefined && typeof nested === "object"
+            ? this.getCell(nested, enrichment.relatedKey)
+            : undefined;
+        if (this.presentCell(nestedId)) record[enrichment.sourceProperty] = nestedId;
+        else if (schema.columns[enrichment.sourceProperty]?.nullable) record[enrichment.sourceProperty] = null;
       }
     }
     for (const item of items) {

@@ -181,22 +181,19 @@ pub(crate) async fn resolve_lookups<T: Entity>(
             if enrichment.association.is_some() || enrichment.related_property.is_some() {
                 continue;
             }
-            if record
-                .get(&enrichment.source_property)
-                .is_some_and(|value| !missing(value))
-            {
-                continue;
-            }
-            let Some(id) = item
+            let id = item
                 .payload(&enrichment.destination_property)
                 .into_iter()
                 .next()
                 .and_then(|row| row.get(&enrichment.related_key).cloned())
-                .filter(|value| !missing(value))
-            else {
-                continue;
-            };
-            set(record, &enrichment.source_property, id)?;
+                .filter(|value| !missing(value));
+            match id {
+                Some(id) => set(record, &enrichment.source_property, id)?,
+                None if source_nullable(schema, &enrichment.source_property) => {
+                    set(record, &enrichment.source_property, Value::Null)?;
+                }
+                None => {}
+            }
         }
     }
     for entry in entries {
@@ -238,6 +235,10 @@ pub(crate) async fn resolve_lookups<T: Entity>(
         set(record, &enrichment.source_property, id)?;
     }
     Ok(())
+}
+
+fn source_nullable(schema: &Schema, name: &str) -> bool {
+    schema.columns.get(name).is_some_and(|column| column.nullable)
 }
 
 /// Fills the missing related keys of every item's linked rows from their names, with one

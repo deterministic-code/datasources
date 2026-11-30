@@ -166,9 +166,11 @@ static class EnrichmentCells
     static void Write(PropertyInfo prop, object obj, object? value)
     {
         var target = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
-        prop.SetValue(obj, value is null || target.IsInstanceOfType(value)
-            ? value
-            : Convert.ChangeType(value, target));
+        var raw = value is Value cell ? cell.ToObject() : value;
+        if (raw is not null && !target.IsInstanceOfType(raw))
+            raw = MetaDataRowTypeConverter<Row>.Coerced(raw, target, coerceId: true)
+                ?? throw new DatasourceException($"Cannot assign {raw.GetType().Name} to \"{prop.Name}\"");
+        prop.SetValue(obj, raw);
     }
 
     static object? NewMapValue(IDictionary map)
