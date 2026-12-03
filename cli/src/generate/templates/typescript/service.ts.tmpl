@@ -1,0 +1,19 @@
+import { {{typeName}} } from "{{typeImport}}";
+import {
+  Aggregate,
+  DeleteStatement,
+  eq,
+  ExecuteStoredProcedureStatement,
+  OrderBy,
+  SelectStatement,
+  UpdateStatement,
+  Where,
+  type ICRUDRepository,
+} from "@deterministic-code/datasources";
+
+export class {{className}} {
+  constructor(private readonly repository: ICRUDRepository<{{typeName}}>) {}
+{{#methods}}
+{{body}}
+{{/methods}}
+}

@@ -10,6 +10,7 @@ import type { Dialect, GenerateRequest } from "./GenerateRequest.ts";
 import type { RepositoryModel } from "./RepositoryModel.ts";
 import { languageOf } from "./RepositoryGenerator.ts";
 import { planRepositories } from "./RepositoryPlan.ts";
+import { generateServices } from "./generateServices.ts";
 import { datasourceEnginesOf, engineDatasourceOf, overlayDatasource } from "./datasourceYaml.ts";
 import { sqlDialectsFromEnv } from "./sqlDialects.ts";
 
@@ -73,6 +74,14 @@ export const deterministic: CodeGenerationProvider = {
         caseDirectories(paths.repositoriesDir(), casing),
         language.generate(await withProviderWrites(request, models), request.settings, spec),
       ),
+      request.settings,
+      request.dialect,
+    );
+  },
+  generateServices: async (request) => {
+    const casing = createCasingStrategy(request.dialect, request.settings);
+    return remap(
+      place(caseDirectories("services", casing), await generateServices(request)),
       request.settings,
       request.dialect,
     );

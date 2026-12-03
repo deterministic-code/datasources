@@ -63,7 +63,7 @@ npx @deterministic-code/datasources-cli remove postgres
 
 ## Generate
 
-`generate` reads a deterministic project and writes one language dialect. The word after `generate` is `all`, `types`, `repositories`, or `datasource`. `--dialect` is `csharp`, `typescript`, or `rust`. SQL dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`).
+`generate` reads a deterministic project and writes one language dialect. The word after `generate` is `all`, `types`, `repositories`, `services`, or `datasource`. `--dialect` is `csharp`, `typescript`, or `rust`. SQL dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`).
 
 ```sh
 npx @deterministic-code/datasources-cli generate all --dialect typescript --input ./deterministic --output ./generated
@@ -97,9 +97,9 @@ npx @deterministic-code/datasources-cli generate repositories --dialect csharp
 
 When `datasource.yaml` is omitted, generate includes every `datasource_type` and `view_type`. Table and column names use the default mapping: a plural snake table and snake columns, unless `--no-pluralize-table-names` or `datasource.pluralize_datatable_names: false`. An explicit `datasource.yaml` still wins. SQL table/column/object/keyword flags overlay `datasource.casing.*` and do not change `--type-names` / `--field-names`.
 
-`types` writes datasource and view types under `<output>/types/{datasource|view}/generated/`. `repositories` writes one repository class per datasource table under `<output>/repositories/`. `datasource` writes SQL under `<output>/sql/`. `all` writes types and repositories under `<output>`, and SQL only under `--migrations-root`.
+`types` writes datasource and view types under `<output>/types/{datasource|view}/generated/`. `repositories` writes one repository class per datasource table under `<output>/repositories/`. `services` writes a CRUD service class per `services.yaml` `crud_service` under `<output>/services/`. `datasource` writes SQL under `<output>/sql/`. `all` writes types, repositories, and services under `<output>`, and SQL only under `--migrations-root`.
 
-`generate` writes types and repositories under `--output` (default `./generated`). The app imports that registry. C# `RepositoryRegistry` uses `[ModuleInitializer]`. TypeScript imports the generated `repositoryRegistry`. Rust generate writes `src/generated.rs` so the crate can `mod generated;` and `use generated::…`. Generate does not rewrite `Cargo.toml`, `.csproj`, or `main`.
+`generate` writes types, repositories, and services under `--output` (default `./generated`). The app imports that registry. C# `RepositoryRegistry` uses `[ModuleInitializer]`. TypeScript imports the generated `repositoryRegistry`. Rust generate writes `src/generated.rs` so the crate can `mod generated;` and `use generated::…`. Generate does not rewrite `Cargo.toml`, `.csproj`, or `main`.
 
 ## Migrations
 

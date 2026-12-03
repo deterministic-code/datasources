@@ -22,7 +22,8 @@ class RustRepositoryGenerators extends RepositoryGenerator {
       ...models.map((model) => content(`${this.repositoryFile(model.specName, casing)}.rs`, fill(repositoryTmpl, this.repository(model, spec, casing)))),
       content(`${casing.convertFileName("repository_registry")}.rs`, fill(registryTmpl, this.registry(models, casing, spec))),
       content("mod.rs", fill(modTmpl, { mods, allowNonSnakeCase: this.allowNonSnakeCase(mods) })),
-      content("../mod.rs", fill(crateModTmpl, { typeStems, kinds: this.kindMods(typeStems), registryIdent: this.ident(casing.convertFileName("repository_registry")), allowNonSnakeCase: this.allowNonSnakeCase(typeStems) })),
+      content("../mod.rs", fill(crateModTmpl, { typeStems, kinds: this.kindMods(typeStems), registryIdent: this.ident(casing.convertFileName("repository_registry")), allowNonSnakeCase: this.allowNonSnakeCase(typeStems), services: {} })),
+      content("../services/mod.rs", fill(modTmpl, { mods: [] })),
       content("../schema_objects.rs", fill(schemaObjectsTmpl, this.schemaTypes(models, spec))),
     ];
   }

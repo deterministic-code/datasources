@@ -1,6 +1,6 @@
 # Repository Generation
 
-`generate all` reads a Types Specification and writes the types, the repositories, and SQL for one language. `setup` and `generate` wire the generated registry so {{Datasource.Default|Datasource.default|default()}} binds each plural name.
+`generate all` reads a Types Specification and writes the types, the repositories, CRUD services from `services.yaml`, and SQL for one language. `setup` and `generate` wire the generated registry so {{Datasource.Default|Datasource.default|default()}} binds each plural name.
 
 See [Generate](./cli.md#generate) for flags and output paths. A `services.yaml` `crud_service` names methods with the [CRUD service methods](./crud-service-methods.md) grammar.
 

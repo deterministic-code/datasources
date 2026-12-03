@@ -1,0 +1,17 @@
+use datasources::{Aggregate, DeleteStatement, ExecuteStoredProcedureStatement, ICRUDRepository, Operator, OrderBy, Parameter, Result, SelectStatement, SelectStatementOptions, UpdateStatement, Value, Where};
+use futures_util::TryStreamExt;
+use std::sync::Arc;
+use super::super::{{typeName}};
+
+pub struct {{structName}} {
+    repository: Arc<dyn ICRUDRepository<{{typeName}}>>,
+}
+
+impl {{structName}} {
+    pub fn new(repository: Arc<dyn ICRUDRepository<{{typeName}}>>) -> Self {
+        Self { repository }
+    }
+{{#methods}}
+{{body}}
+{{/methods}}
+}
