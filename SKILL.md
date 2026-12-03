@@ -56,6 +56,7 @@ npx @deterministic-code/datasources-cli setup --yes --languages ts|rust|csharp -
 | Install packages | [downloading.md](skills/downloading.md) |
 | setup / add / remove / .env | [setup.md](skills/setup.md) |
 | Generate from types.yaml and datasource.yaml | [generation.md](skills/generation.md) |
+| CRUD service method names | [crud-service-methods.md](skills/crud-service-methods.md) |
 | Tree / graph view types | [tree-graph.md](skills/tree-graph.md) |
 | Seed rows in datasource_seeds.yaml | [generation.md](skills/generation.md) |
 | Mappers and the read pipeline | [mappings.md](skills/mappings.md) |

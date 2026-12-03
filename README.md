@@ -860,6 +860,7 @@ Parity across C#, Rust, and TypeScript. Standard modules first; opinionated repo
 | Feature | C# | Rust | TypeScript |
 | --- | :---: | :---: | :---: |
 | [Repository Generation](#repository-generation) | ✅ | ✅ | ✅ |
+| [CRUD Service Methods](docs/crud-service-methods.md) | ✅ | ✅ | ✅ |
 | [Datasource Factory](docs/sections/datasource-factory.md) | ✅ | ✅ | ✅ |
 | [Datasource](docs/sections/datasource.md) | ✅ | ✅ | ✅ |
 | [Mappers](docs/sections/mappers.md) | ✅ | ✅ | ✅ |
@@ -879,7 +880,7 @@ Parity across C#, Rust, and TypeScript. Standard modules first; opinionated repo
 
 `generate all` reads a Types Specification and writes the types, the repositories, and SQL for one language. `setup` and `generate` wire the generated registry so `Datasource.Default` / `Datasource.default` / `default()` binds each plural name.
 
-See [Generate](docs/cli.md#generate) for flags and output paths.
+See [Generate](docs/cli.md#generate) for flags and output paths. A `services.yaml` `crud_service` names methods with the [CRUD service methods](docs/crud-service-methods.md) grammar.
 
 ### User
 
@@ -2457,6 +2458,7 @@ _None._
 ## Documentation
 
 - [Contacts CLI](docs/quickstarts/contacts-cli.md)
+- [CRUD Service Methods](docs/crud-service-methods.md)
 - [Examples](docs/examples.md)
 
 ### Articles
