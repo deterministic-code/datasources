@@ -17,4 +17,7 @@ pub mod {{kind}} {
 {{/kinds}}
 mod schema_objects;
 pub mod repositories;
+{{#services}}
+pub mod services;
+{{/services}}
 pub use repositories::{{registryIdent}}::Repositories;

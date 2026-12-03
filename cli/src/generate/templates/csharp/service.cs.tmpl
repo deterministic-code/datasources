@@ -1,0 +1,18 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Datasources;
+using static Datasources.Cmp;
+using {{typeNamespace}};
+
+public class {{className}}
+{
+    private readonly ICRUDRepository<{{typeName}}> repository;
+
+    public {{className}}(ICRUDRepository<{{typeName}}> repository)
+    {
+        this.repository = repository;
+    }
+{{#methods}}
+{{body}}
+{{/methods}}
+}

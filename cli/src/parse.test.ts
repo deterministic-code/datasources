@@ -153,6 +153,10 @@ describe("parseArgs", () => {
       output: "generated",
     });
     expect(parseArgs(["generate", "datasource", "--dialect", "typescript"]).command).toMatchObject({ target: "datasource" });
+    expect(parseArgs(["generate", "services", "--dialect", "csharp"]).command).toMatchObject({
+      target: "services",
+      dialect: "csharp",
+    });
     expect(parseArgs(["generate", "all", "--dialect", "typescript", "--stored-procedures"]).command).toMatchObject({
       storedProcedures: true,
     });
@@ -164,7 +168,7 @@ describe("parseArgs", () => {
     );
     expect(() => parseArgs(["generate", "all"])).toThrow(/--dialect is required/);
     expect(() => parseArgs(["generate", "all", "--dialect"])).toThrow(/Missing value for --dialect/);
-    expect(help).toMatch(/generate <all\|types\|repositories\|datasource>/);
+    expect(help).toMatch(/generate <all\|types\|repositories\|services\|datasource>/);
     expect(help).toMatch(/https:\/\/deterministic-code\.github\.io\/datasources\/cli\.html#generate/);
     expect(help).toMatch(/--stored-procedures/);
     expect(help).toMatch(/--file-names/);

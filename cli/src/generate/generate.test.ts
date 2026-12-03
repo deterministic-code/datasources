@@ -1229,6 +1229,41 @@ types: []
     ).toThrow("role: missing primary key");
   });
 
+  it("writes CRUD services from services.yaml", async () => {
+    const files = {
+      "types.yaml": `version: 1.0.0
+types:
+  - contact:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+            size: 256
+`,
+      "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - get_by_email:
+            input: string
+            output: contact[]
+`,
+    };
+    const settings = { "backend.datasources": "sqlite" };
+    const reader = memoryReader(files);
+    const csharp = await deterministic.generateServices({ dialect: "csharp", reader, settings });
+    const typescript = await deterministic.generateServices({ dialect: "typescript", reader, settings });
+    const rust = await deterministic.generateServices({ dialect: "rust", reader, settings });
+    expect(textOf(csharp, "ContactsService.cs")).toContain("GetByEmail");
+    expect(textOf(typescript, "contactsService.ts")).toContain("get_by_email");
+    expect(textOf(rust, "contactsService.rs")).toContain("pub async fn get_by_email");
+  });
+
   it("maps legacy contacts and enriches contact lists", async () => {
     const csharp = await deterministic.generateRepositories(request("csharp"));
     const typescript = await deterministic.generateRepositories(request("typescript"));
@@ -2855,7 +2890,7 @@ types: []
     const seeded = Object.fromEntries(Object.entries(contactsAuthored()).map(([name, text]) => [join(input, name), text]));
     seeded[join(input, "settings.yaml")] = "settings:\n  backend:\n    datasources: sqlite\n";
     seeded[join(cwd, ".env")] = "INSTALLED_PROVIDERS=sqlite\n";
-    const targets = ["all", "types", "repositories", "datasource"] as const;
+    const targets = ["all", "types", "repositories", "services", "datasource"] as const;
     for (const target of targets) {
       const store = mem(seeded);
       const io = deps(store.fs);
@@ -2866,7 +2901,7 @@ types: []
           cwd,
         ),
       ).toBe(0);
-      expect(io.logs.length).toBeGreaterThan(0);
+      if (target !== "services") expect(io.logs.length).toBeGreaterThan(0);
     }
     const rustTypes = mem(seeded);
     const rustIo = deps(rustTypes.fs);

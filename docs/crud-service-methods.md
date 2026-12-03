@@ -104,8 +104,8 @@ pub async fn get_username_by_id(&self, id: i32) -> Result<Vec<String>>
 pub async fn get_single_username_by_id(&self, id: i32) -> Result<Option<String>>
 pub async fn update_by(&self, item: Contact) -> Result<Contact>
 pub async fn delete_by(&self, item: Contact) -> Result<Contact>
-pub async fn update_by_email(&self, item: Contact, guid: Uuid, name: String, last_name: String, username: String, age: i32, email: String) -> Result<Contact>
-pub async fn update_set_username_last_name_by_email(&self, item: Contact, username: String, last_name: String, email: String) -> Result<Contact>
+pub async fn update_by_email(&self, guid: Uuid, name: String, last_name: String, username: String, age: i32, email: String) -> Result<Contact>
+pub async fn update_set_username_last_name_by_email(&self, username: String, last_name: String, email: String) -> Result<Contact>
 pub async fn get_count_by_greater_than_age(&self, age: i32) -> Result<i32>
 pub async fn get_max_by_age_by_name(&self) -> Result<Vec<Contact>>
 ```

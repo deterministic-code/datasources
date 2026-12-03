@@ -14,7 +14,7 @@ export type Flags = {
   local: boolean;
 };
 
-export const generateTargets = ["all", "types", "repositories", "datasource"] as const;
+export const generateTargets = ["all", "types", "repositories", "services", "datasource"] as const;
 
 export type GenerateTarget = (typeof generateTargets)[number];
 
@@ -78,8 +78,8 @@ remove [name...]      Remove datasource packages
   --datasources <name...>     Datasources to remove
   --dry-run                   Print package-manager commands without running them
 
-generate <all|types|repositories|datasource>
-                      Types, repository classes, and SQL
+generate <all|types|repositories|services|datasource>
+                      Types, repository classes, CRUD services, and SQL
                       https://deterministic-code.github.io/datasources/cli.html#generate
   --dialect csharp|typescript|rust
   --provider <name>           Spec provider (default: deterministic)
@@ -280,9 +280,9 @@ const generateCommand = (
   } & CasingFlags &
     SqlFlags,
 ): GenerateCommand => {
-  if (names.length !== 1) throw new Error(`Usage: datasources generate <all|types|repositories|datasource>\n${help}`);
+  if (names.length !== 1) throw new Error(`Usage: datasources generate <all|types|repositories|services|datasource>\n${help}`);
   const target = names[0] as string;
-  if (!isTarget(target)) throw new Error(`Usage: datasources generate <all|types|repositories|datasource>\n${help}`);
+  if (!isTarget(target)) throw new Error(`Usage: datasources generate <all|types|repositories|services|datasource>\n${help}`);
   if (!isDialect(generate.dialect)) throw new Error("--dialect is required (csharp|typescript|rust)");
   return {
     kind: "generate",
