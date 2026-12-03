@@ -7,6 +7,7 @@ Parity across C#, Rust, and TypeScript. Standard modules first; opinionated repo
 | Feature | C# | Rust | TypeScript |
 | --- | :---: | :---: | :---: |
 | [Repository Generation](./repository-generation.md) | ✅ | ✅ | ✅ |
+| [CRUD Service Methods](./crud-service-methods.md) | ✅ | ✅ | ✅ |
 | [Datasource Factory](./sections/datasource-factory.md) | ✅ | ✅ | ✅ |
 | [Datasource](./sections/datasource.md) | ✅ | ✅ | ✅ |
 | [Mappers](./sections/mappers.md) | ✅ | ✅ | ✅ |

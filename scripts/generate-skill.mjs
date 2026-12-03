@@ -35,6 +35,10 @@ const TOPICS = [
     ],
   },
   {
+    file: "crud-service-methods.md",
+    sources: [{ path: "crud-service-methods.md" }],
+  },
+  {
     file: "tree-graph.md",
     title: "Tree and graph views",
     sources: [{ path: "repository-generation.md", sections: ["Nested object on a view", "Tree and graph views"] }],
@@ -237,6 +241,7 @@ const TOPICS_LINKS = [
   ["Install packages", "downloading.md"],
   ["setup / add / remove / .env", "setup.md"],
   ["Generate from types.yaml and datasource.yaml", "generation.md"],
+  ["CRUD service method names", "crud-service-methods.md"],
   ["Tree / graph view types", "tree-graph.md"],
   ["Seed rows in datasource_seeds.yaml", "generation.md"],
   ["Mappers and the read pipeline", "mappings.md"],
