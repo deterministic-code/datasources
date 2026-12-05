@@ -1,0 +1,30 @@
+version: 1.0.0
+services:
+  - roles:
+      tags: [crud_service]
+      types: [role]
+      methods:
+        - get_by_name:
+            input: string
+            output: role[]
+        - get_single_by_uuid:
+            input: uuid
+            output: role
+        - get_by_is_enabled:
+            input: boolean
+            output: role[]
+        - get_by_greater_than_id:
+            input: biginteger
+            output: role[]
+        - get_name_by_id:
+            input: biginteger
+            output: string[]
+        - get_count_by_greater_than_id:
+            input: biginteger
+            output: integer
+        - update_by:
+            input: role
+            output: role
+        - delete_by_name:
+            input: string
+            output: role

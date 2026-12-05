@@ -28,12 +28,19 @@ type AuthoredService = {
 
 const csharpNatives: Record<string, string> = {
   integer: "long",
+  biginteger: "long",
   uuid: "Guid",
   boolean: "bool",
   datetime: "DateTime",
 };
-const rustNatives: Record<string, string> = { integer: "i32", string: "String", uuid: "Uuid" };
-const typescriptNatives: Record<string, string> = { integer: "number", uuid: "uuid" };
+const rustNatives: Record<string, string> = {
+  integer: "i32",
+  biginteger: "i64",
+  string: "String",
+  uuid: "Uuid",
+  boolean: "bool",
+};
+const typescriptNatives: Record<string, string> = { integer: "number", biginteger: "number", uuid: "string" };
 
 const natives: Record<CrudSourceLang, (specType: string) => string> = {
   csharp: (type) => csharpNatives[type] ?? type,
@@ -105,7 +112,7 @@ const mod = (stem: string): Record<string, unknown> => {
   return { stem, ident: name, path: name === stem ? undefined : {} };
 };
 
-const typeHome = (bound: Type): TypeKind => (typeHasTag(bound, "datasource_type") ? "datasource" : "view");
+const typeHome = (bound: Type): TypeKind => (typeHasTag(bound, "view_type") ? "view" : "datasource");
 
 const emit = (
   dialect: CrudSourceLang,

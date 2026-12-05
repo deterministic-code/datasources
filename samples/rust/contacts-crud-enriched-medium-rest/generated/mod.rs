@@ -55,4 +55,5 @@ pub use phone::*;
 pub use contactGroup::*;
 mod schema_objects;
 pub mod repositories;
+pub mod services;
 pub use repositories::repositoryRegistry::Repositories;

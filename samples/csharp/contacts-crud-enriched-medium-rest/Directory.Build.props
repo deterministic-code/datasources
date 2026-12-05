@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ContactsCrudEnrichedMediumRest.Tests'">
+    <BaseIntermediateOutputPath>obj/ContactsCrudEnrichedMediumRest.Tests/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/ContactsCrudEnrichedMediumRest.Tests/</BaseOutputPath>
+  </PropertyGroup>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);node_modules/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

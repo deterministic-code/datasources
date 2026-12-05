@@ -1,7 +1,8 @@
 #![allow(unused_imports)]
 #[path = "../generated/mod.rs"]
-mod generated;
+pub(crate) mod generated;
 pub use generated::Repositories;
+pub use generated::services;
 pub use generated::{Address, Contact, ContactGroup, LegacyContact, LocalePreference, Phone};
 
 pub mod repositories {

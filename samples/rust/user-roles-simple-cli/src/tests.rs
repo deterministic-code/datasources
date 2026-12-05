@@ -295,3 +295,84 @@ async fn omits_null_created_and_updated() {
     );
     assert_eq!(written.get("updated"), Some(&Value::Binary(vec![9, 9])));
 }
+
+#[path = "generated.rs"]
+mod generated;
+
+#[tokio::test]
+async fn round_trips_user_service() {
+    use generated::repositories::userBasesRepository::UserBasesRepository;
+    use generated::services::usersService::UsersService;
+    use generated::UserBase;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    let mut options = HashMap::new();
+    options.insert("DATASOURCE_URL".into(), "sqlite:///:memory:".into());
+    let connection = datasources_sqlite::SqliteDriver.connection(Some(&options));
+    connection.open().await.unwrap();
+    connection
+        .create_command()
+        .execute_native(
+            &datasources::Native::new(
+                "CREATE TABLE users (
+                id INTEGER PRIMARY KEY,
+                uuid TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+                username TEXT NOT NULL,
+                password TEXT NOT NULL,
+                is_enabled INTEGER NOT NULL DEFAULT 1,
+                created TEXT NOT NULL DEFAULT '2020-01-01T00:00:00.000Z',
+                updated BLOB NOT NULL DEFAULT X'00'
+            )",
+            ),
+            None,
+        )
+        .await
+        .unwrap();
+    let repo = UserBasesRepository::new(connection).unwrap();
+    let created = repo
+        .create(UserBase {
+            username: "ada".into(),
+            password: "secret".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let service = UsersService::new(Arc::new(repo));
+    let found = service.get_by_username("ada".into()).await.unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, created.id);
+    assert_eq!(
+        service.get_username_by_id(created.id).await.unwrap(),
+        vec!["ada".to_string()]
+    );
+    assert_eq!(
+        service.get_single_by_uuid(found[0].uuid).await.unwrap().unwrap().id,
+        created.id
+    );
+    assert!(service
+        .get_by_is_enabled(true)
+        .await
+        .unwrap()
+        .iter()
+        .any(|row| row.id == created.id));
+    assert!(service
+        .get_by_greater_than_id(0)
+        .await
+        .unwrap()
+        .iter()
+        .any(|row| row.id == created.id));
+
+    let mut renamed = created.clone();
+    renamed.username = "ada-v2".into();
+    let updated = service.update_by(renamed).await.unwrap();
+    assert_eq!(updated.rows_affected, 1);
+    assert_eq!(
+        service.get_by_username("ada-v2".into()).await.unwrap()[0].id,
+        created.id
+    );
+
+    let deleted = service.delete_by_username("ada-v2".into()).await.unwrap();
+    assert_eq!(deleted.rows_affected, 1);
+    assert!(service.get_by_username("ada-v2".into()).await.unwrap().is_empty());
+}

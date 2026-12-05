@@ -48,7 +48,7 @@ describe("crudMethodSource statements", () => {
   it("emits SelectStatement for get_by_id", () => {
     const text = source("get_by_id", "integer", "contact[]");
     assert.match(text, /new SelectStatement/);
-    assert.match(text, /Where\("Id", eq, Value\.From\(Id\)\)/);
+    assert.match(text, /Where\("Id", eq, Datasources\.Value\.From\(Id\)\)/);
   });
 
   it("emits And and OrderBy.Desc", () => {
@@ -57,7 +57,7 @@ describe("crudMethodSource statements", () => {
       "string",
       "contact[]",
     );
-    assert.match(text, /\.And\("LastName", eq, Value\.From\(LastName\)\)/);
+    assert.match(text, /\.And\("LastName", eq, Datasources\.Value\.From\(LastName\)\)/);
     assert.match(text, /OrderBy\.Desc\("Name"\)/);
   });
 
@@ -75,9 +75,9 @@ describe("crudMethodSource statements", () => {
     assert.match(proc, /new ExecuteStoredProcedureStatement\("contacts_get_by_id"/);
     const update = source("update_by", "contact", "contact", true);
     assert.match(update, /ExecuteStoredProcedureStatement\("contacts_update_by"/);
-    assert.match(update, /return item/);
+    assert.match(update, /return new Response\(Value\.Null\.Instance, 0\)/);
     const byEmail = source("update_by_email", "string", "contact", true);
-    assert.match(byEmail, /return new Contact\(\)/);
+    assert.match(byEmail, /return new Response\(Value\.Null\.Instance, 0\)/);
   });
 
   it("emits typescript and rust procedure writes and projections", () => {
@@ -105,12 +105,12 @@ describe("crudMethodSource statements", () => {
         toNative: (type) => (type === "integer" ? "i32" : type === "string" ? "String" : type),
         procedures,
       });
-    assert.match(ts("update_by", "contact", "contact", true), /return item/);
-    assert.match(ts("update_by_email", "string", "contact", true), /return \{\} as Contact/);
+    assert.match(ts("update_by", "contact", "contact", true), /return new Response\(null, 0\)/);
+    assert.match(ts("update_by_email", "string", "contact", true), /return new Response\(null, 0\)/);
     assert.match(ts("get_name_by_id", "integer", "string[]"), /rows.push\(row.name\)/);
     assert.match(ts("get_single_name_by_id", "integer", "string"), /return row\?\.name/);
-    assert.match(rust("update_by", "contact", "contact", true), /Ok\(item\)/);
-    assert.match(rust("update_by_email", "string", "contact", true), /Ok\(Contact::default\(\)\)/);
+    assert.match(rust("update_by", "contact", "contact", true), /Ok\(Response::new\(Value::Null, 0, None\)\)/);
+    assert.match(rust("update_by_email", "string", "contact", true), /Ok\(Response::new\(Value::Null, 0, None\)\)/);
     assert.match(rust("get_name_by_id", "integer", "string[]"), /row.name/);
     assert.match(rust("get_single_name_by_id", "integer", "string"), /row.name/);
     assert.match(rust("delete_by", "contact", "contact"), /delete\(item.clone\(\), None\)/);
@@ -138,6 +138,7 @@ describe("crudMethodSource statements", () => {
       procedures: false,
     });
     assert.match(rustCount, /Aggregate::count/);
+    assert.match(rustCount, /let field_refs: Vec<&str>/);
     const proc = crudMethodSource({
       lang: "csharp",
       parsed: crudMethod({ name: "update_by", input: "token", output: "token" }, token),

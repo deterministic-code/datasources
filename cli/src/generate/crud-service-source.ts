@@ -41,7 +41,10 @@ const ident = (options: CrudSourceOptions, field: string): string =>
 const aggName = (fn: string): string => fn[0]!.toUpperCase() + fn.slice(1);
 
 const fieldExpr = (options: CrudSourceOptions, field: SelectField): string => {
-  if (field.kind === "column") return `"${ident(options, field.field)}"`;
+  if (field.kind === "column") {
+    const name = `"${ident(options, field.field)}"`;
+    return options.lang === "rust" ? `${name}.to_string()` : name;
+  }
   const column = field.field === "*" ? "*" : ident(options, field.field);
   if (options.lang === "csharp") return `Aggregate.${aggName(field.fn)}("${column}")`;
   if (options.lang === "rust") return `Aggregate::${field.fn}("${column}")`;
@@ -68,9 +71,9 @@ const paramList = (options: CrudSourceOptions, params: CrudParam[]): string => {
 const returnType = (options: CrudSourceOptions): string => {
   const { parsed, typeName, lang, bound, toNative } = options;
   if (parsed.verb !== "get") {
-    if (lang === "csharp") return `Task<${typeName}>`;
-    if (lang === "rust") return `Result<${typeName}>`;
-    return `Promise<${typeName}>`;
+    if (lang === "csharp") return "Task<Response>";
+    if (lang === "rust") return "Result<Response>";
+    return "Promise<Response>";
   }
   const inner = (): string => {
     if (parsed.aggregate !== undefined && parsed.groupBy.length === 0) {
@@ -101,9 +104,9 @@ const returnType = (options: CrudSourceOptions): string => {
 const whereCs = (options: CrudSourceOptions, predicate: CrudAtom[]): string => {
   if (predicate.length === 0) return "null";
   const first = predicate[0]!;
-  let expr = `new Where("${ident(options, first.field)}", ${cmp[first.op].cs}, Value.From(${ident(options, first.field)}))`;
+  let expr = `new Where("${ident(options, first.field)}", ${cmp[first.op].cs}, Datasources.Value.From(${ident(options, first.field)}))`;
   for (const atom of predicate.slice(1)) {
-    expr += `.And("${ident(options, atom.field)}", ${cmp[atom.op].cs}, Value.From(${ident(options, atom.field)}))`;
+    expr += `.And("${ident(options, atom.field)}", ${cmp[atom.op].cs}, Datasources.Value.From(${ident(options, atom.field)}))`;
   }
   return expr;
 };
@@ -156,15 +159,15 @@ const execParamsCs = (options: CrudSourceOptions, params: CrudParam[]): string =
     ];
     if (fields.length === 0) {
       return setFieldsOf({ ...options.parsed, setFields: undefined, predicate: [] }, options.bound)
-        .map((field) => `new Parameter("${ident(options, field.name)}", Value.From(item.${ident(options, field.name)}))`)
+        .map((field) => `new Parameter("${ident(options, field.name)}", Datasources.Value.From(item.${ident(options, field.name)}))`)
         .join(", ");
     }
     return fields
-      .map((field) => `new Parameter("${ident(options, field.name)}", Value.From(item.${ident(options, field.name)}))`)
+      .map((field) => `new Parameter("${ident(options, field.name)}", Datasources.Value.From(item.${ident(options, field.name)}))`)
       .join(", ");
   }
   return params
-    .map((param) => `new Parameter("${ident(options, param.field)}", Value.From(${ident(options, param.field)}))`)
+    .map((param) => `new Parameter("${ident(options, param.field)}", Datasources.Value.From(${ident(options, param.field)}))`)
     .join(", ");
 };
 
@@ -190,13 +193,10 @@ const csharpBody = (options: CrudSourceOptions, params: CrudParam[]): string[] =
   if (options.procedures) {
     const exec = `        var query = new ExecuteStoredProcedureStatement("${routine(options)}", [${execParamsCs(options, params)}]);`;
     if (options.parsed.verb === "get") return csharpGet(options, exec, true);
-    if (options.parsed.itemKeyed) {
-      return [exec, "        await foreach (var _ in repository.Read(query)) { }", "        return item;"];
-    }
     return [
       exec,
       "        await foreach (var _ in repository.Read(query)) { }",
-      `        return new ${options.typeName}();`,
+      "        return new Response(Value.Null.Instance, 0);",
     ];
   }
   if (options.parsed.verb === "get") {
@@ -204,11 +204,11 @@ const csharpBody = (options: CrudSourceOptions, params: CrudParam[]): string[] =
   }
   if (options.parsed.verb === "update") {
     if (options.parsed.itemKeyed) {
-      return ["        await repository.Update(item);", "        return item;"];
+      return ["        return await repository.Update(item);"];
     }
     const sets = setFieldsOf(options.parsed, options.bound);
     const setParams = sets
-      .map((field) => `new Parameter("${ident(options, field.name)}", Value.From(${ident(options, field.name)}))`)
+      .map((field) => `new Parameter("${ident(options, field.name)}", Datasources.Value.From(${ident(options, field.name)}))`)
       .join(", ");
     const init = sets
       .map((field) => `${ident(options, field.name)} = ${ident(options, field.name)}`)
@@ -216,18 +216,16 @@ const csharpBody = (options: CrudSourceOptions, params: CrudParam[]): string[] =
     return [
       `        var statement = new UpdateStatement("${options.typeName}", [${setParams}], ${where});`,
       `        var item = new ${options.typeName} { ${init} };`,
-      "        await repository.Update(item, statement.Where);",
-      "        return item;",
+      "        return await repository.Update(item, statement.Where);",
     ];
   }
   if (options.parsed.itemKeyed) {
-    return ["        await repository.Delete(item);", "        return item;"];
+    return ["        return await repository.Delete(item);"];
   }
   return [
     `        var statement = new DeleteStatement("${options.typeName}", ${where});`,
     `        var item = new ${options.typeName}();`,
-    "        await repository.Delete(item, statement.Where);",
-    "        return item;",
+    "        return await repository.Delete(item, statement.Where);",
   ];
 };
 
@@ -287,7 +285,7 @@ const tsBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
     return tsGetOrWrite(options, `    const query = new SelectStatement({ ${parts.join(", ")} });`);
   }
   if (options.parsed.verb === "update") {
-    if (options.parsed.itemKeyed) return ["    await this.repository.update(item);", "    return item;"];
+    if (options.parsed.itemKeyed) return ["    return this.repository.update(item);"];
     const sets = setFieldsOf(options.parsed, options.bound);
     const setParams = sets
       .map((field) => `{ name: "${ident(options, field.name)}", value: ${ident(options, field.name)} }`)
@@ -298,23 +296,20 @@ const tsBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
     return [
       `    const statement = new UpdateStatement("${options.typeName}", [${setParams}], ${where});`,
       `    const item = { ${assign} } as ${options.typeName};`,
-      "    await this.repository.update(item, statement.where);",
-      "    return item;",
+      "    return this.repository.update(item, statement.where);",
     ];
   }
-  if (options.parsed.itemKeyed) return ["    await this.repository.delete(item);", "    return item;"];
+  if (options.parsed.itemKeyed) return ["    return this.repository.delete(item);"];
   return [
     `    const statement = new DeleteStatement("${options.typeName}", ${where});`,
     `    const item = {} as ${options.typeName};`,
-    "    await this.repository.delete(item, statement.where);",
-    "    return item;",
+    "    return this.repository.delete(item, statement.where);",
   ];
 };
 
 const tsGetOrWrite = (options: CrudSourceOptions, query: string): string[] => {
   if (options.parsed.verb !== "get") {
-    if (options.parsed.itemKeyed) return [query, "    for await (const _ of this.repository.read(query)) { /* executed */ }", "    return item;"];
-    return [query, "    for await (const _ of this.repository.read(query)) { /* executed */ }", `    return {} as ${options.typeName};`];
+    return [query, "    for await (const _ of this.repository.read(query)) { /* executed */ }", "    return new Response(null, 0);"];
   }
   const proj = options.parsed.projection;
   if (options.parsed.aggregate !== undefined && options.parsed.groupBy.length === 0) {
@@ -357,9 +352,13 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
     const orders = orderSrc(options);
     const group = options.parsed.groupBy.map((field) => `"${ident(options, field)}"`).join(", ");
     const whereBind = where === "None" ? [] : [`        let clause = ${where};`];
+    const fieldBind = [
+      `        let fields = [${fields}];`,
+      "        let field_refs: Vec<&str> = fields.iter().map(String::as_str).collect();",
+    ];
     const opts = [
       `            table: "${options.typeName}",`,
-      `            fields: &[${fields}],`,
+      "            fields: &field_refs,",
       "            aliases: &[],",
       `            where_clause: ${where === "None" ? "None" : "Some(&clause)"},`,
       "            joins: &[],",
@@ -372,13 +371,19 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
     ];
     return rustGetOrWrite(
       options,
-      [...whereBind, "        let query = SelectStatement::new(SelectStatementOptions {", ...opts, "        });"].join("\n"),
+      [
+        ...whereBind,
+        ...fieldBind,
+        "        let query = SelectStatement::new(SelectStatementOptions {",
+        ...opts,
+        "        });",
+      ].join("\n"),
       false,
     );
   }
   if (options.parsed.verb === "update") {
     if (options.parsed.itemKeyed) {
-      return ["        self.repository.update(item.clone(), None).await?;", "        Ok(item)"];
+      return ["        self.repository.update(item.clone(), None).await"];
     }
     const sets = setFieldsOf(options.parsed, options.bound);
     const setParams = sets
@@ -393,19 +398,17 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
       `        let _statement = UpdateStatement::new("${options.typeName}", &[${setParams}], Some(&clause));`,
       `        let mut item = ${options.typeName}::default();`,
       ...assigns,
-      "        self.repository.update(item.clone(), Some(&clause)).await?;",
-      "        Ok(item)",
+      "        self.repository.update(item.clone(), Some(&clause)).await",
     ];
   }
   if (options.parsed.itemKeyed) {
-    return ["        self.repository.delete(item.clone(), None).await?;", "        Ok(item)"];
+    return ["        self.repository.delete(item.clone(), None).await"];
   }
   return [
     `        let clause = ${where};`,
     `        let _statement = DeleteStatement::new("${options.typeName}", Some(&clause));`,
     `        let item = ${options.typeName}::default();`,
-    "        self.repository.delete(item.clone(), Some(&clause)).await?;",
-    "        Ok(item)",
+    "        self.repository.delete(item.clone(), Some(&clause)).await",
   ];
 };
 
@@ -414,7 +417,7 @@ const rustGetOrWrite = (options: CrudSourceOptions, query: string, proc: boolean
     return [
       query,
       "        let _ = self.repository.read(Some(&query), None);",
-      options.parsed.itemKeyed ? "        Ok(item)" : `        Ok(${options.typeName}::default())`,
+      "        Ok(Response::new(Value::Null, 0, None))",
     ];
   }
   const lines = query.split("\n");

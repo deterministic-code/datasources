@@ -26,6 +26,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="*Tests.cs" />
+    <Compile Remove="SchemaTests.cs" Condition="Exists('../../../csharp/Datasources/Datasources.csproj')" />
     <ProjectReference Include="UserRolesSimpleCli.csproj" />
+    <ProjectReference Include="../../../csharp/Providers/Sqlite/Datasources.Sqlite.csproj" Condition="Exists('../../../csharp/Providers/Sqlite/Datasources.Sqlite.csproj')" />
   </ItemGroup>
 </Project>

@@ -76,10 +76,10 @@ public async Task<IReadOnlyList<Contact>> GetByEmail(string Email)
 public async Task<Contact?> GetSingleByGuid(Guid Guid)
 public async Task<IReadOnlyList<string>> GetUsernameById(long Id)
 public async Task<string?> GetSingleUsernameById(long Id)
-public async Task<Contact> UpdateBy(Contact item)
-public async Task<Contact> DeleteBy(Contact item)
-public async Task<Contact> UpdateByEmail(Guid Guid, string Name, string LastName, string Username, long Age, string Email)
-public async Task<Contact> UpdateSetUsernameLastNameByEmail(string Username, string LastName, string Email)
+public async Task<Response> UpdateBy(Contact item)
+public async Task<Response> DeleteBy(Contact item)
+public async Task<Response> UpdateByEmail(Guid Guid, string Name, string LastName, string Username, long Age, string Email)
+public async Task<Response> UpdateSetUsernameLastNameByEmail(string Username, string LastName, string Email)
 public async Task<long> GetCountByGreaterThanAge(long Age)
 public async Task<IReadOnlyList<Contact>> GetMaxByAgeByName()
 ```
@@ -89,10 +89,10 @@ async get_by_email(email: string): Promise<Contact[]>
 async get_single_by_guid(guid: uuid): Promise<Contact | undefined>
 async get_username_by_id(id: number): Promise<string[]>
 async get_single_username_by_id(id: number): Promise<string | undefined>
-async update_by(item: Contact): Promise<Contact>
-async delete_by(item: Contact): Promise<Contact>
-async update_by_email(guid: uuid, name: string, lastName: string, username: string, age: number, email: string): Promise<Contact>
-async update_set_username_last_name_by_email(username: string, lastName: string, email: string): Promise<Contact>
+async update_by(item: Contact): Promise<Response>
+async delete_by(item: Contact): Promise<Response>
+async update_by_email(guid: uuid, name: string, lastName: string, username: string, age: number, email: string): Promise<Response>
+async update_set_username_last_name_by_email(username: string, lastName: string, email: string): Promise<Response>
 async get_count_by_greater_than_age(age: number): Promise<number>
 async get_max_by_age_by_name(): Promise<Contact[]>
 ```
@@ -102,16 +102,16 @@ pub async fn get_by_email(&self, email: String) -> Result<Vec<Contact>>
 pub async fn get_single_by_guid(&self, guid: Uuid) -> Result<Option<Contact>>
 pub async fn get_username_by_id(&self, id: i32) -> Result<Vec<String>>
 pub async fn get_single_username_by_id(&self, id: i32) -> Result<Option<String>>
-pub async fn update_by(&self, item: Contact) -> Result<Contact>
-pub async fn delete_by(&self, item: Contact) -> Result<Contact>
-pub async fn update_by_email(&self, guid: Uuid, name: String, last_name: String, username: String, age: i32, email: String) -> Result<Contact>
-pub async fn update_set_username_last_name_by_email(&self, username: String, last_name: String, email: String) -> Result<Contact>
+pub async fn update_by(&self, item: Contact) -> Result<Response>
+pub async fn delete_by(&self, item: Contact) -> Result<Response>
+pub async fn update_by_email(&self, guid: Uuid, name: String, last_name: String, username: String, age: i32, email: String) -> Result<Response>
+pub async fn update_set_username_last_name_by_email(&self, username: String, last_name: String, email: String) -> Result<Response>
 pub async fn get_count_by_greater_than_age(&self, age: i32) -> Result<i32>
 pub async fn get_max_by_age_by_name(&self) -> Result<Vec<Contact>>
 ```
 :::
 
-A list get returns `IReadOnlyList<T>`. `get_single_` returns `T?`. A field projection returns that native type (list or optional). A scalar aggregate (`count`, `sum`, `min`, `max` without `GroupBy`) returns the measure type (`count` is integer). A grouped aggregate returns `IReadOnlyList<Contact>`. Update and delete return `Contact`.
+A list get returns `IReadOnlyList<T>`. `get_single_` returns `T?`. A field projection returns that native type (list or optional). A scalar aggregate (`count`, `sum`, `min`, `max` without `GroupBy`) returns the measure type (`count` is integer). A grouped aggregate returns `IReadOnlyList<Contact>`. Update and delete return `Response`.
 
 ## Stored procedures
 

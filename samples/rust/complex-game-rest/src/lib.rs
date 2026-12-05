@@ -8,7 +8,7 @@ pub use crate::generated::{
 pub use crate::generated::Repositories;
 
 #[path = "generated.rs"]
-mod generated;
+pub(crate) mod generated;
 
 pub mod api;
 pub mod clock;
