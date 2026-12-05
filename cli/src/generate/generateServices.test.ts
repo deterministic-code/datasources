@@ -284,6 +284,8 @@ types:
             type: datetime
         - email:
             type: string
+        - amount:
+            type: biginteger
 `,
       "services.yaml": `version: 1.0.0
 services:
@@ -303,6 +305,9 @@ services:
         - get_by_email:
             input: string
             output: contact[]
+        - get_by_amount:
+            input: biginteger
+            output: contact[]
 `,
     };
     const csharp = await deterministic.generateServices(request(files, "csharp"));
@@ -312,12 +317,14 @@ services:
     expect(cs.contents).toContain("Guid Guid");
     expect(cs.contents).toContain("bool Active");
     expect(cs.contents).toContain("DateTime Created");
+    expect(cs.contents).toContain("long Amount");
     const rust = await deterministic.generateServices(request(files, "rust"));
     const rs = rust.find((entry) => entry.filename.endsWith("contactsService.rs"));
     expect(rs?.kind).toBe("content");
     if (rs?.kind !== "content") throw new Error("missing rust service");
     expect(rs.contents).toContain("guid: Uuid");
     expect(rs.contents).toContain("email: String");
+    expect(rs.contents).toContain("amount: i64");
   });
 
   it("writes a rust services mod for kebab file names", async () => {

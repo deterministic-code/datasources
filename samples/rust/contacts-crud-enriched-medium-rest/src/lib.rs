@@ -5,6 +5,7 @@ pub use datasources_register::{
     Address, Contact, ContactGroup, LegacyContact, LocalePreference, Phone, Repositories,
 };
 pub use datasources_register::repositories;
+pub use datasources_register::services;
 
 pub mod api;
 pub mod clock;

@@ -156,9 +156,9 @@ const iface = (
   };
   const returns = (lang: CrudSourceLang): string => {
     if (parsed.verb !== "get") {
-      if (lang === "csharp") return `Task<${typeName}>`;
-      if (lang === "rust") return `Result<${typeName}>`;
-      return `Promise<${typeName}>`;
+      if (lang === "csharp") return "Task<Response>";
+      if (lang === "rust") return "Result<Response>";
+      return "Promise<Response>";
     }
     const inner = (): string => {
       if (parsed.aggregate !== undefined && parsed.groupBy.length === 0) {

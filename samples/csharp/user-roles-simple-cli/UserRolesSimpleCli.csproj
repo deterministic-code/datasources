@@ -19,4 +19,7 @@
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../csharp/Datasources/Datasources.csproj" Condition="Exists('../../../csharp/Datasources/Datasources.csproj')" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,18 @@
+version: 1.0.0
+services:
+  - legacy_contacts:
+      tags: [crud_service]
+      types: [legacy_contact]
+      methods:
+        - get_by_email:
+            input: string
+            output: legacy_contact[]
+        - get_by_first_name_and_last_name:
+            input: string
+            output: legacy_contact[]
+        - update_set_first_name_by_email:
+            input: string
+            output: legacy_contact
+        - delete_by_email:
+            input: string
+            output: legacy_contact

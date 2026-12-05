@@ -28,5 +28,6 @@
     <Compile Remove="WardViewTests.cs" />
     <Compile Remove="BadgeViewTests.cs" />
     <ProjectReference Include="Outliers.csproj" />
+    <ProjectReference Include="../../../csharp/Providers/Sqlite/Datasources.Sqlite.csproj" Condition="Exists('../../../csharp/Providers/Sqlite/Datasources.Sqlite.csproj')" />
   </ItemGroup>
 </Project>

@@ -26,5 +26,6 @@
     <Using Include="Xunit" />
     <Compile Include="*Tests.cs" />
     <ProjectReference Include="ComplexGameRest.csproj" />
+    <ProjectReference Include="../../../csharp/Providers/Sqlite/Datasources.Sqlite.csproj" Condition="Exists('../../../csharp/Providers/Sqlite/Datasources.Sqlite.csproj')" />
   </ItemGroup>
 </Project>

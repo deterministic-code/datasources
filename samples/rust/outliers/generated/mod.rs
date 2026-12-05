@@ -58,4 +58,5 @@ pub use badgeSettingMap::*;
 pub use badgeView::*;
 mod schema_objects;
 pub mod repositories;
+pub mod services;
 pub use repositories::repositoryRegistry::Repositories;
