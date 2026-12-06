@@ -3,6 +3,9 @@ using System.Threading.Tasks;
 using Datasources;
 using static Datasources.Cmp;
 using {{typeNamespace}};
+{{#createType}}
+using Backend.Types.View;
+{{/createType}}
 
 public class {{className}}
 {

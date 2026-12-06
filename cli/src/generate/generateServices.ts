@@ -5,10 +5,17 @@ import { content, type GenerateEntry } from "@deterministic-code/generators-comm
 import { Paths, type TypeKind } from "@deterministic-code/generators-common/paths";
 import { typeHasTag } from "@deterministic-code/generators-common/spec-types";
 import { DeterministicParser } from "@deterministic-code/deterministic-generators-common/parser";
-import type { Type } from "@deterministic-code/deterministic-generators-common/parser";
+import type { IDeterministic, Type } from "@deterministic-code/deterministic-generators-common/parser";
 import { caseDirectories } from "./casing.ts";
 import { crudMethod, storedProceduresEnabled } from "./crud-method.ts";
 import { crudMethodSource, type CrudSourceLang } from "./crud-service-source.ts";
+import {
+  CREATE_INPUT_TAG,
+  createInputBound,
+  createInputColumns,
+  requireEngineCreateDefaults,
+  tableOf,
+} from "./createInput.ts";
 import type { GenerateRequest } from "./GenerateRequest.ts";
 import { serviceTmpl as csharpServiceTmpl } from "./templates/csharp.ts";
 import { modTmpl, serviceTmpl as rustServiceTmpl } from "./templates/rust.ts";
@@ -17,7 +24,7 @@ import { serviceTmpl as typescriptServiceTmpl } from "./templates/typescript.ts"
 const CRUD_SERVICE_TAG = "crud_service";
 const CUSTOM_SERVICE_TAG = "custom_service";
 
-type ServiceMethod = { name: string; input: string; output: string };
+type ServiceMethod = { name: string; input: string; output: string; createModel?: string };
 
 type AuthoredService = {
   name: string;
@@ -78,10 +85,16 @@ const parseServicesYaml = (text: string | undefined): AuthoredService[] => {
         const methodBody = (method as Record<string, unknown>)[methodName];
         if (methodBody === null || typeof methodBody !== "object") continue;
         const fields = methodBody as Record<string, unknown>;
+        const createModelRaw = fields.create_model;
+        const createModelType =
+          createModelRaw !== null && typeof createModelRaw === "object"
+            ? (createModelRaw as Record<string, unknown>).type
+            : undefined;
         methods.push({
           name: methodName,
           input: typeof fields.input === "string" ? fields.input : "",
           output: typeof fields.output === "string" ? fields.output : "",
+          createModel: typeof createModelType === "string" ? createModelType : undefined,
         });
       }
     }
@@ -118,12 +131,16 @@ const emit = (
   dialect: CrudSourceLang,
   svc: AuthoredService,
   bound: Type,
+  createView: Type | undefined,
+  createFields: string[],
   casing: ICasingStrategy,
   settings: Record<string, string>,
 ): GenerateEntry => {
   const typeName = casing.convertTypes(bound.name);
   const className = casing.convertTypes(`${svc.name}_service`);
   const procedures = storedProceduresEnabled(settings);
+  const createTypeName = createView === undefined ? undefined : casing.convertTypes(createView.name);
+  const createType = createView === undefined ? undefined : {};
   const methods = svc.methods.map((method) => ({
     body: crudMethodSource({
       lang: dialect,
@@ -135,10 +152,16 @@ const emit = (
       convertFields: (name) => casing.convertFields(name),
       toNative: natives[dialect],
       procedures,
+      createTypeName,
+      createFields,
     }),
   }));
   const stem = casing.convertFileName(`${svc.name}_service`);
   const paths = new Paths();
+  const createImport =
+    createView === undefined
+      ? undefined
+      : `../${caseDirectories(paths.typesDir("view"), casing)}/${casing.convertFileName(paths.typeStem(createView.name))}`;
   if (dialect === "csharp") {
     return content(
       `${stem}.${ext[dialect]}`,
@@ -146,6 +169,7 @@ const emit = (
         className,
         typeName,
         typeNamespace: typeHome(bound) === "view" ? "Backend.Types.View" : "Backend.Types.Datasource",
+        createType,
         methods,
       }),
     );
@@ -158,6 +182,9 @@ const emit = (
         className,
         typeName,
         typeImport: `../${caseDirectories(paths.typesDir(kind), casing)}/${casing.convertFileName(paths.typeStem(bound.name))}`,
+        createType,
+        createTypeName,
+        createTypeImport: createImport,
         methods,
       }),
     );
@@ -167,6 +194,8 @@ const emit = (
     fill(rustServiceTmpl, {
       structName: className,
       typeName,
+      createType,
+      createTypeName,
       methods,
     }),
   );
@@ -178,6 +207,22 @@ const readOptional = async (reader: GenerateRequest["reader"], name: string): Pr
   } catch {
     return undefined;
   }
+};
+
+const createViewOf = (svc: AuthoredService, typesByName: Map<string, Type>, bound: Type, spec: IDeterministic): Type | undefined => {
+  const method = svc.methods.find((item) => item.name === "create");
+  if (method === undefined) return undefined;
+  if (method.createModel === undefined) throw new Error(`service '${svc.name}' create needs create_model.type`);
+  const view = typesByName.get(method.createModel);
+  if (view === undefined) throw new Error(`service '${svc.name}': unknown type '${method.createModel}'`);
+  if (!view.tags.includes(CREATE_INPUT_TAG)) {
+    throw new Error(`service '${svc.name}': '${method.createModel}' is not ${CREATE_INPUT_TAG}`);
+  }
+  const parent = createInputBound(spec, view);
+  if (parent.name !== bound.name) {
+    throw new Error(`service '${svc.name}': ${view.name} must inherit ${bound.name}`);
+  }
+  return view;
 };
 
 export const generateServices = async (request: GenerateRequest): Promise<GenerateEntry[]> => {
@@ -193,7 +238,13 @@ export const generateServices = async (request: GenerateRequest): Promise<Genera
     const boundName = svc.types[0]!;
     const bound = typesByName.get(boundName);
     if (bound === undefined) throw new Error(`service '${svc.name}': unknown type '${boundName}'`);
-    entries.push(emit(request.dialect, svc, bound, casing, request.settings));
+    const createView = createViewOf(svc, typesByName, bound, spec);
+    const createFields =
+      createView === undefined ? [] : createInputColumns(bound, tableOf(spec, bound)).map((field) => field.name);
+    if (createView !== undefined) {
+      await requireEngineCreateDefaults(request.reader, request.settings, bound, createView);
+    }
+    entries.push(emit(request.dialect, svc, bound, createView, createFields, casing, request.settings));
     rustMods.push(mod(casing.convertFileName(`${svc.name}_service`)));
   }
   if (request.dialect === "rust") {

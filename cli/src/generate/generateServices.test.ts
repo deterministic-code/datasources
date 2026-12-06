@@ -327,6 +327,213 @@ services:
     expect(rs.contents).toContain("amount: i64");
   });
 
+  it("emits create mapped from a create_input view", async () => {
+    const files = {
+      "types.yaml": `version: 1.0.0
+types:
+  - base:
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - uuid:
+            type: uuid
+            default_value: NewId
+        - name:
+            type: string
+  - role:
+      tags: [datasource_type]
+      inherits: base
+  - role_create:
+      tags: [view_type, create_input]
+      inherits: role
+`,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types:
+  - base:
+      fields:
+        - id:
+            include_in_create: false
+        - uuid:
+            include_in_create: false
+`,
+      "services.yaml": `version: 1.0.0
+services:
+  - roles:
+      tags: [crud_service]
+      types: [role]
+      methods:
+        - create:
+            input: role_create
+            output: role
+            create_model:
+              type: role_create
+        - get_by_name:
+            input: string
+            output: role[]
+`,
+    };
+    const ts = await deterministic.generateServices(request(files));
+    const file = ts.find((entry) => entry.filename.endsWith("rolesService.ts"));
+    expect(file?.kind).toBe("content");
+    if (file?.kind !== "content") throw new Error("missing service");
+    expect(file.contents).toContain("types/view");
+    expect(file.contents).toContain("RoleCreate");
+    expect(file.contents).toContain("async create(input: RoleCreate)");
+    expect(file.contents).toContain("item.name = input.name");
+    expect(file.contents).not.toContain("item.uuid");
+    const csharp = await deterministic.generateServices(request(files, "csharp"));
+    const cs = csharp.find((entry) => entry.filename.endsWith("RolesService.cs"));
+    expect(cs?.kind).toBe("content");
+    if (cs?.kind !== "content") throw new Error("missing csharp service");
+    expect(cs.contents).toContain("using Backend.Types.View");
+    expect(cs.contents).toContain("Task<Role> Create(RoleCreate input)");
+    expect(cs.contents).toContain("Name = input.Name");
+    const rust = await deterministic.generateServices(request(files, "rust"));
+    const rs = rust.find((entry) => entry.filename.endsWith("rolesService.rs"));
+    expect(rs?.kind).toBe("content");
+    if (rs?.kind !== "content") throw new Error("missing rust service");
+    expect(rs.contents).toContain("use super::super::RoleCreate");
+    expect(rs.contents).toContain("pub async fn create(&self, input: RoleCreate)");
+  });
+
+  it("rejects a create_model that is not a create_input for the bound type", async () => {
+    const types = `version: 1.0.0
+types:
+  - contact:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+  - note:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - title:
+            type: string
+  - note_create:
+      tags: [view_type, create_input]
+      inherits: note
+`;
+    await expect(
+      deterministic.generateServices(
+        request({
+          "types.yaml": types,
+          "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - create:
+            input: contact
+            output: contact
+`,
+        }),
+      ),
+    ).rejects.toThrow(/create needs create_model.type/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          "types.yaml": types,
+          "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - create:
+            input: missing
+            output: contact
+            create_model:
+              type: missing
+`,
+        }),
+      ),
+    ).rejects.toThrow(/unknown type 'missing'/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          "types.yaml": types,
+          "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - create:
+            input: contact
+            output: contact
+            create_model:
+              type: contact
+`,
+        }),
+      ),
+    ).rejects.toThrow(/is not create_input/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          "types.yaml": types,
+          "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - create:
+            input: note_create
+            output: contact
+            create_model:
+              type: note_create
+`,
+        }),
+      ),
+    ).rejects.toThrow(/must inherit contact/);
+  });
+
+  it("rejects create_model on a get method", async () => {
+    await expect(
+      deterministic.generateServices(
+        request({
+          "types.yaml": `version: 1.0.0
+types:
+  - contact:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+  - contact_create:
+      tags: [view_type, create_input]
+      inherits: contact
+`,
+          "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - get_by_email:
+            input: string
+            output: contact[]
+            create_model:
+              type: contact_create
+`,
+        }),
+      ),
+    ).rejects.toThrow(/create_model is only for create/);
+  });
+
   it("writes a rust services mod for kebab file names", async () => {
     const entries = await deterministic.generateServices({
       dialect: "rust",
