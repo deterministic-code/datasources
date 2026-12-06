@@ -1,4 +1,7 @@
 import { {{typeName}} } from "{{typeImport}}";
+{{#createType}}
+import { {{createTypeName}} } from "{{createTypeImport}}";
+{{/createType}}
 import {
   Aggregate,
   DeleteStatement,

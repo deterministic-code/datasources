@@ -11,6 +11,7 @@ import type { RepositoryModel } from "./RepositoryModel.ts";
 import { languageOf } from "./RepositoryGenerator.ts";
 import { planRepositories } from "./RepositoryPlan.ts";
 import { generateServices } from "./generateServices.ts";
+import { withCreateInputDrops } from "./createInput.ts";
 import { datasourceEnginesOf, engineDatasourceOf, overlayDatasource } from "./datasourceYaml.ts";
 import { sqlDialectsFromEnv } from "./sqlDialects.ts";
 
@@ -52,7 +53,8 @@ export const deterministic: CodeGenerationProvider = {
   name: "deterministic",
   generateTypes: async (request) => {
     const language = await languageOf(request.dialect);
-    const ctx = context(request);
+    const reader = await withCreateInputDrops(request.reader, request.settings);
+    const ctx = context({ ...request, reader });
     const casing = createCasingStrategy(request.dialect, request.settings);
     return remap(
       [

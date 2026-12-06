@@ -1,6 +1,6 @@
 import type { Type, TypeField } from "@deterministic-code/deterministic-generators-common/parser";
 
-type ServiceMethod = { name: string; input: string; output: string };
+type ServiceMethod = { name: string; input: string; output: string; createModel?: string };
 
 export type CmpName = "eq" | "ne" | "gt" | "lt" | "ge" | "le";
 
@@ -15,7 +15,8 @@ export type CrudAggregate = {
 
 export type CrudMethod = {
   name: string;
-  verb: "get" | "update" | "delete";
+  verb: "get" | "update" | "delete" | "create";
+  createInput?: string;
   single: boolean;
   projection?: string;
   aggregate?: CrudAggregate;
@@ -184,7 +185,14 @@ const requireInput = (
   params: CrudParam[],
   bound: Type,
   itemKeyed: boolean,
+  createInput?: string,
 ): void => {
+  if (createInput !== undefined) {
+    if (method.input !== createInput) {
+      throw new Error(`${method.name}: expected input ${createInput}`);
+    }
+    return;
+  }
   if (itemKeyed) {
     if (method.input !== bound.name) {
       throw new Error(`${method.name}: expected input ${bound.name}`);
@@ -220,6 +228,9 @@ export const setFieldsOf = (parsed: CrudMethod, bound: Type): TypeField[] => {
 
 export const paramsOf = (parsed: CrudMethod, bound: Type): CrudParam[] => {
   if (parsed.itemKeyed) return [];
+  if (parsed.verb === "create") {
+    return [{ field: "input", type: parsed.createInput ?? bound.name }];
+  }
   if (parsed.verb === "update") {
     return [
       ...setFieldsOf(parsed, bound).map((field) => ({
@@ -269,8 +280,16 @@ const emptyMethod = (name: string, verb: CrudMethod["verb"]): CrudMethod => ({
 
 export const crudMethod = (method: ServiceMethod, bound: Type): CrudMethod => {
   const name = method.name;
+  if (method.createModel !== undefined && name !== "create") {
+    throw new Error(`${name}: create_model is only for create`);
+  }
   let parsed: CrudMethod;
-  if (name === "update_by" || name.startsWith("update_")) {
+  if (name === "create") {
+    if (method.createModel === undefined || method.createModel.length === 0) {
+      throw new Error("create: create_model.type required");
+    }
+    parsed = { ...emptyMethod(name, "create"), createInput: method.createModel };
+  } else if (name === "update_by" || name.startsWith("update_")) {
     parsed = parseUpdate(name, bound);
   } else if (name === "delete_by" || name.startsWith("delete_by")) {
     parsed = parseDelete(name, bound);
@@ -280,7 +299,7 @@ export const crudMethod = (method: ServiceMethod, bound: Type): CrudMethod => {
     throw new Error(`unknown method convention: ${name}`);
   }
   for (const order of parsed.orderBy) fieldOf(bound, order.field);
-  requireInput(method, paramsOf(parsed, bound), bound, parsed.itemKeyed);
+  requireInput(method, paramsOf(parsed, bound), bound, parsed.itemKeyed, parsed.createInput);
   requireOutput(method, outputOf(parsed, bound));
   return parsed;
 };

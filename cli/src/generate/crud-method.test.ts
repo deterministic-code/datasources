@@ -205,6 +205,29 @@ describe("crudConvention", () => {
     assert.deepEqual(crudConvention(method("delete_by", "contact", "contact"), contact()), { kind: "delete_by" });
   });
 
+  it("maps create with create_model", () => {
+    const parsed = crudMethod({ name: "create", input: "contact_create", output: "contact", createModel: "contact_create" }, contact());
+    assert.equal(parsed.verb, "create");
+    assert.equal(parsed.createInput, "contact_create");
+    assert.deepEqual(paramsOf(parsed, contact()), [{ field: "input", type: "contact_create" }]);
+    assert.deepEqual(
+      paramsOf({ ...parsed, createInput: undefined }, contact()),
+      [{ field: "input", type: "contact" }],
+    );
+  });
+
+  it("rejects create_model on other methods and create without create_model", () => {
+    assert.throws(
+      () => crudMethod({ name: "get_by_email", input: "string", output: "contact[]", createModel: "contact_create" }, contact()),
+      /create_model is only for create/,
+    );
+    assert.throws(() => crudMethod(method("create", "contact_create", "contact"), contact()), /create_model.type required/);
+    assert.throws(
+      () => crudMethod({ name: "create", input: "contact", output: "contact", createModel: "contact_create" }, contact()),
+      /expected input contact_create/,
+    );
+  });
+
   it("rejects names that are not a convention", () => {
     assert.throws(() => crudMethod(method("patch_by_email", "string", "contact"), contact()), /unknown method convention/);
     assert.throws(

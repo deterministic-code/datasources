@@ -9,6 +9,11 @@ services:
       tags: [crud_service]
       types: [contact]
       methods:
+        - create:
+            input: contact_create
+            output: contact
+            create_model:
+              type: contact_create
         - get_by_email:
             input: string
             output: contact[]
@@ -18,6 +23,22 @@ services:
 ```
 
 The bound type is the first name in `types`. Method `input` and `output` must match the parameters and return type the grammar implies.
+
+## Create
+
+`create` is opt-in. It needs `create_model.type`, a `view_type` tagged `create_input` that inherits the bound datasource type:
+
+```yaml
+- contact:
+    tags: [datasource_type]
+    inherits: base
+    fields: ...
+- contact_create:
+    tags: [view_type, create_input]
+    inherits: contact
+```
+
+The view is type-only. Generate emits a flat class of the columns the default datasource includes on insert. Identity and `include_in_create: false` columns (`uuid`, `created`, `updated`, `version` when those flags are set) are dropped. The service maps the view onto a new bound entity and calls `Create` / `create` / `create`. Generated defaults stay on the datasource type. Per-engine `CreateProperties` decide whether SQLite inserts them or MySQL leaves them to the SQL default. `create_model` on any other method fails generate.
 
 ## Grammar
 
@@ -40,6 +61,7 @@ Contact unless noted. Fields are persisted columns. Where uses `Cmp` names (`eq`
 
 | Method | Statement | Where / SET / extra |
 | --- | --- | --- |
+| `create` | repository Create | map `create_input` view onto the bound type |
 | `get_by_id` | Select | `Id` eq (int id; string key on `legacy_contact`; `TenantId` and `Id` on composite `membership`) |
 | `get_by_email` | Select | `Email` eq |
 | `get_single_by_guid` | Select | `Guid` eq, `Limit = 1` |
@@ -71,6 +93,7 @@ Set columns are parameters first, then the predicate. Bare `update_by` and `dele
 
 ::: dialects
 ```csharp
+public async Task<Contact> Create(ContactCreate input)
 public async Task<IReadOnlyList<Contact>> GetById(long Id)
 public async Task<IReadOnlyList<Contact>> GetByEmail(string Email)
 public async Task<Contact?> GetSingleByGuid(Guid Guid)
@@ -84,6 +107,7 @@ public async Task<long> GetCountByGreaterThanAge(long Age)
 public async Task<IReadOnlyList<Contact>> GetMaxByAgeByName()
 ```
 ```typescript
+async create(input: ContactCreate): Promise<Contact>
 async get_by_id(id: number): Promise<Contact[]>
 async get_by_email(email: string): Promise<Contact[]>
 async get_single_by_guid(guid: uuid): Promise<Contact | undefined>
@@ -97,6 +121,7 @@ async get_count_by_greater_than_age(age: number): Promise<number>
 async get_max_by_age_by_name(): Promise<Contact[]>
 ```
 ```rust
+pub async fn create(&self, input: ContactCreate) -> Result<Contact>
 pub async fn get_by_id(&self, id: i32) -> Result<Vec<Contact>>
 pub async fn get_by_email(&self, email: String) -> Result<Vec<Contact>>
 pub async fn get_single_by_guid(&self, guid: Uuid) -> Result<Option<Contact>>
@@ -111,7 +136,7 @@ pub async fn get_max_by_age_by_name(&self) -> Result<Vec<Contact>>
 ```
 :::
 
-A list get returns `IReadOnlyList<T>`. `get_single_` returns `T?`. A field projection returns that native type (list or optional). A scalar aggregate (`count`, `sum`, `min`, `max` without `GroupBy`) returns the measure type (`count` is integer). A grouped aggregate returns `IReadOnlyList<Contact>`. Update and delete return `Response`.
+A list get returns `IReadOnlyList<T>`. `get_single_` returns `T?`. A field projection returns that native type (list or optional). A scalar aggregate (`count`, `sum`, `min`, `max` without `GroupBy`) returns the measure type (`count` is integer). A grouped aggregate returns `IReadOnlyList<Contact>`. `create` returns the bound type. Update and delete return `Response`.
 
 ## Stored procedures
 

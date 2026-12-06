@@ -24,6 +24,8 @@ export type CrudSourceOptions = {
   convertFields: (name: string) => string;
   toNative: (specType: string) => string;
   procedures: boolean;
+  createTypeName?: string;
+  createFields?: string[];
 };
 
 const cmp: Record<CmpName, { cs: string; ts: string; rs: string }> = {
@@ -52,6 +54,11 @@ const fieldExpr = (options: CrudSourceOptions, field: SelectField): string => {
 };
 
 const paramList = (options: CrudSourceOptions, params: CrudParam[]): string => {
+  if (options.parsed.verb === "create") {
+    const type = options.createTypeName ?? options.typeName;
+    if (options.lang === "csharp") return `${type} input`;
+    return `input: ${type}`;
+  }
   if (options.parsed.itemKeyed) {
     if (options.lang === "csharp") return `${options.typeName} item`;
     if (options.lang === "rust") return `item: ${options.typeName}`;
@@ -70,6 +77,11 @@ const paramList = (options: CrudSourceOptions, params: CrudParam[]): string => {
 
 const returnType = (options: CrudSourceOptions): string => {
   const { parsed, typeName, lang, bound, toNative } = options;
+  if (parsed.verb === "create") {
+    if (lang === "csharp") return `Task<${typeName}>`;
+    if (lang === "rust") return `Result<${typeName}>`;
+    return `Promise<${typeName}>`;
+  }
   if (parsed.verb !== "get") {
     if (lang === "csharp") return "Task<Response>";
     if (lang === "rust") return "Result<Response>";
@@ -188,8 +200,19 @@ const csharpSelect = (options: CrudSourceOptions, where: string): string => {
   return `        var query = new SelectStatement(new()\n        {\n${lines.join("\n")}\n        });`;
 };
 
+const csharpCreate = (options: CrudSourceOptions): string[] => {
+  const assigns = (options.createFields ?? [])
+    .map((field) => `${ident(options, field)} = input.${ident(options, field)}`)
+    .join(", ");
+  return [
+    `        var item = new ${options.typeName}${assigns.length === 0 ? "()" : ` { ${assigns} }`};`,
+    "        return await repository.Create(item);",
+  ];
+};
+
 const csharpBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
   const where = whereCs(options, options.parsed.predicate);
+  if (options.parsed.verb === "create") return csharpCreate(options);
   if (options.procedures) {
     const exec = `        var query = new ExecuteStoredProcedureStatement("${routine(options)}", [${execParamsCs(options, params)}]);`;
     if (options.parsed.verb === "get") return csharpGet(options, exec, true);
@@ -263,8 +286,17 @@ const csharpGet = (options: CrudSourceOptions, query: string, _proc: boolean): s
   ];
 };
 
+const tsCreate = (options: CrudSourceOptions): string[] => {
+  const assigns = (options.createFields ?? []).map((field) => {
+    const name = ident(options, field);
+    return `    item.${name} = input.${name};`;
+  });
+  return [`    const item = new ${options.typeName}();`, ...assigns, "    return this.repository.create(item);"];
+};
+
 const tsBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
   const where = whereTs(options, options.parsed.predicate);
+  if (options.parsed.verb === "create") return tsCreate(options);
   if (options.procedures) {
     const exec = `    const query = new ExecuteStoredProcedureStatement("${routine(options)}", [${params
       .map((param) => `{ name: "${ident(options, param.field)}", value: ${ident(options, param.field)} }`)
@@ -338,8 +370,21 @@ const tsGetOrWrite = (options: CrudSourceOptions, query: string): string[] => {
   ];
 };
 
+const rustCreate = (options: CrudSourceOptions): string[] => {
+  const assigns = (options.createFields ?? []).map((field) => {
+    const name = ident(options, field);
+    return `        item.${name} = input.${name}.clone();`;
+  });
+  return [
+    `        let mut item = ${options.typeName}::default();`,
+    ...assigns,
+    "        self.repository.create(item).await",
+  ];
+};
+
 const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
   const where = whereRs(options, options.parsed.predicate);
+  if (options.parsed.verb === "create") return rustCreate(options);
   if (options.procedures) {
     const execParams = params
       .map((param) => `Parameter::new("${ident(options, param.field)}", Value::from(${ident(options, param.field)}.clone()))`)

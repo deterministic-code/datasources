@@ -45,6 +45,81 @@ const source = (name: string, input: string, output: string, procedures = false)
   });
 
 describe("crudMethodSource statements", () => {
+  it("maps create_input fields onto the bound type", () => {
+    const text = crudMethodSource({
+      lang: "csharp",
+      parsed: crudMethod({ name: "create", input: "contact_create", output: "contact", createModel: "contact_create" }, contact()),
+      bound: contact(),
+      serviceName: "contacts",
+      typeName: "Contact",
+      methodName: "Create",
+      convertFields: pascal,
+      toNative: (type) => (type === "integer" ? "long" : type),
+      procedures: false,
+      createTypeName: "ContactCreate",
+      createFields: ["email", "name"],
+    });
+    assert.match(text, /Task<Contact> Create\(ContactCreate input\)/);
+    assert.match(text, /new Contact \{ Email = input.Email, Name = input.Name \}/);
+    assert.match(text, /repository.Create\(item\)/);
+    const ts = crudMethodSource({
+      lang: "typescript",
+      parsed: crudMethod({ name: "create", input: "contact_create", output: "contact", createModel: "contact_create" }, contact()),
+      bound: contact(),
+      serviceName: "contacts",
+      typeName: "Contact",
+      methodName: "create",
+      convertFields: (field) => field,
+      toNative: (type) => type,
+      procedures: false,
+      createTypeName: "ContactCreate",
+      createFields: ["email", "name"],
+    });
+    assert.match(ts, /new Contact\(\)/);
+    assert.match(ts, /this.repository.create\(item\)/);
+    const rust = crudMethodSource({
+      lang: "rust",
+      parsed: crudMethod({ name: "create", input: "contact_create", output: "contact", createModel: "contact_create" }, contact()),
+      bound: contact(),
+      serviceName: "contacts",
+      typeName: "Contact",
+      methodName: "create",
+      convertFields: (field) => field,
+      toNative: (type) => type,
+      procedures: false,
+      createTypeName: "ContactCreate",
+      createFields: ["email", "name"],
+    });
+    assert.match(rust, /Contact::default\(\)/);
+    assert.match(rust, /self.repository.create\(item\).await/);
+    const empty = {
+      parsed: crudMethod({ name: "create", input: "contact_create", output: "contact", createModel: "contact_create" }, contact()),
+      bound: contact(),
+      serviceName: "contacts",
+      typeName: "Contact",
+      convertFields: pascal,
+      toNative: (type: string) => type,
+      procedures: false,
+      createTypeName: "ContactCreate",
+    } as const;
+    assert.match(
+      crudMethodSource({ ...empty, lang: "csharp", methodName: "Create" }),
+      /new Contact\(\)/,
+    );
+    assert.match(
+      crudMethodSource({ ...empty, lang: "typescript", methodName: "create", convertFields: (field) => field }),
+      /new Contact\(\)/,
+    );
+    assert.match(
+      crudMethodSource({ ...empty, lang: "rust", methodName: "create", convertFields: (field) => field }),
+      /Contact::default\(\)/,
+    );
+    assert.match(
+      crudMethodSource({ ...empty, lang: "typescript", methodName: "create", convertFields: (field) => field, createTypeName: undefined }),
+      /input: Contact/,
+    );
+  });
+
   it("emits SelectStatement for get_by_id", () => {
     const text = source("get_by_id", "integer", "contact[]");
     assert.match(text, /new SelectStatement/);

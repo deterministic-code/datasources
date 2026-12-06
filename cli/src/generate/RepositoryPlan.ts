@@ -105,7 +105,8 @@ export const planRepositories = (
       type.inherits !== undefined &&
       type.inherits !== "dictionary" &&
       !type.tags.includes("tree") &&
-      !type.tags.includes("graph")
+      !type.tags.includes("graph") &&
+      !type.tags.includes("create_input")
     ) {
       viewByTable.set(type.inherits, type);
     }

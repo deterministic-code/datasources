@@ -4,6 +4,9 @@ use datasources::{Aggregate, DeleteStatement, ExecuteStoredProcedureStatement, I
 use futures_util::TryStreamExt;
 use std::sync::Arc;
 use super::super::{{typeName}};
+{{#createType}}
+use super::super::{{createTypeName}};
+{{/createType}}
 
 pub struct {{structName}} {
     repository: Arc<dyn ICRUDRepository<{{typeName}}>>,
