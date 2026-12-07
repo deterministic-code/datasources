@@ -16,13 +16,13 @@
     "typecheck": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && npm run build --prefix ../typescript/providers/mysql && node scripts/build-generators.mjs && tsc --noEmit"
   },
   "dependencies": {
-    "@deterministic-code/csharp-generators": "github:deterministic-code/generators-csharp#8ea760963849269d625eb94e10dea3b68cfbbad7",
+    "@deterministic-code/csharp-generators": "github:deterministic-code/generators-csharp#64dc441a9f43a2f7909af72344295b1e6b369d77",
     "@deterministic-code/datasources": "file:../typescript/datasources",
     "@deterministic-code/datasources-code-generators": "file:../typescript/code-generators",
     "@deterministic-code/deterministic-generators-common": "github:deterministic-code/deterministic-generators-common#32c7609ac915c5d8c5550d7d84384b301c6b06a8",
     "@deterministic-code/generators-common": "github:deterministic-code/generators-common#ff8e789b9c08fc9a6e024bec6a91b5f41576712c",
-    "@deterministic-code/rust-generators": "github:deterministic-code/generators-rust#df593e6759cdbb9d0239f8fe8a2e6439e657bc51",
-    "@deterministic-code/typescript-generators": "github:deterministic-code/generators-typescript#main",
+    "@deterministic-code/rust-generators": "github:deterministic-code/generators-rust#447ff7d3559e91ed94b129343625fffaacbfc5d8",
+    "@deterministic-code/typescript-generators": "github:deterministic-code/generators-typescript#93783431ff64315cf48476ad93536f46be118c5a",
     "@inquirer/prompts": "^7.8.0",
     "tsx": "^4.20.5",
     "yaml": "^2.6.0"
