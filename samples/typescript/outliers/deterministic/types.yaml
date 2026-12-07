@@ -39,6 +39,9 @@ types:
       fields:
         - id: { type: integer, is_id: true }
         - value: { type: string, size: 128 }
+  - node_create:
+      tags: [view_type, create_input]
+      inherits: node
   - node_edge:
       tags: [datasource_type, many_to_many]
       fields:

@@ -1,11 +1,11 @@
 import { DatasourceError, Operator, Where, type IWhere } from "@deterministic-code/datasources";
 import type { Contact } from "../generated/types/view/contact.ts";
 import type { LegacyContact } from "../generated/types/view/legacyContact.ts";
-import { ContactsRepository } from "../generated/repositories/contacts-repository.ts";
-import { ContactGroupsRepository } from "../generated/repositories/contact-groups-repository.ts";
+import { ContactsRepository } from "../generated/repositories/contactsRepository.ts";
+import { ContactGroupsRepository } from "../generated/repositories/contactGroupsRepository.ts";
 import { clock } from "./clock.ts";
 import { toJson } from "./jsonObject.ts";
-import { LegacyContactsRepository } from "../generated/repositories/legacy-contacts-repository.ts";
+import { LegacyContactsRepository } from "../generated/repositories/legacyContactsRepository.ts";
 
 export type ContactWrite = Contact;
 export type HttpResult = { status: number; body: string };

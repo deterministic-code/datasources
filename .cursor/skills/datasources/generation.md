@@ -9,6 +9,7 @@
 ```sh
 npx @deterministic-code/datasources-cli generate all --dialect typescript --input ./deterministic --output ./generated
 npx @deterministic-code/datasources-cli generate repositories --dialect csharp
+npx @deterministic-code/datasources-cli generate services --dialect csharp
 ```
 
 | Flag | Meaning |
@@ -442,14 +443,14 @@ npx @deterministic-code/datasources-cli generate all --dialect typescript
 
 ## After the spec changes
 
-After you change `types.yaml`, `datasource.yaml`, or `datasource_seeds.yaml`, snapshot the next version, then run `generate all`.
+After you change `types.yaml`, `datasource.yaml`, `datasource_seeds.yaml`, or `services.yaml`, snapshot the next version, then run `generate all`.
 
 ```sh
 npx @deterministic-code/datasources-cli version
 npx @deterministic-code/datasources-cli generate all --dialect typescript
 ```
 
-`version` writes `deterministic/version-<stamp>-<seq>/diff.yaml` from the top-level YAML, including `datasource_seeds.yaml`. `--input` selects the deterministic project (default `./deterministic`). An unchanged spec prints `unchanged` and writes nothing; stop there. `generate all` then reads those snapshots and writes the next migration. Once any `version-*/diff.yaml` exists, seed inserts come from those snapshots, so a seeds edit has to be snapshotted before `generate all`. Pass `--dialect csharp`, `typescript`, or `rust`. Run it once per dialect when the project has more than one. If `generate all` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change `types.yaml`, `datasource.yaml`, or `datasource_seeds.yaml` and run `generate all` again.
+`version` writes `deterministic/version-<stamp>-<seq>/diff.yaml` from the top-level YAML, including `datasource_seeds.yaml` and `services.yaml`. `--input` selects the deterministic project (default `./deterministic`). An unchanged spec prints `unchanged` and writes nothing; stop there. `generate all` then reads those snapshots and writes the next migration. Once any `version-*/diff.yaml` exists, seed inserts come from those snapshots, so a seeds edit has to be snapshotted before `generate all`. Pass `--dialect csharp`, `typescript`, or `rust`. Run it once per dialect when the project has more than one. If `generate all` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change `types.yaml`, `datasource.yaml`, `datasource_seeds.yaml`, or `services.yaml` and run `generate all` again. CRUD service YAML and `generate services` are in crud-service-methods.md.
 
 ## Generated directory hook
 

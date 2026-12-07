@@ -11,7 +11,7 @@ pub struct UserRolesRepository {
 }
 
 impl UserRolesRepository {
-    pub fn new(connection: Arc<dyn Connection>) -> Result<Self> {
+    pub fn options() -> Result<CRUDRepositoryOptions> {
     let mut options = CRUDRepositoryOptions::default();
     options.entity = "UserRole".into();
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
@@ -33,6 +33,11 @@ impl UserRolesRepository {
     options.create_properties = Some(vec!["user_id".into(), "role_id".into()]);
     options.update_properties = Some(vec!["uuid".into(), "user_id".into(), "role_id".into()]);
 
+        Ok(options)
+    }
+
+    pub fn new(connection: Arc<dyn Connection>) -> Result<Self> {
+        let options = Self::options()?;
         let repo = CRUDRepository::<UserRole>::new(connection, options)?;
         Ok(Self { inner: Arc::new(repo) })
     }
@@ -55,7 +60,7 @@ impl UserRolesRepository {
             ("role_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
         ]));
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "user_id".into(), "role_id".into()];
-        let repo = ReadonlyRepository::<UserRole>::new(connection, options)?;
+        let repo = ReadonlyRepository::<UserRole>::new(connection, options.clone())?;
         Ok(repo)
     }
 }
@@ -158,26 +163,6 @@ impl ICRUDRepository<UserRole> for UserRolesRepository {
 }
 
 pub fn user_roles_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
-    let mut options = CRUDRepositoryOptions::default();
-    options.entity = "UserRole".into();
-    options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
-        ("UserRole".into(), "user_roles".into()),
-    ])));
-    options.property_mappings = Some(Arc::new(DictionaryMapper::new([
-        ("role_id".into(), "bad_role_id".into()),
-    ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-        ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: false, is_id: false }),
-        ("updated".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-        ("user_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("role_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
-    options.ids = vec!["id".into()];
-    options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "user_id".into(), "role_id".into()];
-    options.create_properties = Some(vec!["user_id".into(), "role_id".into()]);
-    options.update_properties = Some(vec!["uuid".into(), "user_id".into(), "role_id".into()]);
-
+        let options = UserRolesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)
 }

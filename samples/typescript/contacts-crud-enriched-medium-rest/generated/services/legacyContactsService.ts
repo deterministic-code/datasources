@@ -33,7 +33,8 @@ export class LegacyContactsService {
   }
   async updateSetFirstNameByEmail(firstName: string, email: string): Promise<Response> {
     const statement = new UpdateStatement("LegacyContact", [{ name: "firstName", value: firstName }], new Where("email", eq, email));
-    const item = { firstName: firstName } as LegacyContact;
+    const item = (await this.repository.readSingle(statement.where)) ?? new LegacyContact();
+    item.firstName = firstName;
     return this.repository.update(item, statement.where);
   }
   async deleteByEmail(email: string): Promise<Response> {

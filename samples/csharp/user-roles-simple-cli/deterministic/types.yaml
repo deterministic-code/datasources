@@ -25,6 +25,9 @@ types:
         - is_enabled:
             type: boolean
             default_value: true
+  - user_base_create:
+      tags: [view_type, create_input]
+      inherits: user_base
   - role:
       tags:
         - datasource_type

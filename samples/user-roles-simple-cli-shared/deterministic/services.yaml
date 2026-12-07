@@ -4,6 +4,11 @@ services:
       tags: [crud_service]
       types: [user_base]
       methods:
+        - create:
+            input: user_base_create
+            output: user_base
+            create_model:
+              type: user_base_create
         - get_by_username:
             input: string
             output: user_base[]

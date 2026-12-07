@@ -109,22 +109,22 @@ const HASH_ROUTES = [
 // `sections` are markdown appended to a topic file.
 export const SKILL_ONLY = {
   rules: [
-    "Types, repositories, SQL, and seed rows come from `types.yaml`, `datasource.yaml` when it exists, and `datasource_seeds.yaml` when it exists. After you change any of those files, run `npx @deterministic-code/datasources-cli version`, then `npx @deterministic-code/datasources-cli generate all --dialect csharp|typescript|rust`. `version` writes the next `version-*/diff.yaml`. When it prints `unchanged`, stop. Seed row keys, field names, and which `idN` values the next migration inserts are in generation.md.",
-    "Do not create, edit, or delete generator output (a directory named `generated`, Rust `src/generated.rs`, or the SQL migrations `generate all` just wrote). If `generate all` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change `types.yaml`, `datasource.yaml`, or `datasource_seeds.yaml` and run `generate all` again. In a consumer project, if `.cursor/hooks/block-generated.mjs` is missing, offer to install that hook and wait for a yes. generation.md lists the files to write. Skip that offer when the project root contains `scripts/generate-skill.mjs`.",
+    "Types, repositories, SQL, seed rows, and CRUD services come from `types.yaml`, `datasource.yaml` when it exists, `datasource_seeds.yaml` when it exists, and `services.yaml` when it exists. After you change any of those files, run `npx @deterministic-code/datasources-cli version`, then `npx @deterministic-code/datasources-cli generate all --dialect csharp|typescript|rust`. `version` writes the next `version-*/diff.yaml`. When it prints `unchanged`, stop. Seed row keys, field names, and which `idN` values the next migration inserts are in generation.md. How to write `services.yaml` is in crud-service-methods.md.",
+    "Do not create, edit, or delete generator output (a directory named `generated`, Rust `src/generated.rs`, or the SQL migrations `generate all` just wrote). If `generate all` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change `types.yaml`, `datasource.yaml`, `datasource_seeds.yaml`, or `services.yaml` and run `generate all` again. In a consumer project, if `.cursor/hooks/block-generated.mjs` is missing, offer to install that hook and wait for a yes. generation.md lists the files to write. Skip that offer when the project root contains `scripts/generate-skill.mjs`.",
     "A read that joins tables, or one endpoint in place of several calls, is one SelectStatement with joins. Fold the flat rows with NestedToObjectEnrichmentStrategy in TypeScript and C#. Do not group those rows by hand. The recipe is in select-statement.md.",
     "A nested children list on a self-parent is a `tree` `view_type`. Nested edges through a self-junction is a `graph` `view_type`. Author those types in tree-graph.md. Do not hand-write TreeReadonlyEnrichmentStrategy or GraphReadonlyEnrichmentStrategy.",
   ],
   sections: {
     "generation.md": `## After the spec changes
 
-After you change \`types.yaml\`, \`datasource.yaml\`, or \`datasource_seeds.yaml\`, snapshot the next version, then run \`generate all\`.
+After you change \`types.yaml\`, \`datasource.yaml\`, \`datasource_seeds.yaml\`, or \`services.yaml\`, snapshot the next version, then run \`generate all\`.
 
 \`\`\`sh
 npx @deterministic-code/datasources-cli version
 npx @deterministic-code/datasources-cli generate all --dialect typescript
 \`\`\`
 
-\`version\` writes \`deterministic/version-<stamp>-<seq>/diff.yaml\` from the top-level YAML, including \`datasource_seeds.yaml\`. \`--input\` selects the deterministic project (default \`./deterministic\`). An unchanged spec prints \`unchanged\` and writes nothing; stop there. \`generate all\` then reads those snapshots and writes the next migration. Once any \`version-*/diff.yaml\` exists, seed inserts come from those snapshots, so a seeds edit has to be snapshotted before \`generate all\`. Pass \`--dialect csharp\`, \`typescript\`, or \`rust\`. Run it once per dialect when the project has more than one. If \`generate all\` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change \`types.yaml\`, \`datasource.yaml\`, or \`datasource_seeds.yaml\` and run \`generate all\` again.
+\`version\` writes \`deterministic/version-<stamp>-<seq>/diff.yaml\` from the top-level YAML, including \`datasource_seeds.yaml\` and \`services.yaml\`. \`--input\` selects the deterministic project (default \`./deterministic\`). An unchanged spec prints \`unchanged\` and writes nothing; stop there. \`generate all\` then reads those snapshots and writes the next migration. Once any \`version-*/diff.yaml\` exists, seed inserts come from those snapshots, so a seeds edit has to be snapshotted before \`generate all\`. Pass \`--dialect csharp\`, \`typescript\`, or \`rust\`. Run it once per dialect when the project has more than one. If \`generate all\` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change \`types.yaml\`, \`datasource.yaml\`, \`datasource_seeds.yaml\`, or \`services.yaml\` and run \`generate all\` again. CRUD service YAML and \`generate services\` are in crud-service-methods.md.
 
 ## Generated directory hook
 
@@ -241,7 +241,7 @@ const TOPICS_LINKS = [
   ["Install packages", "downloading.md"],
   ["setup / add / remove / .env", "setup.md"],
   ["Generate from types.yaml and datasource.yaml", "generation.md"],
-  ["CRUD service method names", "crud-service-methods.md"],
+  ["Write services.yaml / generate services", "crud-service-methods.md"],
   ["Tree / graph view types", "tree-graph.md"],
   ["Seed rows in datasource_seeds.yaml", "generation.md"],
   ["Mappers and the read pipeline", "mappings.md"],
@@ -272,13 +272,14 @@ name: datasources
 description: >-
   Uses Datasources across C#, Rust, and TypeScript: install packages, run setup
   and add providers, generate repositories from types.yaml and datasource.yaml,
-  write datasource_seeds.yaml, write mappers and type converters, run commands
-  and readers, build repositories, call AddEnriched and AddLinked, and write
-  Where and other statements from the documented examples. Use when the user
-  mentions datasources, repository generation, types.yaml, datasource.yaml,
-  datasource_seeds, mapper, type converter, command, reader, AddEnriched,
-  AddLinked, Where, SelectStatement, a read method that joins tables, tree,
-  graph, view_type, or category_tree.
+  write services.yaml and generate CRUD services, write datasource_seeds.yaml,
+  write mappers and type converters, run commands and readers, build
+  repositories, call AddEnriched and AddLinked, and write Where and other
+  statements from the documented examples. Use when the user mentions
+  datasources, repository generation, types.yaml, datasource.yaml, services.yaml,
+  crud_service, datasource_seeds, mapper, type converter, command, reader,
+  AddEnriched, AddLinked, Where, SelectStatement, a read method that joins
+  tables, tree, graph, view_type, or category_tree.
 ---
 
 ${BANNER}# Datasources

@@ -5,14 +5,21 @@ public sealed class ParseTests
     [Fact]
     public void ParsesCommands()
     {
-        Assert.Equal(("add-user", new[] { "a", "b" }), Program.Parsed(["add-user", "a", "b"]));
-        Assert.Equal(("add-role", new[] { "admin" }), Program.Parsed(["add-role", "admin"]));
-        Assert.Equal(("add-group", new[] { "staff" }), Program.Parsed(["add-group", "staff"]));
-        Assert.Equal(("add-user-role", new[] { "a", "admin" }), Program.Parsed(["add-user-role", "a", "admin"]));
-        Assert.Equal(("add-user-group", new[] { "a", "staff" }), Program.Parsed(["add-user-group", "a", "staff"]));
-        Assert.Equal(("enable-user", new[] { "a" }), Program.Parsed(["enable-user", "a"]));
-        Assert.Equal(("disable-user", new[] { "a" }), Program.Parsed(["disable-user", "a"]));
-        Assert.Equal(("list-users-roles-groups", Array.Empty<string>()), Program.Parsed(["list-users-roles-groups"]));
+        AssertParsed("add-user", ["a", "b"], ["add-user", "a", "b"]);
+        AssertParsed("add-role", ["admin"], ["add-role", "admin"]);
+        AssertParsed("add-group", ["staff"], ["add-group", "staff"]);
+        AssertParsed("add-user-role", ["a", "admin"], ["add-user-role", "a", "admin"]);
+        AssertParsed("add-user-group", ["a", "staff"], ["add-user-group", "a", "staff"]);
+        AssertParsed("enable-user", ["a"], ["enable-user", "a"]);
+        AssertParsed("disable-user", ["a"], ["disable-user", "a"]);
+        AssertParsed("list-users-roles-groups", [], ["list-users-roles-groups"]);
+    }
+
+    static void AssertParsed(string verb, string[] values, string[] args)
+    {
+        var parsed = Program.Parsed(args);
+        Assert.Equal(verb, parsed.Verb);
+        Assert.Equal(values, parsed.Values);
     }
 
     [Theory]

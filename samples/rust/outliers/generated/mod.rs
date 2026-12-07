@@ -27,6 +27,8 @@ pub mod badgeNode;
 pub mod categoryTree;
 #[path = "types/view/regionCategoryTree.rs"]
 pub mod regionCategoryTree;
+#[path = "types/view/nodeCreate.rs"]
+pub mod nodeCreate;
 #[path = "types/view/nodeGraph.rs"]
 pub mod nodeGraph;
 #[path = "types/view/wardSettingMap.rs"]
@@ -51,6 +53,7 @@ pub use badgeSetting::*;
 pub use badgeNode::*;
 pub use categoryTree::*;
 pub use regionCategoryTree::*;
+pub use nodeCreate::*;
 pub use nodeGraph::*;
 pub use wardSettingMap::*;
 pub use wardView::*;

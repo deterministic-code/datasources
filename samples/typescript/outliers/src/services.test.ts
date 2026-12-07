@@ -3,7 +3,7 @@ import { SqliteDriver } from "@deterministic-code/datasources-sqlite";
 import { describe, expect, it } from "vitest";
 import { NodesRepository } from "../generated/repositories/nodesRepository.ts";
 import { NodesService } from "../generated/services/nodesService.ts";
-import { node } from "../generated/types/datasource/node.ts";
+import { nodeCreate } from "../generated/types/view/nodeCreate.ts";
 
 describe("NodesService", () => {
   it("round trips a node", async () => {
@@ -20,7 +20,7 @@ describe("NodesService", () => {
     );
     const repo = new NodesRepository(connection);
     const service = new NodesService(repo);
-    const created = await repo.create(node({ value: "core" }));
+    const created = await service.create(nodeCreate({ value: "core" }));
 
     const found = await service.getByValue("core");
     expect(found).toHaveLength(1);

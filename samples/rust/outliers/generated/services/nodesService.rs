@@ -4,6 +4,7 @@ use datasources::{Aggregate, DeleteStatement, ExecuteStoredProcedureStatement, I
 use futures_util::TryStreamExt;
 use std::sync::Arc;
 use super::super::Node;
+use super::super::NodeCreate;
 
 pub struct NodesService {
     repository: Arc<dyn ICRUDRepository<Node>>,
@@ -12,6 +13,11 @@ pub struct NodesService {
 impl NodesService {
     pub fn new(repository: Arc<dyn ICRUDRepository<Node>>) -> Self {
         Self { repository }
+    }
+    pub async fn create(&self, input: NodeCreate) -> Result<Node> {
+        let mut item = Node::default();
+        item.value = input.value.clone();
+        self.repository.create(item).await
     }
     pub async fn get_by_value(&self, value: String) -> Result<Vec<Node>> {
         let clause = Where::new(Operator::equals("value", Value::from(value.clone())));

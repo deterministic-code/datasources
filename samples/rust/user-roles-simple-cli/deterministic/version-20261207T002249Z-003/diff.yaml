@@ -1,0 +1,48 @@
+types.yaml:
+  types:
+    added:
+      - user_base_create:
+          tags:
+            - view_type
+            - create_input
+          inherits: user_base
+services.yaml:
+  added: true
+  content:
+    version: 1.0.0
+    services:
+      - users:
+          tags:
+            - crud_service
+          types:
+            - user_base
+          methods:
+            - create:
+                input: user_base_create
+                output: user_base
+                create_model:
+                  type: user_base_create
+            - get_by_username:
+                input: string
+                output: user_base[]
+            - get_single_by_uuid:
+                input: uuid
+                output: user_base
+            - get_by_is_enabled:
+                input: boolean
+                output: user_base[]
+            - get_by_greater_than_id:
+                input: integer
+                output: user_base[]
+            - get_username_by_id:
+                input: integer
+                output: string[]
+            - get_count_by_greater_than_id:
+                input: integer
+                output: integer
+            - update_by:
+                input: user_base
+                output: user_base
+            - delete_by_username:
+                input: string
+                output: user_base

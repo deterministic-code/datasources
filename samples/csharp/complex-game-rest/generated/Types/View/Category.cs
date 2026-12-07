@@ -2,7 +2,7 @@
 namespace Backend.Types.View;
 
 /** View Category. */
-public record class Category
+public class Category
 {
     public long Id { get; set; }
     public System.Guid Uuid { get; set; } = Guid.NewGuid();

@@ -54,7 +54,7 @@ impl LegacyContactsService {
     pub async fn update_set_first_name_by_email(&self, first_name: String, email: String) -> Result<Response> {
         let clause = Where::new(Operator::equals("email", Value::from(email.clone())));
         let _statement = UpdateStatement::new("LegacyContact", &[Parameter::new("first_name", Value::from(first_name.clone()))], Some(&clause));
-        let mut item = LegacyContact::default();
+        let mut item = self.repository.read_single_where(&clause, None).await?.unwrap_or_default();
         item.first_name = first_name;
         self.repository.update(item.clone(), Some(&clause)).await
     }

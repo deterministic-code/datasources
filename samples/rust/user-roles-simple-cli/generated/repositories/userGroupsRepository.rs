@@ -11,7 +11,7 @@ pub struct UserGroupsRepository {
 }
 
 impl UserGroupsRepository {
-    pub fn new(connection: Arc<dyn Connection>) -> Result<Self> {
+    pub fn options() -> Result<CRUDRepositoryOptions> {
     let mut options = CRUDRepositoryOptions::default();
     options.entity = "UserGroup".into();
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
@@ -30,6 +30,11 @@ impl UserGroupsRepository {
     options.create_properties = Some(vec!["user_id".into(), "group_id".into()]);
     options.update_properties = Some(vec!["uuid".into(), "user_id".into(), "group_id".into()]);
 
+        Ok(options)
+    }
+
+    pub fn new(connection: Arc<dyn Connection>) -> Result<Self> {
+        let options = Self::options()?;
         let repo = CRUDRepository::<UserGroup>::new(connection, options)?;
         Ok(Self { inner: Arc::new(repo) })
     }
@@ -49,7 +54,7 @@ impl UserGroupsRepository {
             ("group_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
         ]));
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "user_id".into(), "group_id".into()];
-        let repo = ReadonlyRepository::<UserGroup>::new(connection, options)?;
+        let repo = ReadonlyRepository::<UserGroup>::new(connection, options.clone())?;
         Ok(repo)
     }
 }
@@ -152,23 +157,6 @@ impl ICRUDRepository<UserGroup> for UserGroupsRepository {
 }
 
 pub fn user_groups_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
-    let mut options = CRUDRepositoryOptions::default();
-    options.entity = "UserGroup".into();
-    options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
-        ("UserGroup".into(), "user_groups".into()),
-    ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-        ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: false, is_id: false }),
-        ("updated".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-        ("user_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("group_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
-    options.ids = vec!["id".into()];
-    options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "user_id".into(), "group_id".into()];
-    options.create_properties = Some(vec!["user_id".into(), "group_id".into()]);
-    options.update_properties = Some(vec!["uuid".into(), "user_id".into(), "group_id".into()]);
-
+        let options = UserGroupsRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)
 }

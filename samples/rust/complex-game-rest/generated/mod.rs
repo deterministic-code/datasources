@@ -71,6 +71,8 @@ pub mod address;
 pub mod phone;
 #[path = "types/view/contactGroup.rs"]
 pub mod contactGroup;
+#[path = "types/view/roleCreate.rs"]
+pub mod roleCreate;
 #[path = "types/view/userSettingsMap.rs"]
 pub mod userSettingsMap;
 #[path = "types/view/user.rs"]
@@ -121,6 +123,7 @@ pub use contactCard::*;
 pub use address::*;
 pub use phone::*;
 pub use contactGroup::*;
+pub use roleCreate::*;
 pub use userSettingsMap::*;
 pub use user::*;
 pub use category::*;

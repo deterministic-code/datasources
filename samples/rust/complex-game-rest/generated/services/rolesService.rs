@@ -4,6 +4,7 @@ use datasources::{Aggregate, DeleteStatement, ExecuteStoredProcedureStatement, I
 use futures_util::TryStreamExt;
 use std::sync::Arc;
 use super::super::Role;
+use super::super::RoleCreate;
 
 pub struct RolesService {
     repository: Arc<dyn ICRUDRepository<Role>>,
@@ -12,6 +13,13 @@ pub struct RolesService {
 impl RolesService {
     pub fn new(repository: Arc<dyn ICRUDRepository<Role>>) -> Self {
         Self { repository }
+    }
+    pub async fn create(&self, input: RoleCreate) -> Result<Role> {
+        let mut item = Role::default();
+        item.name = input.name.clone();
+        item.description = input.description.clone();
+        item.is_enabled = input.is_enabled.clone();
+        self.repository.create(item).await
     }
     pub async fn get_by_name(&self, name: String) -> Result<Vec<Role>> {
         let clause = Where::new(Operator::equals("name", Value::from(name.clone())));

@@ -1,4 +1,4 @@
-use datasources::{Datasource, ICRUDRepository, IReadonlyRepository, RepositoryFactory};
+use datasources::{Datasource, DatasourceError, ICRUDRepository, IReadonlyRepository, RepositoryFactory};
 use super::super::Group;
 use super::super::Role;
 use super::super::UserBase;
@@ -10,31 +10,31 @@ pub fn register(factory: &RepositoryFactory) {
     factory.register_named(
         "Group",
         "groups",
-        |connection| Arc::new(super::groupsRepository::GroupsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Group>>,
+        |connection| Ok(Arc::new(super::groupsRepository::GroupsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Group>>),
         |connection| Arc::new(super::groupsRepository::GroupsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Group>>,
     );
     factory.register_named(
         "Role",
         "roles",
-        |connection| Arc::new(super::rolesRepository::RolesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Role>>,
+        |connection| Ok(Arc::new(super::rolesRepository::RolesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Role>>),
         |connection| Arc::new(super::rolesRepository::RolesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Role>>,
     );
     factory.register_named(
         "UserBase",
         "user_bases",
-        |connection| Arc::new(super::userBasesRepository::UserBasesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<UserBase>>,
+        |connection| Ok(Arc::new(super::userBasesRepository::UserBasesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<UserBase>>),
         |connection| Arc::new(super::userBasesRepository::UserBasesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<UserBase>>,
     );
     factory.register_named(
         "UserGroup",
         "user_groups",
-        |connection| Arc::new(super::userGroupsRepository::UserGroupsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<UserGroup>>,
+        |connection| Ok(Arc::new(super::userGroupsRepository::UserGroupsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<UserGroup>>),
         |connection| Arc::new(super::userGroupsRepository::UserGroupsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<UserGroup>>,
     );
     factory.register_named(
         "UserRole",
         "user_roles",
-        |connection| Arc::new(super::userRolesRepository::UserRolesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<UserRole>>,
+        |connection| Ok(Arc::new(super::userRolesRepository::UserRolesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<UserRole>>),
         |connection| Arc::new(super::userRolesRepository::UserRolesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<UserRole>>,
     );
 }

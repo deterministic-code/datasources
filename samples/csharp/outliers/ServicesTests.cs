@@ -1,4 +1,5 @@
 using Backend.Types.Datasource;
+using Backend.Types.View;
 using Datasources;
 using Datasources.Sqlite;
 
@@ -22,7 +23,7 @@ public sealed class ServicesTests
             """));
         var repo = new NodesRepository(connection);
         var service = new NodesService(repo);
-        var created = await repo.Create(new Node { Value = "core" });
+        var created = await service.Create(new NodeCreate { Value = "core" });
 
         var found = await service.GetByValue("core");
         Assert.Equal(created.Id, Assert.Single(found).Id);

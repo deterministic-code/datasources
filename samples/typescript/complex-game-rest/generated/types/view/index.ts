@@ -9,6 +9,7 @@ export { phone, Phone } from "./phone";
 export { contactGroup, ContactGroup } from "./contactGroup";
 export { legacyContact, LegacyContact } from "./legacyContact";
 export { contactChangeLog, ContactChangeLog } from "./contactChangeLog";
+export { roleCreate, RoleCreate } from "./roleCreate";
 export { userSettingsMap, UserSettingsMap } from "./userSettingsMap";
 export { user, User } from "./user";
 export { category, Category } from "./category";

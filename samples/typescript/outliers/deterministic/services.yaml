@@ -4,6 +4,11 @@ services:
       tags: [crud_service]
       types: [node]
       methods:
+        - create:
+            input: node_create
+            output: node
+            create_model:
+              type: node_create
         - get_by_value:
             input: string
             output: node[]

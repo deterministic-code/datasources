@@ -52,7 +52,7 @@ export const applyGenerate = async (command: GenerateCommand, flags: Flags, deps
   const path = relative(join(flags.cwd, "src"), rustMod).replaceAll("\\", "/");
   await deps.fs.writeFile(
     dest,
-    `#[path = "${path}"]\nmod generated_mod;\npub use generated_mod::*;\npub use generated_mod::Repositories;\n`,
+    `#[path = "${path}"]\nmod generated_mod;\npub use generated_mod::*;\n`,
   );
   deps.log(dest);
 };

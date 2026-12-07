@@ -140,6 +140,7 @@ describe("crudMethodSource statements", () => {
     const text = source("update_by_email", "string", "contact");
     assert.match(text, /new UpdateStatement/);
     assert.match(text, /Where\("Email", eq/);
+    assert.match(text, /ReadSingle\(/);
     assert.doesNotMatch(text, /new Parameter\("Email"/);
   });
 

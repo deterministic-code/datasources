@@ -3,7 +3,7 @@ import { SqliteDriver } from "@deterministic-code/datasources-sqlite";
 import { describe, expect, it } from "vitest";
 import { RolesRepository } from "../generated/repositories/rolesRepository.ts";
 import { RolesService } from "../generated/services/rolesService.ts";
-import { role } from "../generated/types/datasource/role.ts";
+import { roleCreate } from "../generated/types/view/roleCreate.ts";
 
 describe("RolesService", () => {
   it("round trips a role", async () => {
@@ -26,7 +26,7 @@ describe("RolesService", () => {
     );
     const repo = new RolesRepository(connection);
     const service = new RolesService(repo);
-    const created = await repo.create(role({ name: "admin", description: "all" }));
+    const created = await service.create(roleCreate({ name: "admin", description: "all" }));
 
     const found = await service.getByName("admin");
     expect(found).toHaveLength(1);

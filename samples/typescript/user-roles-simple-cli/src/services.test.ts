@@ -3,7 +3,7 @@ import { SqliteDriver } from "@deterministic-code/datasources-sqlite";
 import { describe, expect, it } from "vitest";
 import { UserBasesRepository } from "../generated/repositories/userBasesRepository.ts";
 import { UsersService } from "../generated/services/usersService.ts";
-import { userBase } from "../generated/types/datasource/userBase.ts";
+import { userBaseCreate } from "../generated/types/view/userBaseCreate.ts";
 
 describe("UsersService", () => {
   it("round trips a user", async () => {
@@ -25,7 +25,7 @@ describe("UsersService", () => {
     );
     const repo = new UserBasesRepository(connection);
     const service = new UsersService(repo);
-    const created = await repo.create(userBase({ username: "ada", password: "secret" }));
+    const created = await service.create(userBaseCreate({ username: "ada", password: "secret" }));
 
     const found = await service.getByUsername("ada");
     expect(found).toHaveLength(1);

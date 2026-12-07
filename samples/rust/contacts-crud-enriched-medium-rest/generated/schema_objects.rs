@@ -9,8 +9,6 @@ impl SchemaObject for Contact {}
 
 impl SchemaObject for Phone {}
 
-impl SchemaObject for ContactCard {}
-
 impl SchemaObject for ContactChangeLog {}
 
 impl SchemaObject for ContactGroup {}
@@ -24,8 +22,6 @@ impl SchemaObject for ContactSetting {}
 impl SchemaObject for ContactSource {}
 
 impl SchemaObject for LegacyContact {}
-
-impl SchemaObject for LocalePreference {}
 
 impl SchemaObject for PhoneType {}
 

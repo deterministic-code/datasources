@@ -1,8 +1,8 @@
 use crate::clock::Clock;
 use crate::generated::repositories::rolesRepository::RolesRepository;
 use crate::generated::services::rolesService::RolesService;
-use crate::generated::Role;
-use datasources::{Driver, ICRUDRepository, Native};
+use crate::generated::RoleCreate;
+use datasources::{Driver, Native};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -38,15 +38,15 @@ async fn round_trips_role_service() {
         .await
         .unwrap();
     let repo = RolesRepository::new(connection).unwrap();
-    let created = repo
-        .create(Role {
+    let service = RolesService::new(Arc::new(repo));
+    let created = service
+        .create(RoleCreate {
             name: "admin".into(),
             description: "all".into(),
             ..Default::default()
         })
         .await
         .unwrap();
-    let service = RolesService::new(Arc::new(repo));
     let found = service.get_by_name("admin".into()).await.unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].id, created.id);

@@ -9,11 +9,14 @@ pub mod group;
 pub mod userGroup;
 #[path = "types/datasource/userRole.rs"]
 pub mod userRole;
+#[path = "types/view/userBaseCreate.rs"]
+pub mod userBaseCreate;
 pub use userBase::*;
 pub use role::*;
 pub use group::*;
 pub use userGroup::*;
 pub use userRole::*;
+pub use userBaseCreate::*;
 mod schema_objects;
 pub mod repositories;
 pub mod services;

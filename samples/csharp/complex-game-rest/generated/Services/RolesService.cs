@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Datasources;
 using static Datasources.Cmp;
 using Backend.Types.Datasource;
+using Backend.Types.View;
 
 public class RolesService
 {
@@ -11,6 +12,11 @@ public class RolesService
     public RolesService(ICRUDRepository<Role> repository)
     {
         this.repository = repository;
+    }
+    public async Task<Role> Create(RoleCreate input)
+    {
+        var item = new Role { Name = input.Name, Description = input.Description, IsEnabled = input.IsEnabled };
+        return await repository.Create(item);
     }
     public async Task<IReadOnlyList<Role>> GetByName(string Name)
     {

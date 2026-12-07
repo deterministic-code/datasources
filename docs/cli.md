@@ -68,6 +68,7 @@ npx @deterministic-code/datasources-cli remove postgres
 ```sh
 npx @deterministic-code/datasources-cli generate all --dialect typescript --input ./deterministic --output ./generated
 npx @deterministic-code/datasources-cli generate repositories --dialect csharp
+npx @deterministic-code/datasources-cli generate services --dialect csharp
 ```
 
 | Flag | Meaning |

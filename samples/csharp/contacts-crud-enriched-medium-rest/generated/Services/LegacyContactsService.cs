@@ -41,8 +41,9 @@ public class LegacyContactsService
     public async Task<Response> UpdateSetFirstNameByEmail(string FirstName, string Email)
     {
         var statement = new UpdateStatement("LegacyContact", [new Parameter("FirstName", Datasources.Value.From(FirstName))], new Where("Email", eq, Datasources.Value.From(Email)));
-        var item = new LegacyContact { FirstName = FirstName };
-        return await repository.Update(item, statement.Where);
+        var item = await repository.ReadSingle(new Where("Email", eq, Datasources.Value.From(Email))) ?? new LegacyContact();
+        item.FirstName = FirstName;
+        return await repository.Update(item, new Where("Email", eq, Datasources.Value.From(Email)));
     }
     public async Task<Response> DeleteByEmail(string Email)
     {
