@@ -3,6 +3,7 @@ import { RoleCreate } from "../types/view/roleCreate";
 import {
   Aggregate,
   DeleteStatement,
+  DatasourceError,
   eq,
   ge,
   gt,
@@ -61,7 +62,10 @@ export class RolesService {
     return 0 as never;
   }
   async updateBy(item: Role): Promise<Response> {
-    return this.repository.update(item);
+    const expected = item.version;
+    const response = await this.repository.update(item, new Where("id", eq, item.id).and("version", eq, expected));
+    if (response.rowsAffected !== 1) throw new DatasourceError(`Update affected ${response.rowsAffected} rows`);
+    return response;
   }
   async deleteByName(name: string): Promise<Response> {
     const statement = new DeleteStatement("Role", new Where("name", eq, name));

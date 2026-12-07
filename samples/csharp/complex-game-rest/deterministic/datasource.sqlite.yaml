@@ -32,6 +32,10 @@ types:
         - games_categories_game_id_category_id:
             fields: [game_id, category_id]
             is_unique: true
+  - role:
+      fields:
+        - version:
+            is_optimistic_concurrency: true
   - category_base:
       mapping: categories
   - address_base:

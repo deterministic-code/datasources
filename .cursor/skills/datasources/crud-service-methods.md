@@ -87,8 +87,8 @@ Contact unless noted. Fields are persisted columns. Where uses `Cmp` names (`eq`
 | `get_by_greater_than_age` | Select | `Age` gt (also `less_than`, `greater_than_or_equal`, `less_than_or_equal`, `not_equal`) |
 | `get_username_by_id` | Select | Fields `Username`, `Id` eq |
 | `get_single_username_by_id` | Select | Fields `Username`, `Id` eq, `Limit = 1` |
-| `update_by` | Update | item keyed |
-| `delete_by` | Delete | item keyed |
+| `update_by` | Update | item keyed. When the bound table marks a field `is_optimistic_concurrency: true`, the write is `WHERE` identity and that token. An integer token is incremented. `rowsAffected` other than 1 throws. `use_optimistic_concurrency: false` on the table skips the token. |
+| `delete_by` | Delete | item keyed. Same token `WHERE` as `update_by`, without incrementing. |
 | `update_by_email` | Update | SET writable columns except `Email`; `Email` eq |
 | `update_set_username_last_name_by_email` | Update | SET `Username`, `LastName`; `Email` eq |
 | `delete_by_email` | Delete | `Email` eq |

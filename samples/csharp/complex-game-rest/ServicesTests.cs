@@ -21,7 +21,7 @@ public sealed class ServicesTests
                 uuid TEXT,
                 created TEXT,
                 updated TEXT NOT NULL DEFAULT '2020-01-01T00:00:00.000Z',
-                version BLOB,
+                version BLOB NOT NULL DEFAULT x'00',
                 name TEXT NOT NULL,
                 description TEXT,
                 is_enabled INTEGER NOT NULL DEFAULT 1
@@ -38,13 +38,27 @@ public sealed class ServicesTests
         Assert.Contains(await service.GetByIsEnabled(true), row => row.Id == created.Id);
         Assert.Contains(await service.GetByGreaterThanId(0), row => row.Id == created.Id);
 
+        var stale = created.Version.ToArray();
         created.Name = "owner";
         var updated = await service.UpdateBy(created);
         Assert.Equal(1, updated.RowsAffected);
         Assert.Equal(created.Id, Assert.Single(await service.GetByName("owner")).Id);
 
-        var deleted = await service.DeleteByName("owner");
+        created.Version = [1];
+        await repo.Update(created);
+        created.Version = stale;
+        created.Name = "stale";
+        var error = await Assert.ThrowsAsync<DatasourceException>(() => service.UpdateBy(created));
+        Assert.Contains("Update affected 0 rows", error.Message);
+
+        var current = Assert.Single(await service.GetByName("owner"));
+        current.Name = "lead";
+        var retry = await service.UpdateBy(current);
+        Assert.Equal(1, retry.RowsAffected);
+        Assert.Equal(created.Id, Assert.Single(await service.GetByName("lead")).Id);
+
+        var deleted = await service.DeleteByName("lead");
         Assert.Equal(1, deleted.RowsAffected);
-        Assert.Empty(await service.GetByName("owner"));
+        Assert.Empty(await service.GetByName("lead"));
     }
 }

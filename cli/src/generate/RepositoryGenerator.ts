@@ -11,7 +11,6 @@ import {
   dialectsOf,
   isLinked,
   isSelfVia,
-  type OptimisticConcurrency,
   type PlannedEnrichment,
   type RepositoryModel,
   type RepositoryOptionsModel,
@@ -177,15 +176,6 @@ export abstract class RepositoryGenerator implements IRepositoryGenerator {
       typeName: child.typeName,
       className: this.repositoryClass(child.specName, casing),
       field: childField(casing, child.specName),
-    }));
-  }
-
-  protected whereKeys(model: RepositoryModel, token: OptimisticConcurrency): Record<string, unknown>[] {
-    return [...model.ids, token.property].map((name, index) => ({
-      name: this.quote(name),
-      token: name === token.property ? {} : undefined,
-      first: index === 0 ? {} : undefined,
-      rest: index > 0 ? {} : undefined,
     }));
   }
 }

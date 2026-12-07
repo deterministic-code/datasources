@@ -35,7 +35,6 @@ class CSharpRepositoryGenerators extends RepositoryGenerator {
     const children = this.childrenOf(model, casing);
     const enrichments = model.enrichments.map((item) => this.enrichmentOf(item, casing, model.specName));
     const dialects = this.dialectsBag(model);
-    const token = model.optimisticConcurrency;
     return {
       typeName: model.typeName,
       className: this.repositoryClass(model.specName, casing),
@@ -50,9 +49,6 @@ class CSharpRepositoryGenerators extends RepositoryGenerator {
       builder: dialects.length === 0 ? undefined : { dialects },
       schema: this.schemaBag(model.schema),
       ...this.optionsOf(model),
-      optimisticConcurrency: token === undefined
-        ? undefined
-        : { property: token.property, increment: token.increment ? {} : undefined, whereKeys: this.whereKeys(model, token) },
     };
   }
 }

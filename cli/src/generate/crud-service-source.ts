@@ -14,6 +14,12 @@ import {
 
 export type CrudSourceLang = "csharp" | "typescript" | "rust";
 
+export type OptimisticConcurrency = {
+  property: string;
+  increment: boolean;
+  ids: string[];
+};
+
 export type CrudSourceOptions = {
   lang: CrudSourceLang;
   parsed: CrudMethod;
@@ -26,6 +32,7 @@ export type CrudSourceOptions = {
   procedures: boolean;
   createTypeName?: string;
   createFields?: string[];
+  optimisticConcurrency?: OptimisticConcurrency;
 };
 
 const cmp: Record<CmpName, { cs: string; ts: string; rs: string }> = {
@@ -61,7 +68,11 @@ const paramList = (options: CrudSourceOptions, params: CrudParam[]): string => {
   }
   if (options.parsed.itemKeyed) {
     if (options.lang === "csharp") return `${options.typeName} item`;
-    if (options.lang === "rust") return `item: ${options.typeName}`;
+    if (options.lang === "rust") {
+      const mut =
+        options.parsed.verb === "update" && options.optimisticConcurrency?.increment === true ? "mut " : "";
+      return `${mut}item: ${options.typeName}`;
+    }
     return `item: ${options.typeName}`;
   }
   return params
@@ -200,6 +211,65 @@ const csharpSelect = (options: CrudSourceOptions, where: string): string => {
   return `        var query = new SelectStatement(new()\n        {\n${lines.join("\n")}\n        });`;
 };
 
+const occTokenValue = (options: CrudSourceOptions, tokenExpr: string, name: string): string =>
+  name === options.optimisticConcurrency!.property ? tokenExpr : `item.${name}`;
+
+const occWhereCs = (options: CrudSourceOptions, tokenExpr: string): string => {
+  const token = options.optimisticConcurrency!;
+  const keys = [...token.ids, token.property];
+  const first = keys[0]!;
+  let expr = `new Where("${first}", eq, Datasources.Value.From(${occTokenValue(options, tokenExpr, first)}))`;
+  for (const name of keys.slice(1)) {
+    expr += `.And("${name}", eq, Datasources.Value.From(${occTokenValue(options, tokenExpr, name)}))`;
+  }
+  return expr;
+};
+
+const occWhereTs = (options: CrudSourceOptions, tokenExpr: string): string => {
+  const token = options.optimisticConcurrency!;
+  const keys = [...token.ids, token.property];
+  const first = keys[0]!;
+  let expr = `new Where("${first}", eq, ${occTokenValue(options, tokenExpr, first)})`;
+  for (const name of keys.slice(1)) {
+    expr += `.and("${name}", eq, ${occTokenValue(options, tokenExpr, name)})`;
+  }
+  return expr;
+};
+
+const occWhereRs = (options: CrudSourceOptions, tokenExpr: string): string => {
+  const token = options.optimisticConcurrency!;
+  const keys = [...token.ids, token.property];
+  const first = keys[0]!;
+  const value = (name: string): string =>
+    `Value::from(${occTokenValue(options, tokenExpr, name)}.clone())`;
+  let expr = `Where::binary("${first}", eq, ${value(first)})`;
+  for (const name of keys.slice(1)) {
+    expr += `.and("${name}", eq, ${value(name)})`;
+  }
+  return expr;
+};
+
+const csharpItemKeyedUpdate = (options: CrudSourceOptions): string[] => {
+  const token = options.optimisticConcurrency;
+  if (token === undefined) return ["        return await repository.Update(item);"];
+  const increment = token.increment ? [`        item.${token.property} += 1;`] : [];
+  return [
+    `        var expected = item.${token.property};`,
+    ...increment,
+    `        var response = await repository.Update(item, ${occWhereCs(options, "expected")});`,
+    '        return response.RowsAffected == 1 ? response : throw new DatasourceException($"Update affected {response.RowsAffected} rows");',
+  ];
+};
+
+const csharpItemKeyedDelete = (options: CrudSourceOptions): string[] => {
+  const token = options.optimisticConcurrency;
+  if (token === undefined) return ["        return await repository.Delete(item);"];
+  return [
+    `        var response = await repository.Delete(item, ${occWhereCs(options, `item.${token.property}`)});`,
+    '        return response.RowsAffected == 1 ? response : throw new DatasourceException($"Delete affected {response.RowsAffected} rows");',
+  ];
+};
+
 const csharpCreate = (options: CrudSourceOptions): string[] => {
   const assigns = (options.createFields ?? [])
     .map((field) => `${ident(options, field)} = input.${ident(options, field)}`)
@@ -226,9 +296,7 @@ const csharpBody = (options: CrudSourceOptions, params: CrudParam[]): string[] =
     return csharpGet(options, csharpSelect(options, where), false);
   }
   if (options.parsed.verb === "update") {
-    if (options.parsed.itemKeyed) {
-      return ["        return await repository.Update(item);"];
-    }
+    if (options.parsed.itemKeyed) return csharpItemKeyedUpdate(options);
     const sets = setFieldsOf(options.parsed, options.bound);
     const setParams = sets
       .map((field) => `new Parameter("${ident(options, field.name)}", Datasources.Value.From(${ident(options, field.name)}))`)
@@ -243,9 +311,7 @@ const csharpBody = (options: CrudSourceOptions, params: CrudParam[]): string[] =
       `        return await repository.Update(item, ${where});`,
     ];
   }
-  if (options.parsed.itemKeyed) {
-    return ["        return await repository.Delete(item);"];
-  }
+  if (options.parsed.itemKeyed) return csharpItemKeyedDelete(options);
   return [
     `        var statement = new DeleteStatement("${options.typeName}", ${where});`,
     `        var item = new ${options.typeName}();`,
@@ -287,6 +353,29 @@ const csharpGet = (options: CrudSourceOptions, query: string, _proc: boolean): s
   ];
 };
 
+const tsItemKeyedUpdate = (options: CrudSourceOptions): string[] => {
+  const token = options.optimisticConcurrency;
+  if (token === undefined) return ["    return this.repository.update(item);"];
+  const increment = token.increment ? [`    item.${token.property} = Number(expected) + 1;`] : [];
+  return [
+    `    const expected = item.${token.property};`,
+    ...increment,
+    `    const response = await this.repository.update(item, ${occWhereTs(options, "expected")});`,
+    "    if (response.rowsAffected !== 1) throw new DatasourceError(`Update affected ${response.rowsAffected} rows`);",
+    "    return response;",
+  ];
+};
+
+const tsItemKeyedDelete = (options: CrudSourceOptions): string[] => {
+  const token = options.optimisticConcurrency;
+  if (token === undefined) return ["    return this.repository.delete(item);"];
+  return [
+    `    const response = await this.repository.delete(item, ${occWhereTs(options, `item.${token.property}`)});`,
+    "    if (response.rowsAffected !== 1) throw new DatasourceError(`Delete affected ${response.rowsAffected} rows`);",
+    "    return response;",
+  ];
+};
+
 const tsCreate = (options: CrudSourceOptions): string[] => {
   const assigns = (options.createFields ?? []).map((field) => {
     const name = ident(options, field);
@@ -318,7 +407,7 @@ const tsBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
     return tsGetOrWrite(options, `    const query = new SelectStatement({ ${parts.join(", ")} });`);
   }
   if (options.parsed.verb === "update") {
-    if (options.parsed.itemKeyed) return ["    return this.repository.update(item);"];
+    if (options.parsed.itemKeyed) return tsItemKeyedUpdate(options);
     const sets = setFieldsOf(options.parsed, options.bound);
     const setParams = sets
       .map((field) => `{ name: "${ident(options, field.name)}", value: ${ident(options, field.name)} }`)
@@ -333,7 +422,7 @@ const tsBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
       "    return this.repository.update(item, statement.where);",
     ];
   }
-  if (options.parsed.itemKeyed) return ["    return this.repository.delete(item);"];
+  if (options.parsed.itemKeyed) return tsItemKeyedDelete(options);
   return [
     `    const statement = new DeleteStatement("${options.typeName}", ${where});`,
     `    const item = {} as ${options.typeName};`,
@@ -369,6 +458,35 @@ const tsGetOrWrite = (options: CrudSourceOptions, query: string): string[] => {
     `    const rows: ${options.typeName}[] = [];`,
     "    for await (const row of this.repository.read(query)) rows.push(row);",
     "    return rows;",
+  ];
+};
+
+const rustItemKeyedUpdate = (options: CrudSourceOptions): string[] => {
+  const token = options.optimisticConcurrency;
+  if (token === undefined) return ["        self.repository.update(item.clone(), None).await"];
+  const increment = token.increment ? [`        item.${token.property} += 1;`] : [];
+  return [
+    `        let expected = item.${token.property}.clone();`,
+    ...increment,
+    `        let clause = ${occWhereRs(options, "expected")};`,
+    "        let response = self.repository.update(item.clone(), Some(&clause)).await?;",
+    "        if response.rows_affected != 1 {",
+    '            return Err(DatasourceError::message(format!("Update affected {} rows", response.rows_affected)));',
+    "        }",
+    "        Ok(response)",
+  ];
+};
+
+const rustItemKeyedDelete = (options: CrudSourceOptions): string[] => {
+  const token = options.optimisticConcurrency;
+  if (token === undefined) return ["        self.repository.delete(item.clone(), None).await"];
+  return [
+    `        let clause = ${occWhereRs(options, `item.${token.property}`)};`,
+    "        let response = self.repository.delete(item.clone(), Some(&clause)).await?;",
+    "        if response.rows_affected != 1 {",
+    '            return Err(DatasourceError::message(format!("Delete affected {} rows", response.rows_affected)));',
+    "        }",
+    "        Ok(response)",
   ];
 };
 
@@ -429,9 +547,7 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
     );
   }
   if (options.parsed.verb === "update") {
-    if (options.parsed.itemKeyed) {
-      return ["        self.repository.update(item.clone(), None).await"];
-    }
+    if (options.parsed.itemKeyed) return rustItemKeyedUpdate(options);
     const sets = setFieldsOf(options.parsed, options.bound);
     const setParams = sets
       .map((field) => `Parameter::new("${ident(options, field.name)}", Value::from(${ident(options, field.name)}.clone()))`)
@@ -448,9 +564,7 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
       "        self.repository.update(item.clone(), Some(&clause)).await",
     ];
   }
-  if (options.parsed.itemKeyed) {
-    return ["        self.repository.delete(item.clone(), None).await"];
-  }
+  if (options.parsed.itemKeyed) return rustItemKeyedDelete(options);
   return [
     `        let clause = ${where};`,
     `        let _statement = DeleteStatement::new("${options.typeName}", Some(&clause));`,

@@ -5,6 +5,9 @@ import { {{createTypeName}} } from "{{createTypeImport}}";
 import {
   Aggregate,
   DeleteStatement,
+{{#optimisticConcurrency}}
+  DatasourceError,
+{{/optimisticConcurrency}}
   eq,
   ge,
   gt,
