@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Datasources;
 using static Datasources.Cmp;
 using Backend.Types.Datasource;
+using Backend.Types.View;
 
 public class UsersService
 {
@@ -11,6 +12,11 @@ public class UsersService
     public UsersService(ICRUDRepository<UserBase> repository)
     {
         this.repository = repository;
+    }
+    public async Task<UserBase> Create(UserBaseCreate input)
+    {
+        var item = new UserBase { Username = input.Username, Password = input.Password, IsEnabled = input.IsEnabled };
+        return await repository.Create(item);
     }
     public async Task<IReadOnlyList<UserBase>> GetByUsername(string Username)
     {

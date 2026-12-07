@@ -1,4 +1,5 @@
 using Backend.Types.Datasource;
+using Backend.Types.View;
 using Datasources;
 using Datasources.Sqlite;
 
@@ -28,7 +29,7 @@ public sealed class ServicesTests
             """));
         var repo = new RolesRepository(connection);
         var service = new RolesService(repo);
-        var created = await repo.Create(new Role { Name = "admin", Description = "all" });
+        var created = await service.Create(new RoleCreate { Name = "admin", Description = "all" });
 
         var found = Assert.Single(await service.GetByName("admin"));
         Assert.Equal(created.Id, found.Id);

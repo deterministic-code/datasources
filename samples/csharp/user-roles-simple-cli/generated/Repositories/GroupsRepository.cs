@@ -7,7 +7,7 @@ public sealed class GroupsRepository : CRUDRepository<Backend.Types.Datasource.G
     public static IReadonlyRepository<Backend.Types.Datasource.Group> CreateReadonly(IConnection connection) =>
         new ReadonlyRepository<Backend.Types.Datasource.Group>(connection, Options());
 
-    static CRUDRepositoryOptions<Backend.Types.Datasource.Group> Options() => new()
+    public static CRUDRepositoryOptions<Backend.Types.Datasource.Group> Options() => new()
     {
         Entity = "Group",
         EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string> { ["Group"] = "groups" }),

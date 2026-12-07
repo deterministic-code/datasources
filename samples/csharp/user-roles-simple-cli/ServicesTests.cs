@@ -1,4 +1,5 @@
 using Backend.Types.Datasource;
+using Backend.Types.View;
 using Datasources;
 using Datasources.Sqlite;
 
@@ -27,7 +28,7 @@ public sealed class ServicesTests
             """));
         var repo = new UserBasesRepository(connection);
         var service = new UsersService(repo);
-        var created = await repo.Create(new UserBase { Username = "ada", Password = "secret" });
+        var created = await service.Create(new UserBaseCreate { Username = "ada", Password = "secret" });
 
         var found = Assert.Single(await service.GetByUsername("ada"));
         Assert.Equal(created.Id, found.Id);

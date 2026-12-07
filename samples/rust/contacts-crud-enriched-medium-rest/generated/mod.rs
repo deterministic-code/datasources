@@ -25,8 +25,14 @@ pub mod legacyContact;
 pub mod contactChangeLog;
 #[path = "types/view/contact.rs"]
 pub mod contact;
+#[path = "types/view/contactSettingsMap.rs"]
+pub mod contactSettingsMap;
 #[path = "types/view/localePreference.rs"]
 pub mod localePreference;
+#[path = "types/view/contactPreferencesMap.rs"]
+pub mod contactPreferencesMap;
+#[path = "types/view/cardLabel.rs"]
+pub mod cardLabel;
 #[path = "types/view/contactCard.rs"]
 pub mod contactCard;
 #[path = "types/view/address.rs"]
@@ -48,7 +54,10 @@ pub use contactGroupMember::*;
 pub use legacyContact::*;
 pub use contactChangeLog::*;
 pub use contact::*;
+pub use contactSettingsMap::*;
 pub use localePreference::*;
+pub use contactPreferencesMap::*;
+pub use cardLabel::*;
 pub use contactCard::*;
 pub use address::*;
 pub use phone::*;

@@ -18,6 +18,9 @@ includes:
             def:
               type: biginteger
 types:
+  - role_create:
+      tags: [view_type, create_input]
+      inherits: role
   - base:
       fields:
         - id:

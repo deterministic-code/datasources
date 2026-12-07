@@ -4,6 +4,7 @@ use datasources::{Aggregate, DeleteStatement, ExecuteStoredProcedureStatement, I
 use futures_util::TryStreamExt;
 use std::sync::Arc;
 use super::super::UserBase;
+use super::super::UserBaseCreate;
 
 pub struct UsersService {
     repository: Arc<dyn ICRUDRepository<UserBase>>,
@@ -12,6 +13,13 @@ pub struct UsersService {
 impl UsersService {
     pub fn new(repository: Arc<dyn ICRUDRepository<UserBase>>) -> Self {
         Self { repository }
+    }
+    pub async fn create(&self, input: UserBaseCreate) -> Result<UserBase> {
+        let mut item = UserBase::default();
+        item.username = input.username.clone();
+        item.password = input.password.clone();
+        item.is_enabled = input.is_enabled.clone();
+        self.repository.create(item).await
     }
     pub async fn get_by_username(&self, username: String) -> Result<Vec<UserBase>> {
         let clause = Where::new(Operator::equals("username", Value::from(username.clone())));

@@ -7,7 +7,7 @@ public sealed class LegacyContactsRepository : CRUDRepository<Backend.Types.View
     public static IReadonlyRepository<Backend.Types.View.LegacyContact> CreateReadonly(IConnection connection) =>
         new ReadonlyRepository<Backend.Types.View.LegacyContact>(connection, Options(connection));
 
-    static CRUDRepositoryOptions<Backend.Types.View.LegacyContact> Options(IConnection connection) =>
+    public static CRUDRepositoryOptions<Backend.Types.View.LegacyContact> Options(IConnection connection) =>
         new CRUDRepositoryBuilder<Backend.Types.View.LegacyContact>()
             .Add(new()
             {

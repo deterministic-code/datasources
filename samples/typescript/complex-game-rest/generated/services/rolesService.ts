@@ -1,4 +1,5 @@
 import { Role } from "../types/datasource/role";
+import { RoleCreate } from "../types/view/roleCreate";
 import {
   Aggregate,
   DeleteStatement,
@@ -19,6 +20,13 @@ import {
 
 export class RolesService {
   constructor(private readonly repository: ICRUDRepository<Role>) {}
+  async create(input: RoleCreate): Promise<Role> {
+    const item = new Role();
+    item.name = input.name;
+    item.description = input.description;
+    item.isEnabled = input.isEnabled;
+    return this.repository.create(item);
+  }
   async getByName(name: string): Promise<Role[]> {
     const query = new SelectStatement({ table: "Role", fields: ["id", "uuid", "created", "updated", "version", "name", "description", "isEnabled"], where: new Where("name", eq, name) });
     const rows: Role[] = [];

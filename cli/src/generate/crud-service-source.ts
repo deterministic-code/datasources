@@ -233,13 +233,14 @@ const csharpBody = (options: CrudSourceOptions, params: CrudParam[]): string[] =
     const setParams = sets
       .map((field) => `new Parameter("${ident(options, field.name)}", Datasources.Value.From(${ident(options, field.name)}))`)
       .join(", ");
-    const init = sets
-      .map((field) => `${ident(options, field.name)} = ${ident(options, field.name)}`)
-      .join(", ");
+    const assigns = sets.map(
+      (field) => `        item.${ident(options, field.name)} = ${ident(options, field.name)};`,
+    );
     return [
       `        var statement = new UpdateStatement("${options.typeName}", [${setParams}], ${where});`,
-      `        var item = new ${options.typeName} { ${init} };`,
-      "        return await repository.Update(item, statement.Where);",
+      `        var item = await repository.ReadSingle(${where}) ?? new ${options.typeName}();`,
+      ...assigns,
+      `        return await repository.Update(item, ${where});`,
     ];
   }
   if (options.parsed.itemKeyed) {
@@ -322,12 +323,13 @@ const tsBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => {
     const setParams = sets
       .map((field) => `{ name: "${ident(options, field.name)}", value: ${ident(options, field.name)} }`)
       .join(", ");
-    const assign = sets
-      .map((field) => `${ident(options, field.name)}: ${ident(options, field.name)}`)
-      .join(", ");
+    const assigns = sets.map(
+      (field) => `    item.${ident(options, field.name)} = ${ident(options, field.name)};`,
+    );
     return [
       `    const statement = new UpdateStatement("${options.typeName}", [${setParams}], ${where});`,
-      `    const item = { ${assign} } as ${options.typeName};`,
+      `    const item = (await this.repository.readSingle(statement.where)) ?? new ${options.typeName}();`,
+      ...assigns,
       "    return this.repository.update(item, statement.where);",
     ];
   }
@@ -441,7 +443,7 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
     return [
       `        let clause = ${where};`,
       `        let _statement = UpdateStatement::new("${options.typeName}", &[${setParams}], Some(&clause));`,
-      `        let mut item = ${options.typeName}::default();`,
+      `        let mut item = self.repository.read_single_where(&clause, None).await?.unwrap_or_default();`,
       ...assigns,
       "        self.repository.update(item.clone(), Some(&clause)).await",
     ];

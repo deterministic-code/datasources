@@ -7,7 +7,7 @@ public sealed class UserGroupsRepository : CRUDRepository<Backend.Types.Datasour
     public static IReadonlyRepository<Backend.Types.Datasource.UserGroup> CreateReadonly(IConnection connection) =>
         new ReadonlyRepository<Backend.Types.Datasource.UserGroup>(connection, Options());
 
-    static CRUDRepositoryOptions<Backend.Types.Datasource.UserGroup> Options() => new()
+    public static CRUDRepositoryOptions<Backend.Types.Datasource.UserGroup> Options() => new()
     {
         Entity = "UserGroup",
         EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string> { ["UserGroup"] = "user_groups" }),

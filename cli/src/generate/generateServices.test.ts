@@ -209,7 +209,7 @@ types:
 services:
   - null
   - {}
-  - contacts: null
+  - skipped: null
   - contacts:
       tags: [crud_service]
       types: [contact]

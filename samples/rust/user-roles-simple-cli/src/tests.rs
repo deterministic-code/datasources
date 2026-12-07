@@ -220,7 +220,7 @@ fn normalizes_dialect_noise_and_matches_sql_text() {
 async fn omits_null_created_and_updated() {
     use chrono::{TimeZone, Utc};
     use datasources::{
-        CRUDRepository, CRUDRepositoryOptions, Driver, ICRUDRepository, Row, RowTypeConverter,
+        CRUDRepository, CRUDRepositoryOptions, Driver, Row, RowTypeConverter,
         Value,
     };
     use std::collections::HashMap;
@@ -244,18 +244,13 @@ async fn omits_null_created_and_updated() {
         .unwrap();
     let mut repo_options = CRUDRepositoryOptions::default();
     repo_options.entity = "users".into();
-    repo_options.row_converter = Some(RowTypeConverter::new(vec![
-        "id".into(),
-        "username".into(),
-        "created".into(),
-        "updated".into(),
-    ]));
-    let repo = CRUDRepository::new(connection, repo_options).unwrap();
+    repo_options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
+    let repo = CRUDRepository::<Row>::new(connection, repo_options).unwrap();
     let mut omitted = Row::new();
     omitted.insert("username".into(), Value::from("ada"));
     omitted.insert("created".into(), Value::Null);
     omitted.insert("updated".into(), Value::Null);
-    repo.create(omitted).await.unwrap();
+    let omitted = repo.create(omitted).await.unwrap();
     let stored = repo
         .read_single_by_id(omitted.get("id").unwrap())
         .await
@@ -274,7 +269,7 @@ async fn omits_null_created_and_updated() {
     explicit.insert("username".into(), Value::from("grace"));
     explicit.insert("created".into(), Value::DateTime(created));
     explicit.insert("updated".into(), Value::Binary(vec![9, 9]));
-    repo.create(explicit).await.unwrap();
+    let explicit = repo.create(explicit).await.unwrap();
     let written = repo
         .read_single_by_id(explicit.get("id").unwrap())
         .await
@@ -303,7 +298,7 @@ mod generated;
 async fn round_trips_user_service() {
     use generated::repositories::userBasesRepository::UserBasesRepository;
     use generated::services::usersService::UsersService;
-    use generated::UserBase;
+    use generated::UserBaseCreate;
     use std::collections::HashMap;
     use std::sync::Arc;
 
@@ -330,15 +325,15 @@ async fn round_trips_user_service() {
         .await
         .unwrap();
     let repo = UserBasesRepository::new(connection).unwrap();
-    let created = repo
-        .create(UserBase {
+    let service = UsersService::new(Arc::new(repo));
+    let created = service
+        .create(UserBaseCreate {
             username: "ada".into(),
             password: "secret".into(),
             ..Default::default()
         })
         .await
         .unwrap();
-    let service = UsersService::new(Arc::new(repo));
     let found = service.get_by_username("ada".into()).await.unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].id, created.id);

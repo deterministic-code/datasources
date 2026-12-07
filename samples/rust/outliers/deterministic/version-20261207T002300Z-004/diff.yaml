@@ -1,0 +1,42 @@
+types.yaml:
+  types:
+    added:
+      - node_create:
+          tags:
+            - view_type
+            - create_input
+          inherits: node
+services.yaml:
+  added: true
+  content:
+    version: 1.0.0
+    services:
+      - nodes:
+          tags:
+            - crud_service
+          types:
+            - node
+          methods:
+            - create:
+                input: node_create
+                output: node
+                create_model:
+                  type: node_create
+            - get_by_value:
+                input: string
+                output: node[]
+            - get_by_greater_than_id:
+                input: integer
+                output: node[]
+            - get_value_by_id:
+                input: integer
+                output: string[]
+            - get_count_by_greater_than_id:
+                input: integer
+                output: integer
+            - update_by:
+                input: node
+                output: node
+            - delete_by_value:
+                input: string
+                output: node

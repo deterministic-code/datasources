@@ -1,4 +1,5 @@
 import { Node } from "../types/datasource/node";
+import { NodeCreate } from "../types/view/nodeCreate";
 import {
   Aggregate,
   DeleteStatement,
@@ -19,6 +20,11 @@ import {
 
 export class NodesService {
   constructor(private readonly repository: ICRUDRepository<Node>) {}
+  async create(input: NodeCreate): Promise<Node> {
+    const item = new Node();
+    item.value = input.value;
+    return this.repository.create(item);
+  }
   async getByValue(value: string): Promise<Node[]> {
     const query = new SelectStatement({ table: "Node", fields: ["id", "value"], where: new Where("value", eq, value) });
     const rows: Node[] = [];

@@ -7,7 +7,7 @@ public sealed class RolesRepository : CRUDRepository<Backend.Types.Datasource.Ro
     public static IReadonlyRepository<Backend.Types.Datasource.Role> CreateReadonly(IConnection connection) =>
         new ReadonlyRepository<Backend.Types.Datasource.Role>(connection, Options());
 
-    static CRUDRepositoryOptions<Backend.Types.Datasource.Role> Options() => new()
+    public static CRUDRepositoryOptions<Backend.Types.Datasource.Role> Options() => new()
     {
         Entity = "Role",
         EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string> { ["Role"] = "roles" }),

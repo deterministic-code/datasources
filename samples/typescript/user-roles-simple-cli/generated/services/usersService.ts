@@ -1,4 +1,5 @@
 import { UserBase } from "../types/datasource/userBase";
+import { UserBaseCreate } from "../types/view/userBaseCreate";
 import {
   Aggregate,
   DeleteStatement,
@@ -19,6 +20,13 @@ import {
 
 export class UsersService {
   constructor(private readonly repository: ICRUDRepository<UserBase>) {}
+  async create(input: UserBaseCreate): Promise<UserBase> {
+    const item = new UserBase();
+    item.username = input.username;
+    item.password = input.password;
+    item.isEnabled = input.isEnabled;
+    return this.repository.create(item);
+  }
   async getByUsername(username: string): Promise<UserBase[]> {
     const query = new SelectStatement({ table: "UserBase", fields: ["id", "uuid", "created", "updated", "username", "password", "isEnabled"], where: new Where("username", eq, username) });
     const rows: UserBase[] = [];

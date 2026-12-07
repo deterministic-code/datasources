@@ -1,5 +1,5 @@
 use crate::generated::{
-    BadgeAlias, BadgeNode, BadgeView, CategoryTree, Node, NodeGraph, RegionCategoryTree, Repositories, WardAlias,
+    BadgeAlias, BadgeNode, BadgeView, CategoryTree, Node, NodeCreate, NodeGraph, RegionCategoryTree, Repositories, WardAlias,
     WardNode, WardView,
 };
 use crate::generated::services::nodesService::NodesService;
@@ -12,13 +12,12 @@ use std::sync::Arc;
 
 async fn round_trip_nodes(ds: &dyn Repositories) -> Result<()> {
     let repo = ds.nodes();
-    let created = repo
-        .create(Node {
+    let service = NodesService::new(repo.clone() as Arc<dyn ICRUDRepository<Node>>);
+    let created = service
+        .create(NodeCreate {
             value: "service-roundtrip".into(),
-            ..Default::default()
         })
         .await?;
-    let service = NodesService::new(repo.clone() as Arc<dyn ICRUDRepository<Node>>);
     let found = service.get_by_value("service-roundtrip".into()).await?;
     if found.len() != 1 || found[0].id != created.id {
         return Err(datasources::DatasourceError::message("service get_by_value"));

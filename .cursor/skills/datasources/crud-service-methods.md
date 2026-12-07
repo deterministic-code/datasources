@@ -2,7 +2,7 @@
 
 # CRUD service methods
 
-A `crud_service` in `services.yaml` names methods with a grammar. Generate turns each name into a [SelectStatement](select-statement.md), [UpdateStatement](update-statement.md), or [DeleteStatement](delete-statement.md), and a method on the service class.
+Write `deterministic/services.yaml`. Each entry is a map keyed by the plural name (`contacts`). Tag it `crud_service`. `types` is the bound datasource type. A `crud_service` names methods with a grammar. Generate turns each name into a [SelectStatement](select-statement.md), [UpdateStatement](update-statement.md), or [DeleteStatement](delete-statement.md), and a method on the service class.
 
 ```yaml
 version: 1.0.0
@@ -25,6 +25,21 @@ services:
 ```
 
 The bound type is the first name in `types`. Method `input` and `output` must match the parameters and return type the grammar implies.
+
+After you change `services.yaml` or a `create_input` view on `types.yaml`, snapshot then generate:
+
+```sh
+npx @deterministic-code/datasources-cli version
+npx @deterministic-code/datasources-cli generate all --dialect csharp
+```
+
+`generate all` writes types, repositories, and services. `generate services` writes only the service classes under `<output>/services/` (`ContactsService.cs`, `contactsService.ts`, `contacts_service.rs`):
+
+```sh
+npx @deterministic-code/datasources-cli generate services --dialect csharp
+```
+
+Pass `--dialect typescript` or `rust` for those languages. Do not hand-write a file under `generated/`. When `create` is in the methods list, add the `create_input` view on `types.yaml` first (see Create).
 
 ## Create
 

@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Datasources;
 using static Datasources.Cmp;
 using Backend.Types.Datasource;
+using Backend.Types.View;
 
 public class NodesService
 {
@@ -11,6 +12,11 @@ public class NodesService
     public NodesService(ICRUDRepository<Node> repository)
     {
         this.repository = repository;
+    }
+    public async Task<Node> Create(NodeCreate input)
+    {
+        var item = new Node { Value = input.Value };
+        return await repository.Create(item);
     }
     public async Task<IReadOnlyList<Node>> GetByValue(string Value)
     {

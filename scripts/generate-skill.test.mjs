@@ -113,6 +113,18 @@ test("tree and graph views are their own skill file", () => {
   assert.doesNotMatch(files["generation.md"], /### Tree and graph views/);
 });
 
+test("skill documents writing and generating services.yaml", () => {
+  assert.match(files["SKILL.md"], /Write services\.yaml \/ generate services/);
+  assert.match(files["SKILL.md"], /services\.yaml/);
+  assert.match(files["SKILL.md"], /crud-service-methods\.md/);
+  assert.match(files["crud-service-methods.md"], /deterministic\/services\.yaml/);
+  assert.match(files["crud-service-methods.md"], /tags: \[crud_service\]/);
+  assert.match(files["crud-service-methods.md"], /create_model:/);
+  assert.match(files["crud-service-methods.md"], /generate all --dialect csharp/);
+  assert.match(files["crud-service-methods.md"], /generate services --dialect csharp/);
+  assert.match(files["generation.md"], /or `services\.yaml`/);
+});
+
 test("generated skill omits example queries", () => {
   assert.equal(files["skill-queries.md"], undefined);
   assert.doesNotMatch(files["SKILL.md"], /skill-queries/);
