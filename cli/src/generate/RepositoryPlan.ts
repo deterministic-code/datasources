@@ -224,7 +224,6 @@ export const planRepositories = (
           .filter((field) => writeInclusionOf(field, ids, overlays.get(field.name)).includeInUpdate)
           .map((field) => property(field.name)),
         schema,
-        optimisticConcurrency: readonly ? undefined : concurrencyToken(table, shape, property),
         enrichments,
         readonly,
       };
@@ -291,7 +290,6 @@ export const planRepositories = (
           .filter((field) => writeInclusionOf(field, ids, overlayFor(field)).includeInUpdate)
           .map((field) => property(field.name)),
         schema,
-        optimisticConcurrency: readonly ? undefined : concurrencyToken(table, shape, property),
         enrichments: [],
         readonly,
       },
@@ -300,20 +298,6 @@ export const planRepositories = (
   const models = [...tableModels, ...dictionaries];
   guardCycles(models);
   return models.sort((left, right) => left.specName.localeCompare(right.specName));
-};
-
-const concurrencyToken = (
-  table: DatasourceTable,
-  shape: Type,
-  property: (name: string) => string,
-): { property: string; increment: boolean } | undefined => {
-  if (table.useOptimisticConcurrency === false) return undefined;
-  const token = table.fields.find((field) => field.isOptimisticConcurrency === true);
-  if (token === undefined) return undefined;
-  return {
-    property: property(token.name),
-    increment: shape.fields.some((field) => field.name === token.name && field.type === "integer"),
-  };
 };
 
 const relations = (

@@ -6,7 +6,7 @@ import type { IDeterministic } from "@deterministic-code/deterministic-generator
 import { fill } from "@deterministic-code/generators-common/fill";
 import { content, type GenerateEntry } from "@deterministic-code/generators-common/generate-entry";
 import type { TypeKind } from "@deterministic-code/generators-common/paths";
-import { dialectsOf, isGraph, isLinked, isSelfVia, optimisticClass, type RepositoryModel } from "./RepositoryModel.ts";
+import { dialectsOf, isGraph, isLinked, isSelfVia, type RepositoryModel } from "./RepositoryModel.ts";
 import { RepositoryGenerator } from "./RepositoryGenerator.ts";
 import { caseDirectories } from "./casing.ts";
 import { crateModTmpl, modTmpl, registryTmpl, repositoryTmpl, schemaObjectsTmpl } from "./templates/rust.ts";
@@ -42,7 +42,6 @@ class RustRepositoryGenerators extends RepositoryGenerator {
       ...this.optionsOf({ typeName: model.typeName, ...planned }),
       schema: this.schemaBag(model.schema),
     }));
-    const token = model.optimisticConcurrency;
     const vias = new Map<string, string>();
     for (const item of model.enrichments) {
       if (!isSelfVia(item, model.specName)) vias.set(item.via, item.viaType);
@@ -55,7 +54,6 @@ class RustRepositoryGenerators extends RepositoryGenerator {
       readonly: model.readonly ? {} : undefined,
       typed: rowEntity ? undefined : {},
       className: this.repositoryClass(model.specName, casing),
-      optimisticClass: optimisticClass(model.typeName),
       repoFn: casing.convertFields(this.paths.repositoryStem(model.specName)),
       rowFn: casing.convertFields(this.rowRepositoryStem(model.specName)),
       readonlyFn: casing.convertFields(this.readonlyRepositoryStem(model.specName)),
@@ -79,9 +77,6 @@ class RustRepositoryGenerators extends RepositoryGenerator {
         rowFn: casing.convertFields(this.rowRepositoryStem(specName)),
       })),
       ...this.optionsOf(model),
-      optimisticConcurrency: token === undefined
-        ? undefined
-        : { property: token.property, increment: token.increment ? {} : undefined, whereKeys: this.whereKeys(model, token) },
     };
   }
 
@@ -94,12 +89,10 @@ class RustRepositoryGenerators extends RepositoryGenerator {
         entityType: this.isRustEnum(spec, model.specName) ? "datasources::Row" : model.typeName,
         className: this.repositoryClass(model.specName, casing),
         readonly: model.readonly ? {} : undefined,
-        optimisticClass: optimisticClass(model.typeName),
         plural: this.bindName(model.specName, casing, "fields"),
         module: this.ident(this.repositoryFile(model.specName, casing)),
         repoFn: casing.convertFields(this.paths.repositoryStem(model.specName)),
         readonlyFn: casing.convertFields(this.readonlyRepositoryStem(model.specName)),
-        optimisticConcurrency: model.optimisticConcurrency === undefined ? undefined : {},
         comma: index > 0 ? {} : undefined,
       })),
     };

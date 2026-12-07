@@ -26,11 +26,6 @@ export type PlannedEnrichment = {
   keys?: { source: string; relatedKey: string }[];
 };
 
-export type OptimisticConcurrency = {
-  property: string;
-  increment: boolean;
-};
-
 export type RepositoryModel = {
   specName: string;
   typeName: string;
@@ -43,7 +38,6 @@ export type RepositoryModel = {
   updateProperties: string[];
   schema: SchemaColumn[];
   optionsByProvider?: Record<string, RepositoryOptionsModel>;
-  optimisticConcurrency?: OptimisticConcurrency;
   enrichments: PlannedEnrichment[];
   readonly: boolean;
 };
@@ -71,8 +65,6 @@ export const dialectsOf = (model: RepositoryModel): Array<[string, RepositoryOpt
   Object.entries(model.optionsByProvider ?? {}).filter(([, planned]) => !sameOptions(model, planned));
 
 export const childField = (casing: ICasingStrategy, specName: string): string => casing.convertFields(specName);
-
-export const optimisticClass = (typeName: string): string => `${typeName}Optimistic`;
 
 export type LinkedEnrichment = PlannedEnrichment & {
   link: string;

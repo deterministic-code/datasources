@@ -96,6 +96,9 @@ mod tree_graph_enrichment;
 #[path = "../tests/nested_child_update.rs"]
 mod nested_child_update;
 #[cfg(test)]
+#[path = "../tests/optimistic_concurrency_service.rs"]
+mod optimistic_concurrency_service;
+#[cfg(test)]
 #[path = "../tests/mapping_cell.rs"]
 mod mapping_cell;
 #[cfg(test)]

@@ -534,6 +534,180 @@ services:
     ).rejects.toThrow(/create_model is only for create/);
   });
 
+  it("emits optimistic concurrency on item-keyed service methods", async () => {
+    const files = {
+      "types.yaml": `version: 1.0.0
+types:
+  - account:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - version:
+            type: integer
+        - name:
+            type: string
+`,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types:
+  - account:
+      fields:
+        - version:
+            is_optimistic_concurrency: true
+`,
+      "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - update_by:
+            input: account
+            output: account
+        - delete_by:
+            input: account
+            output: account
+        - delete_by_name:
+            input: string
+            output: account
+`,
+    };
+    const csharp = await deterministic.generateServices(request(files, "csharp"));
+    const cs = csharp.find((entry) => entry.filename.endsWith("AccountsService.cs"));
+    expect(cs?.kind).toBe("content");
+    if (cs?.kind !== "content") throw new Error("missing csharp service");
+    expect(cs.contents).toContain("item.Version += 1");
+    expect(cs.contents).toContain('.And("Version", eq, Datasources.Value.From(expected))');
+    expect(cs.contents).toContain("RowsAffected == 1");
+    expect(cs.contents).toContain("Delete affected");
+    expect(cs.contents).toContain("new DeleteStatement");
+    expect(cs.contents).not.toMatch(/DeleteByName[\s\S]*expected/);
+    const ts = await deterministic.generateServices(request(files));
+    const tsFile = ts.find((entry) => entry.filename.endsWith("accountsService.ts"));
+    expect(tsFile?.kind).toBe("content");
+    if (tsFile?.kind !== "content") throw new Error("missing typescript service");
+    expect(tsFile.contents).toContain("DatasourceError");
+    expect(tsFile.contents).toContain("item.version = Number(expected) + 1");
+    expect(tsFile.contents).toContain('.and("version", eq, expected)');
+    const rust = await deterministic.generateServices(request(files, "rust"));
+    const rs = rust.find((entry) => entry.filename.endsWith("accountsService.rs"));
+    expect(rs?.kind).toBe("content");
+    if (rs?.kind !== "content") throw new Error("missing rust service");
+    expect(rs.contents).toContain("item.version += 1");
+    expect(rs.contents).toContain("rows_affected != 1");
+    expect(rs.contents).toContain("DatasourceError");
+    const stamp = {
+      ...files,
+      "types.yaml": `version: 1.0.0
+types:
+  - account:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - version:
+            type: binary
+        - name:
+            type: string
+`,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types:
+  - account:
+      fields:
+        - version:
+            is_optimistic_concurrency: true
+`,
+    };
+    const stampCs = await deterministic.generateServices(request(stamp, "csharp"));
+    const stampFile = stampCs.find((entry) => entry.filename.endsWith("AccountsService.cs"));
+    expect(stampFile?.kind).toBe("content");
+    if (stampFile?.kind !== "content") throw new Error("missing stamp service");
+    expect(stampFile.contents).toContain("var expected = item.Version");
+    expect(stampFile.contents).not.toContain("item.Version += 1");
+    const skipped = {
+      ...files,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`,
+    };
+    const skippedCs = await deterministic.generateServices(request(skipped, "csharp"));
+    const skippedFile = skippedCs.find((entry) => entry.filename.endsWith("AccountsService.cs"));
+    expect(skippedFile?.kind).toBe("content");
+    if (skippedFile?.kind !== "content") throw new Error("missing skipped service");
+    expect(skippedFile.contents).toContain("return await repository.Update(item);");
+    expect(skippedFile.contents).not.toContain("expected");
+    const membership = {
+      "types.yaml": `version: 1.0.0
+types:
+  - membership:
+      tags: [datasource_type]
+      ids: [tenant_id, id]
+      fields:
+        - tenant_id:
+            type: integer
+        - id:
+            type: integer
+            is_id: true
+        - version:
+            type: integer
+        - name:
+            type: string
+`,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types:
+  - membership:
+      fields:
+        - version:
+            is_optimistic_concurrency: true
+`,
+      "services.yaml": `version: 1.0.0
+services:
+  - memberships:
+      tags: [crud_service]
+      types: [membership]
+      methods:
+        - update_by:
+            input: membership
+            output: membership
+`,
+    };
+    const membershipCs = await deterministic.generateServices(request(membership, "csharp"));
+    const membershipFile = membershipCs.find((entry) => entry.filename.endsWith("MembershipsService.cs"));
+    expect(membershipFile?.kind).toBe("content");
+    if (membershipFile?.kind !== "content") throw new Error("missing membership service");
+    expect(membershipFile.contents).toContain('Where("TenantId", eq, Datasources.Value.From(item.TenantId))');
+    expect(membershipFile.contents).toContain('.And("Id", eq, Datasources.Value.From(item.Id))');
+    expect(membershipFile.contents).toContain('.And("Version", eq, Datasources.Value.From(expected))');
+    const proc = {
+      ...files,
+      "settings.yaml": "datasource.use_stored_procedures: true\n",
+    };
+    const procCs = await deterministic.generateServices({
+      dialect: "csharp",
+      reader: memoryReader(proc),
+      settings: { "backend.datasources": "sqlite", "datasource.use_stored_procedures": "true" },
+    });
+    const procFile = procCs.find((entry) => entry.filename.endsWith("AccountsService.cs"));
+    expect(procFile?.kind).toBe("content");
+    if (procFile?.kind !== "content") throw new Error("missing procedure service");
+    expect(procFile.contents).toContain('ExecuteStoredProcedureStatement("accounts_update_by"');
+    expect(procFile.contents).not.toContain("item.Version += 1");
+  });
+
   it("writes a rust services mod for kebab file names", async () => {
     const entries = await deterministic.generateServices({
       dialect: "rust",

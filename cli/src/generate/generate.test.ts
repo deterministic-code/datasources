@@ -1899,7 +1899,7 @@ types: []
     expect(csharp).toContain('CreateProperties = ["Body"]');
   });
 
-  it("generates update and delete overrides for optimistic concurrency", async () => {
+  it("does not emit optimistic concurrency on repositories", async () => {
     const files = {
       "types.yaml": `version: 1.0.0
 types:
@@ -1934,76 +1934,14 @@ types:
     const typescript = textOf(await deterministic.generateRepositories(occ("typescript")), "accountsRepository.ts");
     const rust = textOf(await deterministic.generateRepositories(occ("rust")), "accountsRepository.rs");
     const registry = textOf(await deterministic.generateRepositories(occ("rust")), "repositoryRegistry.rs");
-    expect(csharp).toContain("public new async Task<Response> Update");
-    expect(csharp).toContain("public new async Task<Response> Delete");
-    expect(csharp).toContain("item.Version += 1");
-    expect(csharp).toContain('.And("Version", eq, Value.From(expected))');
-    expect(csharp).toContain("RowsAffected == 1");
+    expect(csharp).not.toContain("public new async Task<Response> Update");
+    expect(csharp).not.toContain("item.Version += 1");
     expect(csharp).not.toContain("OptimisticConcurrency");
-    expect(typescript).toContain("this.update = async (item, byWhere)");
-    expect(typescript).toContain("this.delete = async (item, byWhere)");
-    expect(typescript).toContain("item.version = Number(expected) + 1");
-    expect(typescript).toContain('.and("version", eq, expected)');
-    expect(typescript).toContain("rowsAffected !== 1");
+    expect(typescript).not.toContain("this.update = async (item, byWhere)");
     expect(typescript).not.toContain("optimisticConcurrency:");
-    expect(rust).toContain("pub struct AccountOptimistic");
-    expect(rust).not.toContain("{{typeName}}Optimistic");
-    expect(rust).toContain("item.version += 1");
-    expect(rust).toContain("rows_affected != 1");
+    expect(rust).not.toContain("pub struct AccountOptimistic");
     expect(rust).not.toContain("optimistic_concurrency");
-    expect(registry).toContain("AccountOptimistic::new");
-
-    const stamp = {
-      "types.yaml": `version: 1.0.0
-types:
-  - stamp:
-      tags: [datasource_type]
-      fields:
-        - id:
-            type: integer
-            is_id: true
-        - version:
-            type: binary
-`,
-      "datasource.yaml": `version: 1.0.0
-includes:
-  - types:
-      filter: tag == "datasource_type"
-types:
-  - stamp:
-      use_optimistic_concurrency: true
-      fields:
-        - version:
-            is_optimistic_concurrency: true
-`,
-    };
-    const skipped = {
-      "types.yaml": files["types.yaml"],
-      "datasource.yaml": `version: 1.0.0
-includes:
-  - types:
-      filter: tag == "datasource_type"
-types:
-  - account:
-      use_optimistic_concurrency: false
-      fields:
-        - version:
-            is_optimistic_concurrency: true
-`,
-    };
-    const stampReq = { reader: memoryReader(stamp), settings: { "backend.datasources": "sqlite" } };
-    const stampCs = textOf(await deterministic.generateRepositories({ dialect: "csharp", ...stampReq }), "StampsRepository.cs");
-    const stampTs = textOf(await deterministic.generateRepositories({ dialect: "typescript", ...stampReq }), "stampsRepository.ts");
-    const stampRs = textOf(await deterministic.generateRepositories({ dialect: "rust", ...stampReq }), "stampsRepository.rs");
-    const skippedCs = textOf(await deterministic.generateRepositories({ dialect: "csharp", reader: memoryReader(skipped), settings: { "backend.datasources": "sqlite" } }), "AccountsRepository.cs");
-    expect(stampCs).toContain("public new async Task<Response> Update");
-    expect(stampCs).not.toContain("item.Version += 1");
-    expect(stampTs).toContain("this.update = async (item, byWhere)");
-    expect(stampTs).toContain("await update(item,");
-    expect(stampTs).not.toContain("Number(expected)");
-    expect(stampRs).toContain("pub struct StampOptimistic");
-    expect(stampRs).not.toContain("item.version += 1");
-    expect(skippedCs).not.toContain("public new async Task<Response> Update");
+    expect(registry).not.toContain("AccountOptimistic");
   });
 
   it("imports kebab type files and omits ids from createReadonly", async () => {
@@ -3062,7 +3000,6 @@ types:
     const spec = await DeterministicParser(memoryReader(files)).parse(settings);
     const model = planRepositories(spec, "typescript", settings).find((item) => item.specName === "settings_map");
     expect(model?.readonly).toBe(true);
-    expect(model?.optimisticConcurrency).toBeUndefined();
     expect(model?.propertyMappings).toEqual([]);
     expect(model?.schema).toEqual(
       expect.arrayContaining([
@@ -3247,7 +3184,6 @@ includes:
       filter: tag == "datasource_type"
 types:
   - setting:
-      use_optimistic_concurrency: true
       fields:
         - version:
             is_optimistic_concurrency: true
@@ -3257,7 +3193,6 @@ types:
     const spec = await DeterministicParser(memoryReader(files)).parse(settings);
     const model = planRepositories(spec, "typescript", settings).find((item) => item.specName === "settings_map");
     expect(model?.readonly).toBe(false);
-    expect(model?.optimisticConcurrency).toEqual({ property: "version", increment: false });
   });
 
   it("does not emit a repository for a view_type that does not inherit a base type", async () => {

@@ -1,6 +1,6 @@
 {
   "name": "@deterministic-code/datasources-sqlite",
-  "version": "0.1.54",
+  "version": "0.1.82",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -21,7 +21,7 @@
     "build": "tsc -p tsconfig.build.json && node ../../rewrite-declaration-extensions.mjs dist",
     "prepack": "npm run build",
     "test": "vitest run --coverage --exclude tests/**/*.repository.integration.test.ts",
-    "test:integration": "vitest run tests/*.repository.integration.test.ts",
+    "test:integration": "vitest run tests/*.repository.integration.test.ts tests/*.service.integration.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -1,8 +1,8 @@
 use crate::clock::Clock;
 use crate::generated::repositories::rolesRepository::RolesRepository;
 use crate::generated::services::rolesService::RolesService;
-use crate::generated::RoleCreate;
-use datasources::{Driver, Native};
+use crate::generated::{Role, RoleCreate};
+use datasources::{Driver, ICRUDRepository, Native};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -27,7 +27,7 @@ async fn round_trips_role_service() {
                 uuid TEXT,
                 created TEXT,
                 updated TEXT NOT NULL DEFAULT '2020-01-01T00:00:00.000Z',
-                version BLOB,
+                version BLOB NOT NULL DEFAULT x'00',
                 name TEXT NOT NULL,
                 description TEXT,
                 is_enabled INTEGER NOT NULL DEFAULT 1
@@ -37,8 +37,8 @@ async fn round_trips_role_service() {
         )
         .await
         .unwrap();
-    let repo = RolesRepository::new(connection).unwrap();
-    let service = RolesService::new(Arc::new(repo));
+    let repo = Arc::new(RolesRepository::new(connection).unwrap());
+    let service = RolesService::new(Arc::clone(&repo) as Arc<dyn ICRUDRepository<Role>>);
     let created = service
         .create(RoleCreate {
             name: "admin".into(),
@@ -72,15 +72,32 @@ async fn round_trips_role_service() {
         .any(|row| row.id == created.id));
 
     let mut renamed = created.clone();
+    let stale = renamed.version.clone();
     renamed.name = "owner".into();
-    let updated = service.update_by(renamed).await.unwrap();
+    let updated = service.update_by(renamed.clone()).await.unwrap();
     assert_eq!(updated.rows_affected, 1);
     assert_eq!(
         service.get_by_name("owner".into()).await.unwrap()[0].id,
         created.id
     );
 
-    let deleted = service.delete_by_name("owner".into()).await.unwrap();
+    renamed.version = vec![1];
+    repo.update(renamed.clone(), None).await.unwrap();
+    renamed.version = stale;
+    renamed.name = "stale".into();
+    let error = service.update_by(renamed).await.unwrap_err();
+    assert!(error.to_string().contains("Update affected 0 rows"));
+
+    let mut current = service.get_by_name("owner".into()).await.unwrap();
+    current[0].name = "lead".into();
+    let retry = service.update_by(current.remove(0)).await.unwrap();
+    assert_eq!(retry.rows_affected, 1);
+    assert_eq!(
+        service.get_by_name("lead".into()).await.unwrap()[0].id,
+        created.id
+    );
+
+    let deleted = service.delete_by_name("lead".into()).await.unwrap();
     assert_eq!(deleted.rows_affected, 1);
-    assert!(service.get_by_name("owner".into()).await.unwrap().is_empty());
+    assert!(service.get_by_name("lead".into()).await.unwrap().is_empty());
 }

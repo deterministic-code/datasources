@@ -3,12 +3,12 @@ import { createCasingStrategy, type ICasingStrategy } from "@deterministic-code/
 import { fill } from "@deterministic-code/generators-common/fill";
 import { content, type GenerateEntry } from "@deterministic-code/generators-common/generate-entry";
 import { Paths, type TypeKind } from "@deterministic-code/generators-common/paths";
-import { typeHasTag } from "@deterministic-code/generators-common/spec-types";
+import { identityColumns, typeHasTag } from "@deterministic-code/generators-common/spec-types";
 import { DeterministicParser } from "@deterministic-code/deterministic-generators-common/parser";
-import type { IDeterministic, Type } from "@deterministic-code/deterministic-generators-common/parser";
+import type { DatasourceTable, IDeterministic, Type } from "@deterministic-code/deterministic-generators-common/parser";
 import { caseDirectories } from "./casing.ts";
 import { crudMethod, storedProceduresEnabled } from "./crud-method.ts";
-import { crudMethodSource, type CrudSourceLang } from "./crud-service-source.ts";
+import { crudMethodSource, type CrudSourceLang, type OptimisticConcurrency } from "./crud-service-source.ts";
 import {
   CREATE_INPUT_TAG,
   createInputBound,
@@ -127,6 +127,21 @@ const mod = (stem: string): Record<string, unknown> => {
 
 const typeHome = (bound: Type): TypeKind => (typeHasTag(bound, "view_type") ? "view" : "datasource");
 
+const concurrencyToken = (
+  table: DatasourceTable | undefined,
+  bound: Type,
+  convertFields: (name: string) => string,
+): OptimisticConcurrency | undefined => {
+  if (table === undefined) return undefined;
+  const token = table.fields.find((field) => field.isOptimisticConcurrency === true);
+  if (token === undefined) return undefined;
+  return {
+    property: convertFields(token.name),
+    increment: bound.fields.some((field) => field.name === token.name && field.type === "integer"),
+    ids: identityColumns(bound, table).map(convertFields),
+  };
+};
+
 const emit = (
   dialect: CrudSourceLang,
   svc: AuthoredService,
@@ -135,6 +150,7 @@ const emit = (
   createFields: string[],
   casing: ICasingStrategy,
   settings: Record<string, string>,
+  token: OptimisticConcurrency | undefined,
 ): GenerateEntry => {
   const typeName = casing.convertTypes(bound.name);
   const className = casing.convertTypes(`${svc.name}_service`);
@@ -154,6 +170,7 @@ const emit = (
       procedures,
       createTypeName,
       createFields,
+      optimisticConcurrency: token,
     }),
   }));
   const stem = casing.convertFileName(`${svc.name}_service`);
@@ -171,6 +188,7 @@ const emit = (
         typeNamespace: typeHome(bound) === "view" ? "Backend.Types.View" : "Backend.Types.Datasource",
         createType,
         methods,
+        optimisticConcurrency: token === undefined ? undefined : {},
       }),
     );
   }
@@ -186,6 +204,7 @@ const emit = (
         createTypeName,
         createTypeImport: createImport,
         methods,
+        optimisticConcurrency: token === undefined ? undefined : {},
       }),
     );
   }
@@ -197,6 +216,7 @@ const emit = (
       createType,
       createTypeName,
       methods,
+      optimisticConcurrency: token === undefined ? undefined : {},
     }),
   );
 };
@@ -244,7 +264,8 @@ export const generateServices = async (request: GenerateRequest): Promise<Genera
     if (createView !== undefined) {
       await requireEngineCreateDefaults(request.reader, request.settings, bound, createView);
     }
-    entries.push(emit(request.dialect, svc, bound, createView, createFields, casing, request.settings));
+    const token = concurrencyToken(tableOf(spec, bound), bound, (name) => casing.convertFields(name));
+    entries.push(emit(request.dialect, svc, bound, createView, createFields, casing, request.settings, token));
     rustMods.push(mod(casing.convertFileName(`${svc.name}_service`)));
   }
   if (request.dialect === "rust") {

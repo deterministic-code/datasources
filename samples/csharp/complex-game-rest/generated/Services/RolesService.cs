@@ -95,7 +95,9 @@ public class RolesService
     }
     public async Task<Response> UpdateBy(Role item)
     {
-        return await repository.Update(item);
+        var expected = item.Version;
+        var response = await repository.Update(item, new Where("Id", eq, Datasources.Value.From(item.Id)).And("Version", eq, Datasources.Value.From(expected)));
+        return response.RowsAffected == 1 ? response : throw new DatasourceException($"Update affected {response.RowsAffected} rows");
     }
     public async Task<Response> DeleteByName(string Name)
     {

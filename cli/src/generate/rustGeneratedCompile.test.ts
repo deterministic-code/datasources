@@ -183,7 +183,6 @@ includes:
       filter: tag == "datasource_type"
 types:
   - stamp:
-      use_optimistic_concurrency: true
       fields:
         - version:
             is_optimistic_concurrency: true
@@ -392,14 +391,14 @@ types: []
 
   it("optimistic increment", async () => {
     const texts = await generate(account);
-    expect(textOf(texts, "accountsRepository.rs")).toContain("pub struct AccountOptimistic");
-    expect(textOf(texts, "accountsRepository.rs")).toContain("item.version += 1");
+    expect(textOf(texts, "accountsRepository.rs")).toContain("pub struct AccountsRepository");
+    expect(textOf(texts, "accountsRepository.rs")).not.toContain("AccountOptimistic");
   });
 
   it("optimistic stamp", async () => {
     const texts = await generate(stamp);
-    expect(textOf(texts, "stampsRepository.rs")).toContain("pub struct StampOptimistic");
-    expect(textOf(texts, "stampsRepository.rs")).not.toContain("item.version += 1");
+    expect(textOf(texts, "stampsRepository.rs")).toContain("pub struct StampsRepository");
+    expect(textOf(texts, "stampsRepository.rs")).not.toContain("StampOptimistic");
   });
 
   it("file names snake", async () => {

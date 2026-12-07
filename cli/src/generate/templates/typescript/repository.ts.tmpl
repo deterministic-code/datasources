@@ -1,5 +1,5 @@
 import { {{typeName}} } from "{{typeImport}}";
-import { {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, {{/builder}}{{#optimisticConcurrency}}DatasourceError, {{/optimisticConcurrency}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}{{#optimisticConcurrency}}eq, {{/optimisticConcurrency}}ReadonlyRepository, Schema, {{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#optimisticConcurrency}}Where, {{/optimisticConcurrency}}type IConnection } from "@deterministic-code/datasources";
+import { {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, {{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}ReadonlyRepository, Schema, {{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}type IConnection } from "@deterministic-code/datasources";
 {{#children}}
 import { {{className}} } from "{{repoImport}}";
 {{/children}}
@@ -29,24 +29,6 @@ export class {{className}} extends {{#readonly}}ReadonlyRepository{{/readonly}}{
 {{/children}}
   constructor(connection: IConnection) {
     super(connection, {{#builder}}{{#treeWrite}}{ ...options(connection), write: new DefaultWriteEnrichmentStrategy(undefined, undefined, new TreeCreateEnrichmentStrategy()) }{{/treeWrite}}{{#graphWrite}}{ ...options(connection), write: new DefaultWriteEnrichmentStrategy(undefined, undefined, new GraphCreateEnrichmentStrategy(new {{linkClass}}(connection))) }{{/graphWrite}}{{^treeWrite}}{{^graphWrite}}{{#readonly}}readonlyOptions{{/readonly}}{{^readonly}}options{{/readonly}}(connection){{/graphWrite}}{{/treeWrite}}{{/builder}}{{^builder}}{ type: {{typeName}}, entity: "{{typeName}}", entityMapper: new DictionaryMapper({{entityPairs}}), propertyMappings: new DictionaryMapper({{mappingPairs}}), {{^readonly}}ids: [{{#ids}}{{#comma}}, {{/comma}}"{{name}}"{{/ids}}], createProperties: [{{#createProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/createProperties}}], updateProperties: [{{#updateProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/updateProperties}}], {{/readonly}}readProperties: [{{#readProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/readProperties}}], schema: new Schema({ {{#schema}}{{#comma}}, {{/comma}}{{name}}: { type: "{{type}}", nullable: {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, hasDefault: {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, isId: true{{/isId}} }{{/schema}} }){{#treeWrite}}, write: new DefaultWriteEnrichmentStrategy(undefined, undefined, new TreeCreateEnrichmentStrategy()){{/treeWrite}}{{#graphWrite}}, write: new DefaultWriteEnrichmentStrategy(undefined, undefined, new GraphCreateEnrichmentStrategy(new {{linkClass}}(connection))){{/graphWrite}} }{{/builder}});
-{{#optimisticConcurrency}}
-    const update = this.update;
-    const remove = this.delete;
-    this.update = async (item, byWhere) => {
-      const expected = item.{{property}};
-{{#increment}}
-      item.{{property}} = Number(expected) + 1;
-{{/increment}}
-      const response = await update(item, byWhere ?? {{#whereKeys}}{{#first}}new Where("{{name}}", eq, {{#token}}expected{{/token}}{{^token}}item.{{name}}{{/token}}){{/first}}{{#rest}}.and("{{name}}", eq, {{#token}}expected{{/token}}{{^token}}item.{{name}}{{/token}}){{/rest}}{{/whereKeys}});
-      if (response.rowsAffected !== 1) throw new DatasourceError(`Update affected ${response.rowsAffected} rows`);
-      return response;
-    };
-    this.delete = async (item, byWhere) => {
-      const response = await remove(item, byWhere ?? {{#whereKeys}}{{#first}}new Where("{{name}}", eq, {{#token}}item.{{property}}{{/token}}{{^token}}item.{{name}}{{/token}}){{/first}}{{#rest}}.and("{{name}}", eq, {{#token}}item.{{property}}{{/token}}{{^token}}item.{{name}}{{/token}}){{/rest}}{{/whereKeys}});
-      if (response.rowsAffected !== 1) throw new DatasourceError(`Delete affected ${response.rowsAffected} rows`);
-      return response;
-    };
-{{/optimisticConcurrency}}
 {{#children}}
     this.{{field}} = new {{className}}(connection);
 {{/children}}

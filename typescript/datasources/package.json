@@ -1,6 +1,6 @@
 {
   "name": "@deterministic-code/datasources",
-  "version": "0.1.54",
+  "version": "0.1.82",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

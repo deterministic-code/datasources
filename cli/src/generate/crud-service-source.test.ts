@@ -228,4 +228,161 @@ describe("crudMethodSource statements", () => {
     });
     assert.match(proc, /ExecuteStoredProcedureStatement\("tokens_update_by"/);
   });
+
+  it("emits optimistic concurrency on item-keyed update and delete", () => {
+    const account = (): Type => ({
+      name: "account",
+      tags: ["datasource_type"],
+      kind: "inherit",
+      inherits: "set",
+      fields: [
+        field("id", { type: "integer", isId: true }),
+        field("version", { type: "integer" }),
+        field("name"),
+      ],
+    });
+    const token = { property: "Version", increment: true, ids: ["Id"] };
+    const csharp = (name: string, input: string, output: string, occ = token) =>
+      crudMethodSource({
+        lang: "csharp",
+        parsed: crudMethod({ name, input, output }, account()),
+        bound: account(),
+        serviceName: "accounts",
+        typeName: "Account",
+        methodName: pascal(name),
+        convertFields: pascal,
+        toNative: (type) => (type === "integer" ? "long" : type),
+        procedures: false,
+        optimisticConcurrency: occ,
+      });
+    const ts = (name: string, input: string, output: string, occ = { property: "version", increment: true, ids: ["id"] }) =>
+      crudMethodSource({
+        lang: "typescript",
+        parsed: crudMethod({ name, input, output }, account()),
+        bound: account(),
+        serviceName: "accounts",
+        typeName: "Account",
+        methodName: name,
+        convertFields: (field) => field,
+        toNative: (type) => (type === "integer" ? "number" : type),
+        procedures: false,
+        optimisticConcurrency: occ,
+      });
+    const rust = (name: string, input: string, output: string, occ = { property: "version", increment: true, ids: ["id"] }) =>
+      crudMethodSource({
+        lang: "rust",
+        parsed: crudMethod({ name, input, output }, account()),
+        bound: account(),
+        serviceName: "accounts",
+        typeName: "Account",
+        methodName: name,
+        convertFields: (field) => field,
+        toNative: (type) => (type === "integer" ? "i32" : type === "string" ? "String" : type),
+        procedures: false,
+        optimisticConcurrency: occ,
+      });
+    const update = csharp("update_by", "account", "account");
+    assert.match(update, /item.Version \+= 1/);
+    assert.match(update, /Where\("Id", eq, Datasources\.Value\.From\(item.Id\)\)/);
+    assert.match(update, /\.And\("Version", eq, Datasources\.Value\.From\(expected\)\)/);
+    assert.match(update, /RowsAffected == 1/);
+    const remove = csharp("delete_by", "account", "account");
+    assert.match(remove, /Where\("Id", eq, Datasources\.Value\.From\(item.Id\)\)/);
+    assert.match(remove, /\.And\("Version", eq, Datasources\.Value\.From\(item.Version\)\)/);
+    assert.doesNotMatch(remove, /item.Version \+= 1/);
+    const byName = csharp("delete_by_name", "string", "account");
+    assert.doesNotMatch(byName, /expected/);
+    assert.match(byName, /new DeleteStatement/);
+    const stamp = { property: "Version", increment: false, ids: ["Id"] };
+    const stampFields = { property: "version", increment: false, ids: ["id"] };
+    assert.doesNotMatch(csharp("update_by", "account", "account", stamp), /item.Version \+= 1/);
+    assert.match(csharp("update_by", "account", "account", stamp), /var expected = item.Version/);
+    assert.doesNotMatch(ts("update_by", "account", "account", stampFields), /Number\(expected\) \+ 1/);
+    assert.match(ts("update_by", "account", "account", stampFields), /const expected = item.version/);
+    assert.doesNotMatch(rust("update_by", "account", "account", stampFields), /item.version \+= 1/);
+    assert.match(rust("update_by", "account", "account", stampFields), /let expected = item.version.clone\(\)/);
+    assert.match(ts("update_by", "account", "account"), /item.version = Number\(expected\) \+ 1/);
+    assert.match(ts("update_by", "account", "account"), /\.and\("version", eq, expected\)/);
+    assert.match(ts("delete_by", "account", "account"), /DatasourceError/);
+    assert.match(rust("update_by", "account", "account"), /mut item: Account/);
+    assert.match(rust("update_by", "account", "account"), /item.version \+= 1/);
+    assert.match(rust("update_by", "account", "account"), /rows_affected != 1/);
+    assert.match(rust("delete_by", "account", "account"), /item.version.clone\(\)/);
+    assert.match(update, /Update affected/);
+    assert.match(remove, /Delete affected/);
+    assert.match(ts("update_by", "account", "account"), /Update affected/);
+    assert.match(ts("delete_by", "account", "account"), /Delete affected/);
+    assert.match(rust("update_by", "account", "account"), /Update affected/);
+    assert.match(rust("delete_by", "account", "account"), /Delete affected/);
+    assert.match(
+      crudMethodSource({
+        lang: "csharp",
+        parsed: crudMethod({ name: "update_by", input: "account", output: "account" }, account()),
+        bound: account(),
+        serviceName: "accounts",
+        typeName: "Account",
+        methodName: "UpdateBy",
+        convertFields: pascal,
+        toNative: (type) => (type === "integer" ? "long" : type),
+        procedures: false,
+      }),
+      /return await repository.Update\(item\);/,
+    );
+    assert.doesNotMatch(
+      crudMethodSource({
+        lang: "csharp",
+        parsed: crudMethod({ name: "update_by", input: "account", output: "account" }, account()),
+        bound: account(),
+        serviceName: "accounts",
+        typeName: "Account",
+        methodName: "UpdateBy",
+        convertFields: pascal,
+        toNative: (type) => (type === "integer" ? "long" : type),
+        procedures: false,
+      }),
+      /expected/,
+    );
+    const proc = crudMethodSource({
+      lang: "csharp",
+      parsed: crudMethod({ name: "update_by", input: "account", output: "account" }, account()),
+      bound: account(),
+      serviceName: "accounts",
+      typeName: "Account",
+      methodName: "UpdateBy",
+      convertFields: pascal,
+      toNative: (type) => (type === "integer" ? "long" : type),
+      procedures: true,
+      optimisticConcurrency: token,
+    });
+    assert.match(proc, /ExecuteStoredProcedureStatement\("accounts_update_by"/);
+    assert.match(proc, /return new Response\(Value\.Null\.Instance, 0\)/);
+    assert.doesNotMatch(proc, /repository.Update/);
+    const membership = (): Type => ({
+      name: "membership",
+      tags: ["datasource_type"],
+      kind: "inherit",
+      ids: ["tenant_id", "id"],
+      fields: [
+        field("tenant_id", { type: "integer" }),
+        field("id", { type: "integer", isId: true }),
+        field("version", { type: "integer" }),
+        field("name"),
+      ],
+    });
+    const composite = crudMethodSource({
+      lang: "csharp",
+      parsed: crudMethod({ name: "update_by", input: "membership", output: "membership" }, membership()),
+      bound: membership(),
+      serviceName: "memberships",
+      typeName: "Membership",
+      methodName: "UpdateBy",
+      convertFields: pascal,
+      toNative: (type) => (type === "integer" ? "long" : type),
+      procedures: false,
+      optimisticConcurrency: { property: "Version", increment: true, ids: ["TenantId", "Id"] },
+    });
+    assert.match(composite, /Where\("TenantId", eq, Datasources\.Value\.From\(item.TenantId\)\)/);
+    assert.match(composite, /\.And\("Id", eq, Datasources\.Value\.From\(item.Id\)\)/);
+    assert.match(composite, /\.And\("Version", eq, Datasources\.Value\.From\(expected\)\)/);
+  });
 });

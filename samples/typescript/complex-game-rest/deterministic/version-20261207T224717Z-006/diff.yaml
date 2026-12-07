@@ -1,0 +1,14 @@
+datasource.sqlite.yaml:
+  types:
+    added:
+      - role:
+          fields:
+            - version:
+                is_optimistic_concurrency: true
+datasource.yaml:
+  types:
+    added:
+      - role:
+          fields:
+            - version:
+                is_optimistic_concurrency: true

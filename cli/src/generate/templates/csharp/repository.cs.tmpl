@@ -1,9 +1,6 @@
 using Datasources;
-{{#optimisticConcurrency}}
-using static Datasources.Cmp;
-{{/optimisticConcurrency}}
 
-public sealed class {{className}} : {{#readonly}}ReadonlyRepository{{/readonly}}{{^readonly}}CRUDRepository{{/readonly}}<{{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}}>{{#optimisticConcurrency}}, ICRUDRepository<{{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}}>{{/optimisticConcurrency}}
+public sealed class {{className}} : {{#readonly}}ReadonlyRepository{{/readonly}}{{^readonly}}CRUDRepository{{/readonly}}<{{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}}>
 {
 {{#children}}
     public {{className}} {{field}} { get; }
@@ -47,22 +44,6 @@ public sealed class {{className}} : {{#readonly}}ReadonlyRepository{{/readonly}}
         new ReadonlyRepository<{{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}}>(connection, {{#builder}}Options(connection){{/builder}}{{^builder}}Options(){{/builder}});
 {{/setup}}
 {{/readonly}}
-{{#optimisticConcurrency}}
-
-    public new async Task<Response> Update({{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}} item, IWhere? byWhere = null)
-    {
-        var expected = item.{{property}};{{#increment}}
-        item.{{property}} += 1;{{/increment}}
-        var response = await base.Update(item, byWhere ?? {{#whereKeys}}{{#first}}new("{{name}}", eq, Value.From({{#token}}expected{{/token}}{{^token}}item.{{name}}{{/token}})){{/first}}{{#rest}}.And("{{name}}", eq, Value.From({{#token}}expected{{/token}}{{^token}}item.{{name}}{{/token}})){{/rest}}{{/whereKeys}});
-        return response.RowsAffected == 1 ? response : throw new DatasourceException($"Update affected {response.RowsAffected} rows");
-    }
-
-    public new async Task<Response> Delete({{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}} item, IWhere? byWhere = null)
-    {
-        var response = await base.Delete(item, byWhere ?? {{#whereKeys}}{{#first}}new("{{name}}", eq, Value.From({{#token}}item.{{property}}{{/token}}{{^token}}item.{{name}}{{/token}})){{/first}}{{#rest}}.And("{{name}}", eq, Value.From({{#token}}item.{{property}}{{/token}}{{^token}}item.{{name}}{{/token}})){{/rest}}{{/whereKeys}});
-        return response.RowsAffected == 1 ? response : throw new DatasourceException($"Delete affected {response.RowsAffected} rows");
-    }
-{{/optimisticConcurrency}}
 
 {{^builder}}
     public static {{#readonly}}ReadonlyRepositoryMappingOptions{{/readonly}}{{^readonly}}CRUDRepositoryOptions{{/readonly}}<{{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}}> Options() => new()
