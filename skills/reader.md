@@ -916,7 +916,7 @@ const again = await reader.nextResult();
 
 ### Call a stored procedure that returns two results
 
-#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L204-L226)
+#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L330-L352)
 
 ```csharp
 await command.Execute(Native.N("""
@@ -953,7 +953,7 @@ var again = await reader.NextResult();
 }
 ```
 
-#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/providers/mysql/tests/integration.rs#L376-L403)
+#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/providers/mysql/tests/integration.rs#L377-L404)
 
 ```rust
 async fn call_procedure_returns_two_results(command: &dyn Command) {
@@ -997,7 +997,7 @@ async fn call_procedure_returns_two_results(command: &dyn Command) {
 }
 ```
 
-#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/providers/mysql/tests/mysql.integration.test.ts#L52-L71)
+#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/providers/mysql/tests/mysql.integration.test.ts#L55-L74)
 
 ```typescript
 async function callProcedureReturnsTwoResults(command: MysqlCommand) {
