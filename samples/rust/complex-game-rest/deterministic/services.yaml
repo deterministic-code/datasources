@@ -30,6 +30,9 @@ services:
         - update_by:
             input: role
             output: role
+            options:
+              - name: optimistic_concurrency
+                value: version
         - delete_by_name:
             input: string
             output: role

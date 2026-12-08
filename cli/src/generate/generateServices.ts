@@ -24,7 +24,11 @@ import { serviceTmpl as typescriptServiceTmpl } from "./templates/typescript.ts"
 const CRUD_SERVICE_TAG = "crud_service";
 const CUSTOM_SERVICE_TAG = "custom_service";
 
-type ServiceMethod = { name: string; input: string; output: string; createModel?: string };
+type MethodOption = { name: string; value: string };
+
+type ServiceMethod = { name: string; input: string; output: string; createModel?: string; options: MethodOption[] };
+
+const OCC_OPTION = "optimistic_concurrency";
 
 type AuthoredService = {
   name: string;
@@ -64,6 +68,26 @@ const ext: Record<CrudSourceLang, string> = {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
+const parseMethodOptions = (methodName: string, raw: unknown): MethodOption[] => {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error(`${methodName}: options must be a list of { name, value }`);
+  const options: MethodOption[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (entry === null || typeof entry !== "object") {
+      throw new Error(`${methodName}: options must be a list of { name, value }`);
+    }
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec.name !== "string" || typeof rec.value !== "string") {
+      throw new Error(`${methodName}: options must be a list of { name, value }`);
+    }
+    if (seen.has(rec.name)) throw new Error(`${methodName}: duplicate option '${rec.name}'`);
+    seen.add(rec.name);
+    options.push({ name: rec.name, value: rec.value });
+  }
+  return options;
+};
+
 const parseServicesYaml = (text: string | undefined): AuthoredService[] => {
   if (text === undefined || text.trim() === "") return [];
   const root = parseYaml(text) as { services?: unknown };
@@ -95,6 +119,7 @@ const parseServicesYaml = (text: string | undefined): AuthoredService[] => {
           input: typeof fields.input === "string" ? fields.input : "",
           output: typeof fields.output === "string" ? fields.output : "",
           createModel: typeof createModelType === "string" ? createModelType : undefined,
+          options: parseMethodOptions(methodName, fields.options),
         });
       }
     }
@@ -128,16 +153,22 @@ const mod = (stem: string): Record<string, unknown> => {
 const typeHome = (bound: Type): TypeKind => (typeHasTag(bound, "view_type") ? "view" : "datasource");
 
 const concurrencyToken = (
-  table: DatasourceTable | undefined,
+  method: ServiceMethod,
+  parsed: ReturnType<typeof crudMethod>,
   bound: Type,
+  table: DatasourceTable | undefined,
   convertFields: (name: string) => string,
 ): OptimisticConcurrency | undefined => {
-  if (table === undefined) return undefined;
-  const token = table.fields.find((field) => field.isOptimisticConcurrency === true);
-  if (token === undefined) return undefined;
+  const option = method.options.find((item) => item.name === OCC_OPTION);
+  if (option === undefined) return undefined;
+  if (!parsed.itemKeyed || (parsed.verb !== "update" && parsed.verb !== "delete")) {
+    throw new Error(`${method.name}: ${OCC_OPTION} is only for update_by and delete_by`);
+  }
+  const field = bound.fields.find((item) => item.name === option.value);
+  if (field === undefined) throw new Error(`${method.name}: field '${option.value}' missing on ${bound.name}`);
   return {
-    property: convertFields(token.name),
-    increment: bound.fields.some((field) => field.name === token.name && field.type === "integer"),
+    property: convertFields(field.name),
+    increment: field.type === "integer",
     ids: identityColumns(bound, table).map(convertFields),
   };
 };
@@ -150,35 +181,42 @@ const emit = (
   createFields: string[],
   casing: ICasingStrategy,
   settings: Record<string, string>,
-  token: OptimisticConcurrency | undefined,
+  table: DatasourceTable | undefined,
 ): GenerateEntry => {
   const typeName = casing.convertTypes(bound.name);
   const className = casing.convertTypes(`${svc.name}_service`);
   const procedures = storedProceduresEnabled(settings);
   const createTypeName = createView === undefined ? undefined : casing.convertTypes(createView.name);
   const createType = createView === undefined ? undefined : {};
-  const methods = svc.methods.map((method) => ({
-    body: crudMethodSource({
-      lang: dialect,
-      parsed: crudMethod(method, bound),
-      bound,
-      serviceName: svc.name,
-      typeName,
-      methodName: casing.convertFields(method.name),
-      convertFields: (name) => casing.convertFields(name),
-      toNative: natives[dialect],
-      procedures,
-      createTypeName,
-      createFields,
-      optimisticConcurrency: token,
-    }),
-  }));
+  const convertFields = (name: string) => casing.convertFields(name);
+  const methods = svc.methods.map((method) => {
+    const parsed = crudMethod(method, bound);
+    const token = concurrencyToken(method, parsed, bound, table, convertFields);
+    return {
+      token,
+      body: crudMethodSource({
+        lang: dialect,
+        parsed,
+        bound,
+        serviceName: svc.name,
+        typeName,
+        methodName: casing.convertFields(method.name),
+        convertFields,
+        toNative: natives[dialect],
+        procedures,
+        createTypeName,
+        createFields,
+        optimisticConcurrency: token,
+      }),
+    };
+  });
   const stem = casing.convertFileName(`${svc.name}_service`);
   const paths = new Paths();
   const createImport =
     createView === undefined
       ? undefined
       : `../${caseDirectories(paths.typesDir("view"), casing)}/${casing.convertFileName(paths.typeStem(createView.name))}`;
+  const optimisticConcurrency = methods.some((method) => method.token !== undefined) ? {} : undefined;
   if (dialect === "csharp") {
     return content(
       `${stem}.${ext[dialect]}`,
@@ -188,7 +226,7 @@ const emit = (
         typeNamespace: typeHome(bound) === "view" ? "Backend.Types.View" : "Backend.Types.Datasource",
         createType,
         methods,
-        optimisticConcurrency: token === undefined ? undefined : {},
+        optimisticConcurrency,
       }),
     );
   }
@@ -204,7 +242,7 @@ const emit = (
         createTypeName,
         createTypeImport: createImport,
         methods,
-        optimisticConcurrency: token === undefined ? undefined : {},
+        optimisticConcurrency,
       }),
     );
   }
@@ -216,7 +254,7 @@ const emit = (
       createType,
       createTypeName,
       methods,
-      optimisticConcurrency: token === undefined ? undefined : {},
+      optimisticConcurrency,
     }),
   );
 };
@@ -264,8 +302,7 @@ export const generateServices = async (request: GenerateRequest): Promise<Genera
     if (createView !== undefined) {
       await requireEngineCreateDefaults(request.reader, request.settings, bound, createView);
     }
-    const token = concurrencyToken(tableOf(spec, bound), bound, (name) => casing.convertFields(name));
-    entries.push(emit(request.dialect, svc, bound, createView, createFields, casing, request.settings, token));
+    entries.push(emit(request.dialect, svc, bound, createView, createFields, casing, request.settings, tableOf(spec, bound)));
     rustMods.push(mod(casing.convertFileName(`${svc.name}_service`)));
   }
   if (request.dialect === "rust") {

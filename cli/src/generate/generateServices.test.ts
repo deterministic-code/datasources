@@ -535,6 +535,10 @@ services:
   });
 
   it("emits optimistic concurrency on item-keyed service methods", async () => {
+    const occ = `            options:
+              - name: optimistic_concurrency
+                value: version
+`;
     const files = {
       "types.yaml": `version: 1.0.0
 types:
@@ -549,16 +553,6 @@ types:
         - name:
             type: string
 `,
-      "datasource.yaml": `version: 1.0.0
-includes:
-  - types:
-      filter: tag == "datasource_type"
-types:
-  - account:
-      fields:
-        - version:
-            is_optimistic_concurrency: true
-`,
       "services.yaml": `version: 1.0.0
 services:
   - accounts:
@@ -568,10 +562,10 @@ services:
         - update_by:
             input: account
             output: account
-        - delete_by:
+${occ}        - delete_by:
             input: account
             output: account
-        - delete_by_name:
+${occ}        - delete_by_name:
             input: string
             output: account
 `,
@@ -615,16 +609,6 @@ types:
         - name:
             type: string
 `,
-      "datasource.yaml": `version: 1.0.0
-includes:
-  - types:
-      filter: tag == "datasource_type"
-types:
-  - account:
-      fields:
-        - version:
-            is_optimistic_concurrency: true
-`,
     };
     const stampCs = await deterministic.generateServices(request(stamp, "csharp"));
     const stampFile = stampCs.find((entry) => entry.filename.endsWith("AccountsService.cs"));
@@ -634,11 +618,24 @@ types:
     expect(stampFile.contents).not.toContain("item.Version += 1");
     const skipped = {
       ...files,
-      "datasource.yaml": `version: 1.0.0
-includes:
-  - types:
-      filter: tag == "datasource_type"
-types: []
+      "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - update_by:
+            input: account
+            output: account
+            options:
+              - name: other
+                value: version
+        - delete_by:
+            input: account
+            output: account
+        - delete_by_name:
+            input: string
+            output: account
 `,
     };
     const skippedCs = await deterministic.generateServices(request(skipped, "csharp"));
@@ -664,16 +661,6 @@ types:
         - name:
             type: string
 `,
-      "datasource.yaml": `version: 1.0.0
-includes:
-  - types:
-      filter: tag == "datasource_type"
-types:
-  - membership:
-      fields:
-        - version:
-            is_optimistic_concurrency: true
-`,
       "services.yaml": `version: 1.0.0
 services:
   - memberships:
@@ -683,7 +670,7 @@ services:
         - update_by:
             input: membership
             output: membership
-`,
+${occ}`,
     };
     const membershipCs = await deterministic.generateServices(request(membership, "csharp"));
     const membershipFile = membershipCs.find((entry) => entry.filename.endsWith("MembershipsService.cs"));
@@ -706,6 +693,125 @@ services:
     if (procFile?.kind !== "content") throw new Error("missing procedure service");
     expect(procFile.contents).toContain('ExecuteStoredProcedureStatement("accounts_update_by"');
     expect(procFile.contents).not.toContain("item.Version += 1");
+    await expect(
+      deterministic.generateServices(
+        request({
+          ...files,
+          "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - update_by:
+            input: account
+            output: account
+            options:
+              - name: optimistic_concurrency
+                value: missing
+`,
+        }),
+      ),
+    ).rejects.toThrow(/field 'missing' missing on account/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          ...files,
+          "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - update_by:
+            input: account
+            output: account
+            options: {}
+`,
+        }),
+      ),
+    ).rejects.toThrow(/options must be a list of \{ name, value \}/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          ...files,
+          "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - update_by:
+            input: account
+            output: account
+            options:
+              - null
+`,
+        }),
+      ),
+    ).rejects.toThrow(/options must be a list of \{ name, value \}/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          ...files,
+          "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - update_by:
+            input: account
+            output: account
+            options:
+              - name: 1
+                value: version
+`,
+        }),
+      ),
+    ).rejects.toThrow(/options must be a list of \{ name, value \}/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          ...files,
+          "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - delete_by_name:
+            input: string
+            output: account
+            options:
+              - name: optimistic_concurrency
+                value: version
+`,
+        }),
+      ),
+    ).rejects.toThrow(/optimistic_concurrency is only for update_by and delete_by/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          ...files,
+          "services.yaml": `version: 1.0.0
+services:
+  - accounts:
+      tags: [crud_service]
+      types: [account]
+      methods:
+        - update_by:
+            input: account
+            output: account
+            options:
+              - name: optimistic_concurrency
+                value: version
+              - name: optimistic_concurrency
+                value: name
+`,
+        }),
+      ),
+    ).rejects.toThrow(/duplicate option 'optimistic_concurrency'/);
   });
 
   it("writes a rust services mod for kebab file names", async () => {
