@@ -187,7 +187,7 @@ if [ -n "$use_local" ]; then
     -v "${HOME}/.cache/datasources-npm:/npm-cache" \
     -v "$local_root:/datasources" \
     datasources-e2e-node \
-    sh -c 'npm install --prefix /datasources/cli && npm run prepare --prefix /datasources/cli && npm install --prefix /datasources/typescript && npm run build --prefix /datasources/typescript'
+    sh -c 'npm_config_ignore_scripts=true npm install --prefix /datasources/cli --ignore-scripts && npm run prepare --prefix /datasources/cli && npm install --prefix /datasources/typescript && npm run build --prefix /datasources/typescript'
 fi
 
 for dir in "$@"; do
