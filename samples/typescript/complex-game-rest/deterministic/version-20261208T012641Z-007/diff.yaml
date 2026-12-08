@@ -1,0 +1,10 @@
+services.yaml:
+  services:
+    changed:
+      - roles:
+          methods:
+            changed:
+              - update_by:
+                  options:
+                    - name: optimistic_concurrency
+                      value: version
