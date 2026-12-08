@@ -1674,7 +1674,7 @@ CREATE TABLE users (id int, username string, email string, contact_name1 string,
 
 ### Fill an output parameter
 
-#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L190-L202)
+#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L316-L328)
 
 ```csharp
 await command.Execute(Native.N("""
@@ -1694,7 +1694,7 @@ var call = await command.Execute(new ExecuteStoredProcedureStatement("bump", [st
 result: 5
 ```
 
-#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/providers/mysql/tests/integration.rs#L350-L374)
+#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/providers/mysql/tests/integration.rs#L351-L375)
 
 ```rust
 async fn fill_output_parameter(command: &dyn Command) {
@@ -1725,7 +1725,7 @@ async fn fill_output_parameter(command: &dyn Command) {
 result: 5
 ```
 
-#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/providers/mysql/tests/mysql.integration.test.ts#L36-L50)
+#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/providers/mysql/tests/mysql.integration.test.ts#L39-L53)
 
 ```typescript
 async function fillOutputParameter(command: MysqlCommand) {
