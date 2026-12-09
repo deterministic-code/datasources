@@ -1,6 +1,6 @@
 [package]
 name = "datasources-mysql"
-version.workspace = true
+version = "0.1.84"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true

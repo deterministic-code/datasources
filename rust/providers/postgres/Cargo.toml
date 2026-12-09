@@ -15,6 +15,7 @@ bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ctor = { workspace = true }
 datasources = { workspace = true }
+deadpool-postgres = "0.14"
 regex = "1"
 futures-core = "0.3"
 rust_decimal = { version = "1", features = ["db-tokio-postgres"] }

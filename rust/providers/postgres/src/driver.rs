@@ -151,7 +151,7 @@ impl Driver for PostgresDriver {
         isolation: IsolationLevel,
     ) -> Arc<dyn Transaction> {
         let conn = downcast_connection::<PostgresConnection>(connection).expect("postgres");
-        Arc::new(PostgresTransaction::new(conn.share(), isolation))
+        Arc::new(PostgresTransaction::new(conn.share_pinned(), isolation))
     }
 
     fn row_type_converters(

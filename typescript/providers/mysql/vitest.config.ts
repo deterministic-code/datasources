@@ -13,6 +13,7 @@ export default defineConfig({
         "src/scalar.ts",
         "src/connection-options.ts",
         "src/DefaultValueOptions.ts",
+        "src/DefaultValueConverter.ts",
       ],
       thresholds: {
         lines: 100,

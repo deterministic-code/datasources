@@ -43,19 +43,20 @@ export class MysqlCommand extends CommandMiddlewareHost implements ICommand {
   ): Promise<IReader<Cells>> {
     return this.run(text.text, parameters, async (query, params) => {
       if (!query.trim()) return { value: new ArrayReader([]), rows: [] };
-      this.connection.ensureOpen();
       const statements = splitStatements(query);
       if (statements.length === 0) return { value: new ArrayReader([]), rows: [] };
       const bound = bindParameters(params);
-      const sets: Cells[][] = [];
-      for (const sql of statements) {
-        const [result] = await this.connection.require().query(MysqlDriver.placeholders(sql), bound);
-        if (!Array.isArray(result)) continue;
-        if (result.length > 0 && Array.isArray(result[0]))
-          sets.push(...(result as Cells[][]).map((rows) => rows.map(coerceRow)));
-        else sets.push((result as Cells[]).map(coerceRow));
-      }
-      return FirstResultReader.capture(resultSetsReader(sets));
+      return this.connection.withSession(async (client) => {
+        const sets: Cells[][] = [];
+        for (const sql of statements) {
+          const [result] = await client.query(MysqlDriver.placeholders(sql), bound);
+          if (!Array.isArray(result)) continue;
+          if (result.length > 0 && Array.isArray(result[0]))
+            sets.push(...(result as Cells[][]).map((rows) => rows.map(coerceRow)));
+          else sets.push((result as Cells[]).map(coerceRow));
+        }
+        return FirstResultReader.capture(resultSetsReader(sets));
+      });
     });
   }
 
@@ -81,7 +82,6 @@ export class MysqlCommand extends CommandMiddlewareHost implements ICommand {
   async executeNative(text: Native, parameters?: Parameter[]): Promise<Response> {
     return this.run(text.text, parameters, async (query, params) => {
       if (!query.trim()) return { value: new Response(null, 0, params), rows: [] };
-      this.connection.ensureOpen();
       const named = bindParameters(params);
       let rowsAffected = 0;
       let result: Scalar = null;
@@ -105,9 +105,8 @@ export class MysqlCommand extends CommandMiddlewareHost implements ICommand {
 
   private async executeProcedure(sql: string, parameters?: Parameter[]): Promise<Response> {
     return this.run(sql, parameters, async (query, params) => {
-      this.connection.ensureOpen();
       const outs = outputs(params);
-      const client = this.connection.require();
+      return this.connection.withSession(async (client) => {
       for (const parameter of params!) {
         if (
           !parameter.direction ||
@@ -135,15 +134,17 @@ export class MysqlCommand extends CommandMiddlewareHost implements ICommand {
         ),
         rows: [],
       };
+      });
     });
   }
 
-  private async runSql(
+  private runSql(
     sql: string,
     params?: Record<string, Scalar>,
     parameters?: Parameter[],
   ): Promise<MysqlExecuteResult> {
-    const [result] = await this.connection.require().query(MysqlDriver.placeholders(sql), params);
+    return this.connection.withSession(async (client) => {
+    const [result] = await client.query(MysqlDriver.placeholders(sql), params);
     if (Array.isArray(result)) {
       const row = result[0] ? coerceRow(result[0] as Cells) : undefined;
       const values = row ? Object.values(row) : [];
@@ -158,6 +159,7 @@ export class MysqlCommand extends CommandMiddlewareHost implements ICommand {
       result: null,
       parameters,
     };
+    });
   }
 }
 

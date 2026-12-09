@@ -11,11 +11,11 @@ export class MysqlTransaction implements ITransaction {
     readonly isolation: IsolationLevelName = IsolationLevel.ReadCommitted,
   ) {}
 
-  async commit(): Promise<void> {
-    await this.connection.require().commit();
+  commit(): Promise<void> {
+    return this.connection.finish("COMMIT");
   }
 
-  async abort(): Promise<void> {
-    await this.connection.require().rollback();
+  abort(): Promise<void> {
+    return this.connection.finish("ROLLBACK");
   }
 }

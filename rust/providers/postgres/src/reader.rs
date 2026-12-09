@@ -1,11 +1,12 @@
 use crate::bind::{param_types, to_postgres};
 use crate::command::{box_value, row_record};
-use crate::connection::{map_err, PostgresConnection};
+use crate::connection::{map_err, prepared, PostgresConnection};
 use async_trait::async_trait;
-use datasources::{DatasourceError, Reader, Result, Row, Value};
+use datasources::{Reader, Result, Row, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tokio_postgres::types::ToSql;
+use tokio_postgres::Client;
 
 pub(crate) struct PostgresReader {
     sets: Vec<Vec<Row>>,
@@ -20,25 +21,16 @@ impl PostgresReader {
         statements: Vec<String>,
         params: HashMap<String, Value>,
     ) -> Result<Self> {
-        let mut slot = connection.lock_client().await?;
-        let session = slot
-            .as_mut()
-            .ok_or_else(|| DatasourceError::message("Connection is not open"))?;
-        let mut sets = Vec::new();
-        for sql in statements {
-            let (text, values) = to_postgres(&sql, &params);
-            let boxed: Vec<Box<dyn ToSql + Sync + Send>> = values.iter().map(box_value).collect();
-            let refs: Vec<&(dyn ToSql + Sync)> =
-                boxed.iter().map(|value| value.as_ref() as _).collect();
-            let statement = session.prepared(&text, &param_types(&values)).await?;
-            let rows = session
-                .client
-                .query(&statement, &refs)
-                .await
-                .map_err(map_err)?;
-            sets.push(rows.iter().map(row_record).collect());
-        }
-        drop(slot);
+        let session = connection.session().await?;
+        let sets = match result_sets(session.client()?, &statements, &params).await {
+            Ok(sets) => sets,
+            Err(error) => {
+                let session = connection.retry(session, error).await?;
+                result_sets(session.client()?, &statements, &params)
+                    .await
+                    .map_err(map_err)?
+            }
+        };
         Ok(Self {
             sets,
             set: Mutex::new(0),
@@ -83,4 +75,21 @@ impl Reader for PostgresReader {
         *set += 1;
         Ok(*set < self.sets.len())
     }
+}
+
+async fn result_sets(
+    client: &Client,
+    statements: &[String],
+    params: &HashMap<String, Value>,
+) -> std::result::Result<Vec<Vec<Row>>, tokio_postgres::Error> {
+    let mut sets = Vec::new();
+    for sql in statements {
+        let (text, values) = to_postgres(sql, params);
+        let boxed: Vec<Box<dyn ToSql + Sync + Send>> = values.iter().map(box_value).collect();
+        let refs: Vec<&(dyn ToSql + Sync)> = boxed.iter().map(|value| value.as_ref() as _).collect();
+        let statement = prepared(client, &text, &param_types(&values)).await?;
+        let rows = client.query(&statement, &refs).await?;
+        sets.push(rows.iter().map(row_record).collect());
+    }
+    Ok(sets)
 }

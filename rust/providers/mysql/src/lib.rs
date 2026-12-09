@@ -44,6 +44,9 @@ mod isolate;
 #[path = "../tests/mapping_cell.rs"]
 mod mapping_cell;
 #[cfg(test)]
+#[path = "../tests/pool.rs"]
+mod pool;
+#[cfg(test)]
 #[path = "../tests/reconnect.rs"]
 mod reconnect;
 #[cfg(test)]
@@ -81,7 +84,7 @@ mod tests {
             isolation: IsolationLevel,
         ) -> Arc<dyn Transaction> {
             let conn = downcast_connection::<MysqlConnection>(connection).expect("mysql");
-            Arc::new(MysqlTransaction::new(conn.share(), isolation))
+            Arc::new(MysqlTransaction::new(conn.share_pinned(), isolation))
         }
 
         fn row_type_converters(

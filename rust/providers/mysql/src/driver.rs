@@ -4,9 +4,9 @@ use crate::sql_generate;
 use crate::statement_renderer::MysqlStatementRenderer;
 use crate::transaction::MysqlTransaction;
 use datasources::{
-    downcast_connection, Command, Connection, DatasourceError, Driver, Information, IsolationLevel,
-    Column, Mapping, Result, RoutineParameter, StatementTextRenderer, Transaction, TypeConverter,
-    Value,
+    downcast_connection, Column, Command, Connection, DatasourceError, Driver, Information,
+    IsolationLevel, Mapping, Result, RoutineParameter, StatementTextRenderer, Transaction,
+    TypeConverter, Value,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -124,11 +124,10 @@ impl MysqlDriver {
     }
 }
 
-static STATEMENTS: LazyLock<StatementTextRenderer> =
-    LazyLock::new(|| {
-        StatementTextRenderer::new(Some(Box::new(MysqlStatementRenderer)), None)
-            .with_keyword_apply(sql_generate::apply_keywords)
-    });
+static STATEMENTS: LazyLock<StatementTextRenderer> = LazyLock::new(|| {
+    StatementTextRenderer::new(Some(Box::new(MysqlStatementRenderer)), None)
+        .with_keyword_apply(sql_generate::apply_keywords)
+});
 
 static INFORMATION: LazyLock<Information> = LazyLock::new(|| {
     Information::new(
@@ -180,7 +179,7 @@ impl Driver for MysqlDriver {
         isolation: IsolationLevel,
     ) -> Arc<dyn Transaction> {
         let conn = downcast_connection::<MysqlConnection>(connection).expect("mysql");
-        Arc::new(MysqlTransaction::new(conn.share(), isolation))
+        Arc::new(MysqlTransaction::new(conn.share_pinned(), isolation))
     }
 
     fn row_type_converters(

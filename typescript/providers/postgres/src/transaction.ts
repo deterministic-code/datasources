@@ -11,11 +11,11 @@ export class PostgresTransaction implements ITransaction {
     readonly isolation: IsolationLevelName = IsolationLevel.ReadCommitted,
   ) {}
 
-  async commit(): Promise<void> {
-    await this.connection.exec("COMMIT");
+  commit(): Promise<void> {
+    return this.connection.finish("COMMIT");
   }
 
-  async abort(): Promise<void> {
-    await this.connection.exec("ROLLBACK");
+  abort(): Promise<void> {
+    return this.connection.finish("ROLLBACK");
   }
 }

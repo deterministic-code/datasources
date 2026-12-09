@@ -21,7 +21,7 @@
     "build": "tsc -p tsconfig.build.json && node ../../rewrite-declaration-extensions.mjs dist",
     "prepack": "npm run build",
     "test": "vitest run --coverage --exclude tests/**/*.integration.test.ts",
-    "test:integration": "vitest run tests/mysql.integration.test.ts tests/mysql.repository.integration.test.ts tests/contacts.repository.integration.test.ts --fileParallelism=false --testTimeout=30000",
+    "test:integration": "vitest run tests/mysql.integration.test.ts tests/mysql.repository.integration.test.ts tests/contacts.repository.integration.test.ts tests/mysql.reconnect.integration.test.ts --fileParallelism=false --testTimeout=30000",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

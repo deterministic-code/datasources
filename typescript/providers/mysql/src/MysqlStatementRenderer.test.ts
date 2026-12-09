@@ -121,6 +121,14 @@ describe("MysqlStatementRenderer", () => {
     expect(renderer.render(update)).toBe(
       "UPDATE parents JOIN (SELECT :label__0 AS label, :id__0 AS id UNION ALL SELECT :label__1 AS label, :id__1 AS id) AS data ON parents.id = data.id SET parents.label = data.label",
     );
+    const quoted = new BulkUpdateStatement("order", ["label"], ["id"], [
+      { fields: [{ name: "label", value: "a" }], ids: [{ name: "id", value: 1 }] },
+    ]);
+    expect(renderer.render(quoted)).toContain("UPDATE `order` JOIN");
+    const mixed = new BulkUpdateStatement("OldParents", ["label"], ["id"], [
+      { fields: [{ name: "label", value: "a" }], ids: [{ name: "id", value: 1 }] },
+    ]);
+    expect(renderer.render(mixed)).toContain("UPDATE `OldParents` JOIN");
   });
 
   it("renders alter, trigger, and drop statements", () => {
