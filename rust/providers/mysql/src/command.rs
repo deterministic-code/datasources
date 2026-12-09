@@ -1,13 +1,13 @@
 use crate::connection::{map_err, MysqlConnection};
 use crate::converters;
-use crate::MysqlDriver;
 use crate::reader::MysqlReader;
 use crate::statement_renderer::MysqlStatementRenderer;
+use crate::MysqlDriver;
 use async_trait::async_trait;
 use datasources::{
-    parameters_to_map, split_statements, statement_parameters, ArrayReader, Command, CommandMiddleware,
-    CommandMiddlewareHost, DatasourceError, FirstResultReader, Native, Parameter, ParameterDirection, Reader, Response, Result,
-    Statement, StatementTextRenderer, Value,
+    parameters_to_map, split_statements, statement_parameters, ArrayReader, Command,
+    CommandMiddleware, CommandMiddlewareHost, FirstResultReader, Native, Parameter,
+    ParameterDirection, Reader, Response, Result, Statement, StatementTextRenderer, Value,
 };
 use futures_core::Stream;
 use mysql_async::prelude::Queryable;
@@ -43,36 +43,17 @@ impl MysqlCommand {
     ) -> Result<MysqlExecuteResult> {
         let mapped = parameters_to_map(parameters);
         let mut slot = connection.lock_conn().await?;
-        let conn = slot
-            .as_mut()
-            .ok_or_else(|| DatasourceError::message("Connection is not open"))?;
-        let mut rows_affected = 0;
-        let mut result = Value::Null;
-        for part in split_statements(sql) {
-            let names = statement_parameters(&part);
-            let used = mapped
-                .iter()
-                .filter(|(name, _)| {
-                    names
-                        .iter()
-                        .any(|found| found == name.trim_start_matches(['$', '@', ':']))
-                })
-                .map(|(name, value)| (name.clone(), value.clone()))
-                .collect();
-            let sql = MysqlDriver::placeholders(&part);
-            result = match conn.exec_iter(sql.as_str(), named_params(&used)).await {
-                Ok(query) => last_cell(query, result).await?,
-                Err(error) if cannot_prepare(&error) => {
-                    last_cell(conn.query_iter(sql).await.map_err(map_err)?, result).await?
+        match execute_on(MysqlConnection::conn_mut(&mut slot)?, sql, &mapped).await {
+            Ok(executed) => Ok(executed),
+            Err(error) => {
+                if !connection.try_reconnect(&mut slot, &error).await? {
+                    return Err(map_err(error));
                 }
-                Err(error) => return Err(map_err(error)),
-            };
-            rows_affected += conn.affected_rows() as i64;
+                execute_on(MysqlConnection::conn_mut(&mut slot)?, sql, &mapped)
+                    .await
+                    .map_err(map_err)
+            }
         }
-        Ok(MysqlExecuteResult {
-            rows_affected,
-            result,
-        })
     }
 }
 
@@ -169,7 +150,8 @@ impl Command for MysqlCommand {
         parameters: Option<&[Parameter]>,
     ) -> Result<Box<dyn Reader>> {
         let text = self.statements.render(statement);
-        self.execute_reader_native(&Native::new(text), parameters).await
+        self.execute_reader_native(&Native::new(text), parameters)
+            .await
     }
 
     async fn execute_statement(
@@ -204,7 +186,8 @@ impl MysqlCommand {
                 let connection = connection.clone();
                 async move {
                     connection.ensure_open()?;
-                    let response = MysqlCommand::run_procedure(&connection, &sql, params.as_deref()).await?;
+                    let response =
+                        MysqlCommand::run_procedure(&connection, &sql, params.as_deref()).await?;
                     let logged = logged_response(&response);
                     Ok((response, logged))
                 }
@@ -217,68 +200,115 @@ impl MysqlCommand {
         sql: &str,
         params: Option<&[Parameter]>,
     ) -> Result<Response> {
-        let list = params.unwrap_or(&[]);
         let mut slot = connection.lock_conn().await?;
-        let conn = slot
-            .as_mut()
-            .ok_or_else(|| DatasourceError::message("Connection is not open"))?;
-        for parameter in list {
-            if parameter.direction == ParameterDirection::Input
-                || parameter.direction == ParameterDirection::InputOutput
-            {
-                let mut one = HashMap::new();
-                one.insert("value".into(), parameter.value.clone());
-                conn.exec_drop(
-                    format!("SET @{} = :value", parameter.name),
-                    named_params(&one),
-                )
-                .await
-                .map_err(map_err)?;
+        match procedure_on(MysqlConnection::conn_mut(&mut slot)?, sql, params).await {
+            Ok(response) => Ok(response),
+            Err(error) => {
+                if !connection.try_reconnect(&mut slot, &error).await? {
+                    return Err(map_err(error));
+                }
+                procedure_on(MysqlConnection::conn_mut(&mut slot)?, sql, params)
+                    .await
+                    .map_err(map_err)
             }
         }
-        conn.query_drop(session_vars(&MysqlDriver::placeholders(sql)))
-            .await
-            .map_err(map_err)?;
-        let outs: Vec<_> = list
-            .iter()
-            .filter(|parameter| parameter.direction != ParameterDirection::Input)
-            .collect();
-        if outs.is_empty() {
-            return Ok(Response::new(
-                Value::Null,
-                0,
-                params.map(|list| list.to_vec()),
-            ));
-        }
-        let select = format!(
-            "SELECT {}",
-            outs.iter()
-                .map(|parameter| format!("@{} AS `{}`", parameter.name, parameter.name))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-        let row: Option<mysql_async::Row> = conn.query_first(select).await.map_err(map_err)?;
-        let record = row.map(row_record);
-        let applied = list
-            .iter()
-            .map(|parameter| {
-                if parameter.direction == ParameterDirection::Input {
-                    parameter.clone()
-                } else {
-                    let value = record
-                        .as_ref()
-                        .and_then(|cells| cells.get(&parameter.name))
-                        .cloned()
-                        .unwrap_or(Value::Null);
-                    Parameter {
-                        value,
-                        ..parameter.clone()
-                    }
-                }
-            })
-            .collect();
-        Ok(Response::new(Value::Null, 0, Some(applied)))
     }
+}
+
+async fn execute_on(
+    conn: &mut mysql_async::Conn,
+    sql: &str,
+    mapped: &HashMap<String, Value>,
+) -> std::result::Result<MysqlExecuteResult, mysql_async::Error> {
+    let mut rows_affected = 0;
+    let mut result = Value::Null;
+    for part in split_statements(sql) {
+        let names = statement_parameters(&part);
+        let used = mapped
+            .iter()
+            .filter(|(name, _)| {
+                names
+                    .iter()
+                    .any(|found| found == name.trim_start_matches(['$', '@', ':']))
+            })
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        let sql = MysqlDriver::placeholders(&part);
+        result = match conn.exec_iter(sql.as_str(), named_params(&used)).await {
+            Ok(query) => last_cell(query, result).await?,
+            Err(error) if cannot_prepare(&error) => {
+                last_cell(conn.query_iter(sql).await?, result).await?
+            }
+            Err(error) => return Err(error),
+        };
+        rows_affected += conn.affected_rows() as i64;
+    }
+    Ok(MysqlExecuteResult {
+        rows_affected,
+        result,
+    })
+}
+
+async fn procedure_on(
+    conn: &mut mysql_async::Conn,
+    sql: &str,
+    params: Option<&[Parameter]>,
+) -> std::result::Result<Response, mysql_async::Error> {
+    let list = params.unwrap_or(&[]);
+    for parameter in list {
+        if parameter.direction == ParameterDirection::Input
+            || parameter.direction == ParameterDirection::InputOutput
+        {
+            let mut one = HashMap::new();
+            one.insert("value".into(), parameter.value.clone());
+            conn.exec_drop(
+                format!("SET @{} = :value", parameter.name),
+                named_params(&one),
+            )
+            .await?;
+        }
+    }
+    conn.query_drop(session_vars(&MysqlDriver::placeholders(sql)))
+        .await?;
+    let outs: Vec<_> = list
+        .iter()
+        .filter(|parameter| parameter.direction != ParameterDirection::Input)
+        .collect();
+    if outs.is_empty() {
+        return Ok(Response::new(
+            Value::Null,
+            0,
+            params.map(|list| list.to_vec()),
+        ));
+    }
+    let select = format!(
+        "SELECT {}",
+        outs.iter()
+            .map(|parameter| format!("@{} AS `{}`", parameter.name, parameter.name))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let row: Option<mysql_async::Row> = conn.query_first(select).await?;
+    let record = row.map(row_record);
+    let applied = list
+        .iter()
+        .map(|parameter| {
+            if parameter.direction == ParameterDirection::Input {
+                parameter.clone()
+            } else {
+                let value = record
+                    .as_ref()
+                    .and_then(|cells| cells.get(&parameter.name))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                Parameter {
+                    value,
+                    ..parameter.clone()
+                }
+            }
+        })
+        .collect();
+    Ok(Response::new(Value::Null, 0, Some(applied)))
 }
 
 fn session_vars(sql: &str) -> String {
@@ -355,7 +385,8 @@ pub(crate) fn named_params(params: &HashMap<String, Value>) -> Params {
         .iter()
         .map(|(name, value)| {
             (
-                name.trim_start_matches(['$', '@', ':']).to_ascii_lowercase(),
+                name.trim_start_matches(['$', '@', ':'])
+                    .to_ascii_lowercase(),
                 to_mysql_value(value),
             )
         })
@@ -385,13 +416,13 @@ fn cannot_prepare(error: &mysql_async::Error) -> bool {
 async fn last_cell<P>(
     mut query: mysql_async::QueryResult<'_, '_, P>,
     mut result: Value,
-) -> Result<Value>
+) -> std::result::Result<Value, mysql_async::Error>
 where
     P: mysql_async::prelude::Protocol + Unpin,
 {
-    while let Some(mut stream) = query.stream::<Row>().await.map_err(map_err)? {
+    while let Some(mut stream) = query.stream::<Row>().await? {
         let columns = stream.columns_ref().len();
-        while let Some(row) = pull(Pin::new(&mut stream)).await.map_err(map_err)? {
+        while let Some(row) = pull(Pin::new(&mut stream)).await? {
             if columns > 0 {
                 let value = row.as_ref(0).cloned().unwrap_or(MysqlValue::NULL);
                 result = from_mysql_value(value);

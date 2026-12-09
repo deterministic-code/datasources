@@ -4,30 +4,33 @@ mod connection;
 mod converters;
 mod create_table_statement_renderer;
 mod create_trigger_statement_renderer;
-mod drop_routine_statement_renderer;
-mod driver;
-mod identifier;
 mod default_value_converter;
 mod default_value_options;
-mod sql_generate;
-mod type_map;
+mod driver;
+mod drop_routine_statement_renderer;
+mod identifier;
 mod isolation_sql;
 mod reader;
-mod select_inserted_id_statement_text_renderer;
-mod sql_seed_statement_renderer;
 mod rebuild_table_statement_renderer;
+mod select_inserted_id_statement_text_renderer;
+mod sql_generate;
+mod sql_seed_statement_renderer;
 mod statement_renderer;
 mod stored_procedure_statement_renderer;
 mod transaction;
+mod type_map;
 
 pub use driver::MysqlDriver;
 
 #[cfg(test)]
-#[path = "../tests/isolate.rs"]
-mod isolate;
-#[cfg(test)]
 #[path = "../tests/contacts.rs"]
 mod contacts;
+#[cfg(test)]
+#[path = "../tests/driver_converters.rs"]
+mod driver_converters;
+#[cfg(test)]
+#[path = "../tests/generate_sql.rs"]
+mod generate_sql_tests;
 #[cfg(test)]
 #[path = "../tests/insert_id.rs"]
 mod insert_id;
@@ -35,29 +38,28 @@ mod insert_id;
 #[path = "../tests/integration.rs"]
 mod integration;
 #[cfg(test)]
-#[path = "../tests/repository_spec.rs"]
-mod repository_spec;
-#[cfg(test)]
-#[path = "../tests/generate_sql.rs"]
-mod generate_sql_tests;
-#[cfg(test)]
-#[path = "../tests/driver_converters.rs"]
-mod driver_converters;
+#[path = "../tests/isolate.rs"]
+mod isolate;
 #[cfg(test)]
 #[path = "../tests/mapping_cell.rs"]
 mod mapping_cell;
+#[cfg(test)]
+#[path = "../tests/reconnect.rs"]
+mod reconnect;
+#[cfg(test)]
+#[path = "../tests/repository_spec.rs"]
+mod repository_spec;
 
 #[cfg(test)]
 mod tests {
     use crate::command::MysqlCommand;
     use crate::connection::MysqlConnection;
     use crate::isolation_sql::IsolationSql;
-    use crate::MysqlDriver;
     use crate::transaction::MysqlTransaction;
+    use crate::MysqlDriver;
     use datasources::{
-        InsertStatement, Parameter, Row, create, downcast_connection, register, reset,
-        BuiltDatasource, Command, Connection, Datasource, Driver, IsolationLevel, Transaction,
-        Value,
+        create, downcast_connection, register, reset, BuiltDatasource, Command, Connection,
+        Datasource, Driver, InsertStatement, IsolationLevel, Parameter, Row, Transaction, Value,
     };
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -100,7 +102,10 @@ mod tests {
     async fn mysql_command_and_repository() {
         let statements = MysqlDriver::statement_text_renderer();
         assert_eq!(
-            statements.render(&InsertStatement::new("users", &[Parameter::new("id", Value::Null)])),
+            statements.render(&InsertStatement::new(
+                "users",
+                &[Parameter::new("id", Value::Null)]
+            )),
             "INSERT INTO users (id) VALUES (:id)"
         );
         assert_eq!(
@@ -131,10 +136,22 @@ mod tests {
             )),
             "INSERT INTO `OldContactsTbl` (`CntID`) VALUES (:CntID)"
         );
-        assert_eq!(IsolationSql::of(IsolationLevel::ReadUncommitted), "READ UNCOMMITTED");
-        assert_eq!(IsolationSql::of(IsolationLevel::ReadCommitted), "READ COMMITTED");
-        assert_eq!(IsolationSql::of(IsolationLevel::RepeatableRead), "REPEATABLE READ");
-        assert_eq!(IsolationSql::of(IsolationLevel::Serializable), "REPEATABLE READ");
+        assert_eq!(
+            IsolationSql::of(IsolationLevel::ReadUncommitted),
+            "READ UNCOMMITTED"
+        );
+        assert_eq!(
+            IsolationSql::of(IsolationLevel::ReadCommitted),
+            "READ COMMITTED"
+        );
+        assert_eq!(
+            IsolationSql::of(IsolationLevel::RepeatableRead),
+            "REPEATABLE READ"
+        );
+        assert_eq!(
+            IsolationSql::of(IsolationLevel::Serializable),
+            "REPEATABLE READ"
+        );
         let conn = Arc::new(MysqlConnection::new(Some("mysql://db/app".into())));
         let command = MysqlCommand::new(conn.clone());
         command
@@ -164,6 +181,9 @@ mod tests {
         let factory = BuiltDatasource::new("mysql", Arc::new(With(None)), None);
         assert_eq!(factory.provider(), "mysql");
         let closed = Arc::new(MysqlConnection::new(None));
-        assert!(MysqlCommand::new(closed).execute_native(&datasources::Native::new("x"), None).await.is_err());
+        assert!(MysqlCommand::new(closed)
+            .execute_native(&datasources::Native::new("x"), None)
+            .await
+            .is_err());
     }
 }
