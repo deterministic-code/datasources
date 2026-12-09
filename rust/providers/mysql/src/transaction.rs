@@ -28,10 +28,14 @@ impl Transaction for MysqlTransaction {
     }
 
     async fn commit(&self) -> Result<()> {
-        self.connection.exec("COMMIT").await
+        let result = self.connection.exec("COMMIT").await;
+        self.connection.set_in_transaction(false);
+        result
     }
 
     async fn abort(&self) -> Result<()> {
-        self.connection.exec("ROLLBACK").await
+        let result = self.connection.exec("ROLLBACK").await;
+        self.connection.set_in_transaction(false);
+        result
     }
 }
