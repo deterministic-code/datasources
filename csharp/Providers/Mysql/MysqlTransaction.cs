@@ -11,6 +11,6 @@ internal sealed class MysqlTransaction : ITransaction
     public IConnection Connection { get; }
     public IsolationLevel Isolation { get; }
     MysqlConnection Typed => (MysqlConnection)Connection;
-    public Task Commit() => Typed.Exec("COMMIT");
-    public Task Abort() => Typed.Exec("ROLLBACK");
+    public Task Commit() => Typed.Finish("COMMIT");
+    public Task Abort() => Typed.Finish("ROLLBACK");
 }

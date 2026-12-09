@@ -42,14 +42,12 @@ impl MysqlCommand {
         parameters: Option<&[Parameter]>,
     ) -> Result<MysqlExecuteResult> {
         let mapped = parameters_to_map(parameters);
-        let mut slot = connection.lock_conn().await?;
-        match execute_on(MysqlConnection::conn_mut(&mut slot)?, sql, &mapped).await {
+        let mut session = connection.session().await?;
+        match execute_on(session.conn()?, sql, &mapped).await {
             Ok(executed) => Ok(executed),
             Err(error) => {
-                if !connection.try_reconnect(&mut slot, &error).await? {
-                    return Err(map_err(error));
-                }
-                execute_on(MysqlConnection::conn_mut(&mut slot)?, sql, &mapped)
+                let mut session = connection.retry(session, error).await?;
+                execute_on(session.conn()?, sql, &mapped)
                     .await
                     .map_err(map_err)
             }
@@ -200,14 +198,12 @@ impl MysqlCommand {
         sql: &str,
         params: Option<&[Parameter]>,
     ) -> Result<Response> {
-        let mut slot = connection.lock_conn().await?;
-        match procedure_on(MysqlConnection::conn_mut(&mut slot)?, sql, params).await {
+        let mut session = connection.session().await?;
+        match procedure_on(session.conn()?, sql, params).await {
             Ok(response) => Ok(response),
             Err(error) => {
-                if !connection.try_reconnect(&mut slot, &error).await? {
-                    return Err(map_err(error));
-                }
-                procedure_on(MysqlConnection::conn_mut(&mut slot)?, sql, params)
+                let mut session = connection.retry(session, error).await?;
+                procedure_on(session.conn()?, sql, params)
                     .await
                     .map_err(map_err)
             }

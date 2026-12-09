@@ -4,9 +4,11 @@ use crate::transaction::MysqlTransaction;
 use async_trait::async_trait;
 use datasources::{Command, Connection, DatasourceError, IsolationLevel, Result, Transaction};
 use mysql_async::prelude::Queryable;
-use mysql_async::Conn;
+use mysql_async::{Conn, Opts, OptsBuilder, Pool};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+
+const ANSI_QUOTES: &str = "SET SESSION sql_mode = CONCAT(@@sql_mode, ',ANSI_QUOTES')";
 
 pub(crate) fn map_err(error: mysql_async::Error) -> DatasourceError {
     DatasourceError::message(error.to_string())
@@ -23,11 +25,36 @@ pub(crate) fn is_closed_or_io(error: &mysql_async::Error) -> bool {
     }
 }
 
+pub(crate) struct Session {
+    kind: SessionKind,
+}
+
+enum SessionKind {
+    Pooled(Conn),
+    Pinned(tokio::sync::OwnedMutexGuard<Option<Conn>>),
+}
+
+impl Session {
+    pub(crate) fn conn(&mut self) -> Result<&mut Conn> {
+        match &mut self.kind {
+            SessionKind::Pooled(conn) => Ok(conn),
+            SessionKind::Pinned(slot) => slot
+                .as_mut()
+                .ok_or_else(|| DatasourceError::message("Connection is not open")),
+        }
+    }
+
+    fn can_retry(&self, error: &mysql_async::Error) -> bool {
+        matches!(self.kind, SessionKind::Pooled(_)) && is_closed_or_io(error)
+    }
+}
+
 pub struct MysqlConnection {
     pub url: String,
     pub(crate) opened: Arc<Mutex<bool>>,
-    pub(crate) conn: Arc<tokio::sync::Mutex<Option<Conn>>>,
-    pub(crate) in_transaction: Arc<Mutex<bool>>,
+    pub(crate) pool: Arc<Mutex<Option<Pool>>>,
+    pub(crate) pinned: Arc<tokio::sync::Mutex<Option<Conn>>>,
+    pub(crate) pin: bool,
 }
 
 impl MysqlConnection {
@@ -35,8 +62,9 @@ impl MysqlConnection {
         Self {
             url: url.unwrap_or_default(),
             opened: Arc::new(Mutex::new(false)),
-            conn: Arc::new(tokio::sync::Mutex::new(None)),
-            in_transaction: Arc::new(Mutex::new(false)),
+            pool: Arc::new(Mutex::new(None)),
+            pinned: Arc::new(tokio::sync::Mutex::new(None)),
+            pin: false,
         }
     }
 
@@ -49,18 +77,17 @@ impl MysqlConnection {
         Self {
             url: self.url.clone(),
             opened: self.opened.clone(),
-            conn: self.conn.clone(),
-            in_transaction: self.in_transaction.clone(),
+            pool: self.pool.clone(),
+            pinned: self.pinned.clone(),
+            pin: false,
         }
     }
 
-    pub(crate) async fn lock_conn(&self) -> Result<tokio::sync::MutexGuard<'_, Option<Conn>>> {
-        self.ensure_open()?;
-        let slot = self.conn.lock().await;
-        if slot.is_none() {
-            return Err(DatasourceError::message("Connection is not open"));
+    pub(crate) fn share_pinned(&self) -> Self {
+        Self {
+            pin: true,
+            ..self.share()
         }
-        Ok(slot)
     }
 
     pub fn ensure_open(&self) -> Result<()> {
@@ -70,55 +97,59 @@ impl MysqlConnection {
         Ok(())
     }
 
-    pub(crate) fn set_in_transaction(&self, value: bool) {
-        *self.in_transaction.lock().unwrap() = value;
-    }
-
-    pub(crate) fn in_transaction(&self) -> bool {
-        *self.in_transaction.lock().unwrap()
-    }
-
-    async fn connect(url: &str) -> Result<Conn> {
-        let mut conn = Conn::from_url(url).await.map_err(map_err)?;
-        conn.query_drop("SET SESSION sql_mode = CONCAT(@@sql_mode, ',ANSI_QUOTES')")
-            .await
-            .map_err(map_err)?;
-        Ok(conn)
-    }
-
-    pub(crate) fn conn_mut(slot: &mut Option<Conn>) -> Result<&mut Conn> {
-        slot.as_mut()
+    fn pool(&self) -> Result<Pool> {
+        self.pool
+            .lock()
+            .unwrap()
+            .clone()
             .ok_or_else(|| DatasourceError::message("Connection is not open"))
     }
 
-    pub(crate) async fn try_reconnect(
-        &self,
-        slot: &mut Option<Conn>,
-        error: &mysql_async::Error,
-    ) -> Result<bool> {
-        if !is_closed_or_io(error) || self.in_transaction() {
-            return Ok(false);
+    pub(crate) async fn session(&self) -> Result<Session> {
+        self.ensure_open()?;
+        let slot = self.pinned.clone().lock_owned().await;
+        if slot.is_some() {
+            return Ok(Session {
+                kind: SessionKind::Pinned(slot),
+            });
         }
-        *slot = None;
-        *slot = Some(Self::connect(&self.url).await?);
-        Ok(true)
+        drop(slot);
+        Ok(Session {
+            kind: SessionKind::Pooled(self.pool()?.get_conn().await.map_err(map_err)?),
+        })
+    }
+
+    pub(crate) async fn retry(
+        &self,
+        session: Session,
+        error: mysql_async::Error,
+    ) -> Result<Session> {
+        if !session.can_retry(&error) {
+            return Err(map_err(error));
+        }
+        drop(session);
+        self.session().await
+    }
+
+    async fn release_pin(&self) {
+        *self.pinned.lock().await = None;
     }
 
     pub(crate) async fn exec(&self, sql: &str) -> Result<()> {
-        let mut slot = self.lock_conn().await?;
-        match Self::conn_mut(&mut slot)?.query_drop(sql).await {
+        let mut session = self.session().await?;
+        match session.conn()?.query_drop(sql).await {
             Ok(()) => Ok(()),
             Err(error) => {
-                if !self.try_reconnect(&mut slot, &error).await? {
-                    return Err(map_err(error));
-                }
-                Self::conn_mut(&mut slot)?
-                    .query_drop(sql)
-                    .await
-                    .map_err(map_err)
+                let mut session = self.retry(session, error).await?;
+                session.conn()?.query_drop(sql).await.map_err(map_err)
             }
         }
     }
+}
+
+fn pool_opts(url: &str) -> Result<OptsBuilder> {
+    let opts = Opts::from_url(url).map_err(|error| DatasourceError::message(error.to_string()))?;
+    Ok(OptsBuilder::from_opts(opts).setup(vec![ANSI_QUOTES]))
 }
 
 #[async_trait]
@@ -136,28 +167,36 @@ impl Connection for MysqlConnection {
     }
 
     fn create_command(&self) -> Arc<dyn Command> {
-        Arc::new(MysqlCommand::new(Arc::new(self.share())))
+        let connection = if self.pin {
+            self.share_pinned()
+        } else {
+            self.share()
+        };
+        Arc::new(MysqlCommand::new(Arc::new(connection)))
     }
 
     async fn open(&self) -> Result<()> {
         if *self.opened.lock().unwrap() {
             return Err(DatasourceError::message("Connection is already open"));
         }
-        let mut slot = self.conn.lock().await;
-        if slot.is_some() {
+        if self.pool.lock().unwrap().is_some() {
             *self.opened.lock().unwrap() = true;
             return Ok(());
         }
-        *slot = Some(Self::connect(&self.url).await?);
-        drop(slot);
+        let pool = Pool::new(pool_opts(&self.url)?);
+        drop(pool.get_conn().await.map_err(map_err)?);
+        *self.pool.lock().unwrap() = Some(pool);
         *self.opened.lock().unwrap() = true;
         Ok(())
     }
 
     async fn close(&self) -> Result<()> {
         *self.opened.lock().unwrap() = false;
-        self.set_in_transaction(false);
-        *self.conn.lock().await = None;
+        self.release_pin().await;
+        let pool = self.pool.lock().unwrap().take();
+        if let Some(pool) = pool {
+            pool.disconnect().await.map_err(map_err)?;
+        }
         Ok(())
     }
 
@@ -166,15 +205,34 @@ impl Connection for MysqlConnection {
         isolation: Option<IsolationLevel>,
     ) -> Result<Arc<dyn Transaction>> {
         self.ensure_open()?;
+        let mut slot = self.pinned.lock().await;
+        if slot.is_some() {
+            return Err(DatasourceError::message("Transaction is already open"));
+        }
         let isolation = isolation.unwrap_or(IsolationLevel::ReadCommitted);
-        self.exec(&format!(
+        let mut conn = self.pool()?.get_conn().await.map_err(map_err)?;
+        conn.query_drop(format!(
             "SET TRANSACTION ISOLATION LEVEL {}",
             IsolationSql::of(isolation)
         ))
-        .await?;
-        self.exec("START TRANSACTION").await?;
-        self.set_in_transaction(true);
-        Ok(Arc::new(MysqlTransaction::new(self.share(), isolation)))
+        .await
+        .map_err(map_err)?;
+        conn.query_drop("START TRANSACTION")
+            .await
+            .map_err(map_err)?;
+        *slot = Some(conn);
+        Ok(Arc::new(MysqlTransaction::new(
+            self.share_pinned(),
+            isolation,
+        )))
+    }
+}
+
+impl MysqlConnection {
+    pub(crate) async fn finish(&self, sql: &str) -> Result<()> {
+        let result = self.exec(sql).await;
+        self.release_pin().await;
+        result
     }
 }
 

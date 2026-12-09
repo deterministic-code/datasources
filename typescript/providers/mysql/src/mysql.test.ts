@@ -1,22 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("mysql2/promise", () => ({
-  createConnection: async () => ({
+vi.mock("mysql2/promise", () => {
+  const client = () => ({
     query: async () => [{}],
     beginTransaction: async () => {},
     commit: async () => {},
     rollback: async () => {},
     end: async () => {},
-  }),
-}));
+    release: () => {},
+    connection: { query: () => ({ stream: async function* () {} }) },
+  });
+  return {
+    createConnection: async () => client(),
+    createPool: () => ({
+      getConnection: async () => client(),
+      end: async () => {},
+    }),
+  };
+});
 
 import { Datasource, DatasourceFactory, DatasourceError, IsolationLevel, InsertStatement, CRUDRepository, ReadonlyRepository, untyped, Native, ParameterDirection, columnType, emptyDefaultValueConverter, RowTypeConverter, CreateTableStatement, ExecuteStoredProcedureStatement, ReturnStatement, SelectStatement, type IDriver } from "@deterministic-code/datasources";
 import { bindParameters } from "./bind.ts";
 import { IsolationSql } from "./IsolationSql.ts";
 import { MysqlCommand } from "./command.ts";
-import { MysqlConnection } from "./connection.ts";
+import { isClosedOrIo, MysqlConnection } from "./connection.ts";
 import { MysqlRowTypeConverters } from "./converters/MysqlRowTypeConverters.ts";
-import { mysql2Connect, type IMysqlClient, type MysqlQueryHeader } from "./i-mysql-engine.ts";
+import { mysql2Connect, mysql2Pool, type IMysqlClient, type MysqlQueryHeader } from "./i-mysql-engine.ts";
 import { MysqlDriver } from "./MysqlDriver.ts";
 import { MysqlTransaction } from "./transaction.ts";
 import type { Cells, Scalar } from "./scalar.ts";
@@ -27,6 +36,7 @@ class FakeClient implements IMysqlClient {
   commits = 0;
   rollbacks = 0;
   ended = false;
+  release?: () => void;
   header: MysqlQueryHeader = { affectedRows: 2, insertId: 5 };
   rows: Record<string, Scalar | object>[] = [{ id: 1 }];
   arrayResult = false;
@@ -182,10 +192,20 @@ describe("MysqlConnection", () => {
 
   it("opens, reopens, transacts, and closes", async () => {
     const { connection, client } = await opened("mysql://db/app");
+    expect(connection.require()).toBe(client);
     await expect(connection.open()).rejects.toThrow("Connection is already open");
     expect(connection.createCommand()).toBeInstanceOf(MysqlCommand);
     expect(connection.isOpen).toBe(true);
     const txn = await connection.startTransaction();
+    expect(connection.canRetry({ code: "PROTOCOL_CONNECTION_LOST" })).toBe(false);
+    expect(connection.require()).toBe(client);
+    await new MysqlCommand(connection).executeNative(new Native("SELECT 1"));
+    const query = client.query.bind(client);
+    client.query = async () => {
+      throw new Error("nope");
+    };
+    await expect(new MysqlCommand(connection).executeNative(new Native("SELECT 1"))).rejects.toThrow("nope");
+    client.query = query;
     await txn.commit();
     const txn2 = await connection.startTransaction(IsolationLevel.ReadUncommitted);
     expect(txn2.isolation).toBe(IsolationLevel.ReadUncommitted);
@@ -201,6 +221,72 @@ describe("MysqlConnection", () => {
     const connection = new MysqlConnection();
     expect(connection.url).toBe("");
     await expect(connection.open()).rejects.toThrow(DatasourceError);
+  });
+
+  it("checks out a pool, retries closed IO, and pins a transaction", async () => {
+    expect(isClosedOrIo({ fatal: true })).toBe(true);
+    expect(isClosedOrIo({ code: "ECONNRESET" })).toBe(true);
+    expect(isClosedOrIo({ code: "ECONNREFUSED" })).toBe(true);
+    expect(isClosedOrIo({ errno: 1927 })).toBe(true);
+    expect(isClosedOrIo({ errno: 2006 })).toBe(true);
+    expect(isClosedOrIo({ errno: 2013 })).toBe(true);
+    expect(isClosedOrIo({ errno: 4031 })).toBe(true);
+    expect(isClosedOrIo({ cause: { code: "EPIPE" } })).toBe(true);
+    expect(isClosedOrIo({ message: "other" })).toBe(false);
+    expect(() => mysql2Pool({ createConnection: async () => new FakeClient() } as never)("mysql://db/app")).toThrow(
+      "createPool",
+    );
+
+    let failures = 0;
+    const pooled = (): FakeClient => {
+      const client = new FakeClient();
+      const query = client.query.bind(client);
+      client.query = async (sql, params) => {
+        if (sql.includes("retry_me") && failures < 1) {
+          failures += 1;
+          throw Object.assign(new Error("lost"), { code: "PROTOCOL_CONNECTION_LOST" });
+        }
+        if (sql.startsWith("SET TRANSACTION") && failures === 1) {
+          failures += 1;
+          throw new Error("iso");
+        }
+        return query(sql, params);
+      };
+      return client;
+    };
+    const pool = {
+      getConnection: async () => pooled(),
+      end: async () => {},
+    };
+    const connection = new MysqlConnection({ url: "mysql://db/app", pool: () => pool });
+    await connection.open();
+    expect(() => connection.require()).toThrow("not open");
+    await expect(connection.finish("COMMIT")).rejects.toThrow("not open");
+    const command = new MysqlCommand(connection);
+    await command.executeNative(new Native("SELECT retry_me"));
+    await expect(connection.startTransaction()).rejects.toThrow("iso");
+    const txn = await connection.startTransaction();
+    await txn.commit();
+    await connection.startTransaction();
+    await connection.close();
+    const wrapped = mysql2Pool({
+      createConnection: async () => new FakeClient() as never,
+      createPool: () => ({
+        getConnection: async () => ({
+          query: async () => [{}] as never,
+          beginTransaction: async () => {},
+          commit: async () => {},
+          rollback: async () => {},
+          end: async () => {},
+          release: () => {},
+          connection: { query: () => ({ stream: async function* () {} }) },
+        }),
+        end: async () => {},
+      }),
+    });
+    const fromPool = new MysqlConnection({ url: "mysql://db/app", pool: wrapped });
+    await fromPool.open();
+    await fromPool.close();
   });
 });
 

@@ -23,20 +23,16 @@ impl MysqlReader {
         statements: Vec<String>,
         params: HashMap<String, Value>,
     ) -> Result<Self> {
-        let mut slot = connection.lock_conn().await?;
-        let sets =
-            match result_sets(MysqlConnection::conn_mut(&mut slot)?, &statements, &params).await {
-                Ok(sets) => sets,
-                Err(error) => {
-                    if !connection.try_reconnect(&mut slot, &error).await? {
-                        return Err(map_err(error));
-                    }
-                    result_sets(MysqlConnection::conn_mut(&mut slot)?, &statements, &params)
-                        .await
-                        .map_err(map_err)?
-                }
-            };
-        drop(slot);
+        let mut session = connection.session().await?;
+        let sets = match result_sets(session.conn()?, &statements, &params).await {
+            Ok(sets) => sets,
+            Err(error) => {
+                let mut session = connection.retry(session, error).await?;
+                result_sets(session.conn()?, &statements, &params)
+                    .await
+                    .map_err(map_err)?
+            }
+        };
         Ok(Self {
             sets,
             set: Mutex::new(0),

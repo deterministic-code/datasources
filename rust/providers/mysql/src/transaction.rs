@@ -20,7 +20,7 @@ impl MysqlTransaction {
 #[async_trait]
 impl Transaction for MysqlTransaction {
     fn connection(&self) -> Arc<dyn datasources::Connection> {
-        Arc::new(self.connection.share())
+        Arc::new(self.connection.share_pinned())
     }
 
     fn isolation(&self) -> IsolationLevel {
@@ -28,14 +28,10 @@ impl Transaction for MysqlTransaction {
     }
 
     async fn commit(&self) -> Result<()> {
-        let result = self.connection.exec("COMMIT").await;
-        self.connection.set_in_transaction(false);
-        result
+        self.connection.finish("COMMIT").await
     }
 
     async fn abort(&self) -> Result<()> {
-        let result = self.connection.exec("ROLLBACK").await;
-        self.connection.set_in_transaction(false);
-        result
+        self.connection.finish("ROLLBACK").await
     }
 }

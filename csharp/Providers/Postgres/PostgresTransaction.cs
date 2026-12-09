@@ -11,6 +11,6 @@ internal sealed class PostgresTransaction : ITransaction
     public IConnection Connection { get; }
     public IsolationLevel Isolation { get; }
     PostgresConnection Typed => (PostgresConnection)Connection;
-    public Task Commit() => Typed.Exec("COMMIT");
-    public Task Abort() => Typed.Exec("ROLLBACK");
+    public Task Commit() => Typed.Finish("COMMIT");
+    public Task Abort() => Typed.Finish("ROLLBACK");
 }

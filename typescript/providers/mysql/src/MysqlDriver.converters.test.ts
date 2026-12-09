@@ -141,5 +141,16 @@ describe("MysqlDriver converters", () => {
     });
     expect(emptyQuote.convert("string", "hi")).toBeNull();
     expect(emptyQuote.convert("datetime", "UtcNow")).toBeNull();
+    expect(DefaultValueConverter.parse("string", null).token).toBe("None");
+    expect(DefaultValueConverter.parse("binary", "ab")).toEqual({ token: "Hex", arg: "ab" });
+    expect(() => driver.defaultValueConverter.convert("nope", "x")).toThrow(/Unknown spec field type/);
+    expect(
+      MysqlDriver.nativeDefault({
+        name: "d",
+        type: "TEXT",
+        field: { type: "string" },
+        default: { value: "hi" },
+      }),
+    ).toContain("hi");
   });
 });

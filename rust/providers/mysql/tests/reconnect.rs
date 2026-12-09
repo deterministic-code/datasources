@@ -55,8 +55,8 @@ async fn does_not_retry_inside_transaction() {
     let conn = Arc::new(MysqlConnection::new(Some(isolated.url.clone())));
     conn.open().await.unwrap();
     let command = MysqlCommand::new(conn.clone());
-    let id = session_id(&command).await;
     conn.start_transaction(None).await.unwrap();
+    let id = session_id(&command).await;
     kill(&isolated.url, id).await;
     let error = command
         .execute_native(&Native::new("SELECT 1"), None)

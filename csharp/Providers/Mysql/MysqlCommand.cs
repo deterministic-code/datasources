@@ -21,7 +21,6 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
         {
             if (string.IsNullOrWhiteSpace(query))
                 return ((IReader<Row>)new ArrayReader<Row>([]), (IReadOnlyList<Row>)[]);
-            Typed.EnsureOpen();
             var reader = await Open(query, Helpers.ParametersToRecord(paramsList));
             return await FirstResultReader.Capture(reader);
         });
@@ -31,7 +30,6 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
         {
             if (string.IsNullOrWhiteSpace(query))
                 return (new Response(Value.Null.Instance, 0, paramsList), (IReadOnlyList<Row>)[]);
-            Typed.EnsureOpen();
             var result = await RunSql(query, paramsList);
             return (new Response(result.Result, result.RowsAffected, result.Parameters), (IReadOnlyList<Row>)[]);
         });
@@ -50,40 +48,69 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
 
     Task<Response> ExecuteProcedure(string name, IReadOnlyList<Parameter>? parameters) =>
         Run(name, parameters, async (_, list) =>
-        {
-            Typed.EnsureOpen();
-            using var command = Bind(name, list, procedure: true);
-            var rows = await command.ExecuteNonQueryAsync();
-            return (new Response(Value.Null.Instance, Math.Max(rows, 0), Applied(command, list)), (IReadOnlyList<Row>)[]);
-        });
-
-    async Task<MysqlExecuteResult> RunSql(string sql, IReadOnlyList<Parameter>? parameters)
-    {
-        var rows = 0;
-        Value result = Value.Null.Instance;
-        IReadOnlyList<Parameter>? applied = parameters;
-        foreach (var part in SplitStatements.Split(sql))
-        {
-            var names = SplitStatements.Parameters(part).ToHashSet();
-            var used = parameters is null
-                ? null
-                : parameters.Where(parameter => names.Contains(parameter.Name.TrimStart('$', '@', ':'))).ToArray();
-            using var command = Bind(part, used);
-            await using var reader = await command.ExecuteReaderAsync();
-            do
+            await Typed.WithSession(async db =>
             {
-                if (reader.FieldCount > 0 && await reader.ReadAsync())
-                    result = Value.From(reader.IsDBNull(0) ? null : reader.GetValue(0));
-            } while (await reader.NextResultAsync());
-            rows += Math.Max(reader.RecordsAffected, 0);
-            applied = Applied(command, parameters);
-        }
-        return new MysqlExecuteResult(rows, result, applied);
-    }
+                using var command = Bind(db, name, list, procedure: true);
+                var rows = await command.ExecuteNonQueryAsync();
+                return (new Response(Value.Null.Instance, Math.Max(rows, 0), Applied(command, list)), (IReadOnlyList<Row>)[]);
+            }));
+
+    Task<MysqlExecuteResult> RunSql(string sql, IReadOnlyList<Parameter>? parameters) =>
+        Typed.WithSession(async db =>
+        {
+            var rows = 0;
+            Value result = Value.Null.Instance;
+            IReadOnlyList<Parameter>? applied = parameters;
+            foreach (var part in SplitStatements.Split(sql))
+            {
+                var names = SplitStatements.Parameters(part).ToHashSet();
+                var used = parameters is null
+                    ? null
+                    : parameters.Where(parameter => names.Contains(parameter.Name.TrimStart('$', '@', ':'))).ToArray();
+                using var command = Bind(db, part, used);
+                await using var reader = await command.ExecuteReaderAsync();
+                do
+                {
+                    if (reader.FieldCount > 0 && await reader.ReadAsync())
+                        result = Value.From(reader.IsDBNull(0) ? null : reader.GetValue(0));
+                } while (await reader.NextResultAsync());
+                rows += Math.Max(reader.RecordsAffected, 0);
+                applied = Applied(command, parameters);
+            }
+            return new MysqlExecuteResult(rows, result, applied);
+        });
 
     async Task<StreamingReader> Open(string sql, Row parameters)
     {
-        var command = Bind(sql, parameters);
+        var db = await Typed.Checkout();
+        try
+        {
+            return await OpenOn(db, sql, parameters);
+        }
+        catch (Exception e) when (Typed.CanRetry(e))
+        {
+            await Typed.Release(db);
+            db = await Typed.Checkout();
+            try
+            {
+                return await OpenOn(db, sql, parameters);
+            }
+            catch
+            {
+                await Typed.Release(db);
+                throw;
+            }
+        }
+        catch
+        {
+            await Typed.Release(db);
+            throw;
+        }
+    }
+
+    async Task<StreamingReader> OpenOn(MySqlConnection db, string sql, Row parameters)
+    {
+        var command = Bind(db, sql, parameters);
         try
         {
             var reader = await command.ExecuteReaderAsync();
@@ -102,6 +129,7 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
                     {
                         await reader.DisposeAsync();
                         await command.DisposeAsync();
+                        await Typed.Release(db);
                     });
             return new StreamingReader(
                 async () =>
@@ -117,6 +145,7 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
                 {
                     await reader.DisposeAsync();
                     await command.DisposeAsync();
+                    await Typed.Release(db);
                 });
         }
         catch
@@ -126,9 +155,9 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
         }
     }
 
-    MySqlCommand Bind(string sql, IReadOnlyList<Parameter>? parameters, bool procedure = false)
+    MySqlCommand Bind(MySqlConnection db, string sql, IReadOnlyList<Parameter>? parameters, bool procedure = false)
     {
-        var command = Typed.Require().CreateCommand();
+        var command = db.CreateCommand();
         var list = parameters ?? [];
         if (procedure)
         {
@@ -148,9 +177,9 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
         return command;
     }
 
-    MySqlCommand Bind(string sql, Row parameters)
+    MySqlCommand Bind(MySqlConnection db, string sql, Row parameters)
     {
-        var command = Typed.Require().CreateCommand();
+        var command = db.CreateCommand();
         command.CommandText = MysqlDriver.Placeholders(sql);
         foreach (var (name, value) in parameters)
         {

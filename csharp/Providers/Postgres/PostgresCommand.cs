@@ -23,7 +23,6 @@ internal sealed class PostgresCommand : CommandMiddlewareHost, ICommand
         {
             if (string.IsNullOrWhiteSpace(query))
                 return ((IReader<Row>)new ArrayReader<Row>([]), (IReadOnlyList<Row>)[]);
-            Typed.EnsureOpen();
             var reader = await Open(query, Helpers.ParametersToRecord(paramsList));
             return await FirstResultReader.Capture(reader);
         });
@@ -33,7 +32,6 @@ internal sealed class PostgresCommand : CommandMiddlewareHost, ICommand
         {
             if (string.IsNullOrWhiteSpace(query))
                 return (new Response(Value.Null.Instance, 0, paramsList), (IReadOnlyList<Row>)[]);
-            Typed.EnsureOpen();
             var result = await RunSql(query, paramsList);
             return (new Response(result.Result, result.RowsAffected, result.Parameters), (IReadOnlyList<Row>)[]);
         });
@@ -52,63 +50,92 @@ internal sealed class PostgresCommand : CommandMiddlewareHost, ICommand
 
     Task<Response> ExecuteProcedure(string name, IReadOnlyList<Parameter>? parameters) =>
         Run(name, parameters, async (_, list) =>
-        {
-            Typed.EnsureOpen();
-            using var command = Typed.Require().CreateCommand();
-            command.CommandType = CommandType.StoredProcedure;
-            command.CommandText = name;
-            foreach (var parameter in list ?? [])
+            await Typed.WithSession(async db =>
             {
-                var key = parameter.Name.TrimStart('$', '@', ':');
-                var native = Param(PostgresRowTypeConverters.Reverse(parameter.Value).ToObject());
-                native.ParameterName = key;
-                native.Direction = Native(parameter.Direction);
-                native.NpgsqlDbType = NpgsqlDbType.Jsonb;
-                command.Parameters.Add(native);
-            }
-            var rows = Math.Max(await command.ExecuteNonQueryAsync(), 0);
-            return (new Response(Value.Null.Instance, rows, AppliedNamed(command, list)), (IReadOnlyList<Row>)[]);
-        });
+                using var command = db.CreateCommand();
+                command.CommandType = CommandType.StoredProcedure;
+                command.CommandText = name;
+                foreach (var parameter in list ?? [])
+                {
+                    var key = parameter.Name.TrimStart('$', '@', ':');
+                    var native = Param(PostgresRowTypeConverters.Reverse(parameter.Value).ToObject());
+                    native.ParameterName = key;
+                    native.Direction = Native(parameter.Direction);
+                    native.NpgsqlDbType = NpgsqlDbType.Jsonb;
+                    command.Parameters.Add(native);
+                }
+                var rows = Math.Max(await command.ExecuteNonQueryAsync(), 0);
+                return (new Response(Value.Null.Instance, rows, AppliedNamed(command, list)), (IReadOnlyList<Row>)[]);
+            }));
 
-    async Task<PostgresExecuteResult> RunSql(string sql, IReadOnlyList<Parameter>? parameters)
-    {
-        var rows = 0;
-        Value result = Value.Null.Instance;
-        IReadOnlyList<Parameter>? applied = parameters;
-        foreach (var part in SplitStatements.Split(sql))
+    Task<PostgresExecuteResult> RunSql(string sql, IReadOnlyList<Parameter>? parameters) =>
+        Typed.WithSession(async db =>
         {
-            var names = SplitStatements.Parameters(part).ToHashSet();
-            var used = parameters is null
-                ? null
-                : parameters.Where(parameter => names.Contains(parameter.Name.TrimStart('$', '@', ':'))).ToArray();
-            var rewritten = PostgresBind.ToPostgres(part, used);
-            using var command = Typed.Require().CreateCommand();
-            command.CommandText = rewritten.Sql;
-            Bind(command, rewritten.Bound);
-            if (used is not null)
-                foreach (var parameter in used)
-                    if (parameter.Direction == ParameterDirection.ReturnValue)
-                        command.Parameters.Add(new NpgsqlParameter
-                        {
-                            Direction = DataDirection.ReturnValue,
-                            Value = parameter.Value.ToObject() ?? DBNull.Value
-                        });
-            await using var reader = await command.ExecuteReaderAsync();
-            do
+            var rows = 0;
+            Value result = Value.Null.Instance;
+            IReadOnlyList<Parameter>? applied = parameters;
+            foreach (var part in SplitStatements.Split(sql))
             {
-                if (reader.FieldCount > 0 && await reader.ReadAsync())
-                    result = Value.From(reader.IsDBNull(0) ? null : reader.GetValue(0));
-            } while (await reader.NextResultAsync());
-            rows += Math.Max(reader.RecordsAffected, 0);
-            applied = Applied(command, parameters, rewritten.Bound);
-        }
-        return new PostgresExecuteResult(rows, result, applied);
-    }
+                var names = SplitStatements.Parameters(part).ToHashSet();
+                var used = parameters is null
+                    ? null
+                    : parameters.Where(parameter => names.Contains(parameter.Name.TrimStart('$', '@', ':'))).ToArray();
+                var rewritten = PostgresBind.ToPostgres(part, used);
+                using var command = db.CreateCommand();
+                command.CommandText = rewritten.Sql;
+                Bind(command, rewritten.Bound);
+                if (used is not null)
+                    foreach (var parameter in used)
+                        if (parameter.Direction == ParameterDirection.ReturnValue)
+                            command.Parameters.Add(new NpgsqlParameter
+                            {
+                                Direction = DataDirection.ReturnValue,
+                                Value = parameter.Value.ToObject() ?? DBNull.Value
+                            });
+                await using var reader = await command.ExecuteReaderAsync();
+                do
+                {
+                    if (reader.FieldCount > 0 && await reader.ReadAsync())
+                        result = Value.From(reader.IsDBNull(0) ? null : reader.GetValue(0));
+                } while (await reader.NextResultAsync());
+                rows += Math.Max(reader.RecordsAffected, 0);
+                applied = Applied(command, parameters, rewritten.Bound);
+            }
+            return new PostgresExecuteResult(rows, result, applied);
+        });
 
     async Task<StreamingReader> Open(string sql, Row parameters)
     {
+        var db = await Typed.Checkout();
+        try
+        {
+            return await OpenOn(db, sql, parameters);
+        }
+        catch (Exception e) when (Typed.CanRetry(e))
+        {
+            await Typed.Release(db);
+            db = await Typed.Checkout();
+            try
+            {
+                return await OpenOn(db, sql, parameters);
+            }
+            catch
+            {
+                await Typed.Release(db);
+                throw;
+            }
+        }
+        catch
+        {
+            await Typed.Release(db);
+            throw;
+        }
+    }
+
+    async Task<StreamingReader> OpenOn(NpgsqlConnection db, string sql, Row parameters)
+    {
         var (text, values) = PostgresBind.ToPostgres(sql, parameters);
-        var command = Typed.Require().CreateCommand();
+        var command = db.CreateCommand();
         command.CommandText = text;
         Bind(command, values);
         try
@@ -128,6 +155,7 @@ internal sealed class PostgresCommand : CommandMiddlewareHost, ICommand
                 {
                     await reader.DisposeAsync();
                     await command.DisposeAsync();
+                    await Typed.Release(db);
                 });
         }
         catch

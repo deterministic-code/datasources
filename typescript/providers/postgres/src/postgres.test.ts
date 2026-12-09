@@ -8,15 +8,21 @@ vi.mock("pg", () => {
     }
     async end(): Promise<void> {}
   }
-  return { Client, default: { Client } };
+  class Pool {
+    async connect() {
+      return new Client();
+    }
+    async end(): Promise<void> {}
+  }
+  return { Client, Pool, default: { Client, Pool } };
 });
 
 import { Datasource, DatasourceFactory, DatasourceError, IsolationLevel, CRUDRepository, ReadonlyRepository, untyped, Native, ParameterDirection, columnType, emptyDefaultValueConverter, RowTypeConverter, CreateTableStatement, ExecuteStoredProcedureStatement, InsertStatement, ReturnStatement, SelectStatement, type IDriver } from "@deterministic-code/datasources";
 import { bindParameters, toPostgres } from "./bind.ts";
 import { PostgresCommand } from "./command.ts";
-import { PostgresConnection } from "./connection.ts";
+import { isClosedOrIo, PostgresConnection } from "./connection.ts";
 import { PostgresRowTypeConverters } from "./converters/PostgresRowTypeConverters.ts";
-import { pgClient, type IPgClient, type PgModule, type PgQueryResult } from "./i-postgres-driver.ts";
+import { pgClient, pgPool, type IPgClient, type PgModule, type PgQueryResult } from "./i-postgres-driver.ts";
 import { PostgresDriver } from "./PostgresDriver.ts";
 import { PostgresTransaction } from "./transaction.ts";
 import type { Scalar } from "./scalar.ts";
@@ -26,6 +32,7 @@ class FakeClient implements IPgClient {
   queries: Array<{ text: string; values?: Scalar[] }> = [];
   connected = false;
   ended = false;
+  release?: () => void;
   result: PgQueryResult = { rowCount: 2, rows: [{ id: 5 }] };
 
   constructor(_options: { connectionString: string }) {
@@ -197,18 +204,31 @@ describe("PostgresConnection", () => {
       Client: FakeClient,
     });
     await connection.open();
+    expect(connection.require()).toBe(FakeClient.latest);
+    await connection.exec("SELECT 1");
     expect(connection.createCommand()).toBeInstanceOf(PostgresCommand);
     expect(connection.isOpen).toBe(true);
     expect(connection.schema).toBe("s");
     const txn = await connection.startTransaction();
+    expect(connection.canRetry({ code: "57P01" })).toBe(false);
+    expect(connection.require()).toBe(FakeClient.latest);
+    await new PostgresCommand(connection).executeNative(new Native("SELECT 1"));
+    const query = FakeClient.latest.query.bind(FakeClient.latest);
+    FakeClient.latest.query = async () => {
+      throw new Error("nope");
+    };
+    await expect(new PostgresCommand(connection).executeNative(new Native("SELECT 1"))).rejects.toThrow("nope");
+    FakeClient.latest.query = query;
     await txn.commit();
     const txn2 = await connection.startTransaction(IsolationLevel.ReadUncommitted);
     expect(txn2.isolation).toBe(IsolationLevel.ReadUncommitted);
     await txn2.abort();
     expect(txn.isolation).toBe("readCommitted");
+    await connection.startTransaction();
     await connection.close();
     expect(FakeClient.latest.ended).toBe(true);
     expect(() => connection.ensureOpen()).toThrow(DatasourceError);
+    expect(() => connection.require()).toThrow("not open");
     await expect(connection.startTransaction()).rejects.toThrow(DatasourceError);
   });
 
@@ -216,6 +236,70 @@ describe("PostgresConnection", () => {
     const connection = new PostgresConnection();
     expect(connection.url).toBe("");
     await expect(connection.open()).rejects.toThrow(DatasourceError);
+  });
+
+  it("checks out a pool, retries closed IO, and pins a transaction", async () => {
+    expect(isClosedOrIo({ code: "57P01" })).toBe(true);
+    expect(isClosedOrIo({ code: "57P02" })).toBe(true);
+    expect(isClosedOrIo({ code: "57P03" })).toBe(true);
+    expect(isClosedOrIo({ code: "08003" })).toBe(true);
+    expect(isClosedOrIo({ code: "08001" })).toBe(true);
+    expect(isClosedOrIo({ code: "ECONNRESET" })).toBe(true);
+    expect(isClosedOrIo({ code: "EPIPE" })).toBe(true);
+    expect(isClosedOrIo({ message: "connection has ended" })).toBe(true);
+    expect(isClosedOrIo({ message: "Client was not queryable" })).toBe(true);
+    expect(isClosedOrIo({ cause: { code: "08006" } })).toBe(true);
+    expect(isClosedOrIo({ message: "other" })).toBe(false);
+    expect(() => pgPool({ Client: FakeClient } as PgModule)("postgres://db/app")).toThrow("Pool is required");
+
+    let failures = 0;
+    const pooled = (): FakeClient => {
+      const client = new FakeClient({ connectionString: "" });
+      client.release = () => {};
+      const query = client.query.bind(client);
+      client.query = async (text, values) => {
+        if (text.includes("retry_me") && failures < 1) {
+          failures += 1;
+          throw Object.assign(new Error("lost"), { code: "57P01" });
+        }
+        if (text.startsWith("BEGIN") && failures === 1) {
+          failures += 1;
+          throw new Error("iso");
+        }
+        return query(text, values);
+      };
+      return client;
+    };
+    const pool = {
+      connect: async () => pooled(),
+      end: async () => {},
+    };
+    const connection = new PostgresConnection({ url: "postgres://db/app", schema: "iso", pool: () => pool });
+    await connection.open();
+    expect(() => connection.require()).toThrow("not open");
+    await expect(connection.finish("COMMIT")).rejects.toThrow("not open");
+    const command = new PostgresCommand(connection);
+    await command.executeNative(new Native("SELECT retry_me"));
+    await expect(connection.startTransaction()).rejects.toThrow("iso");
+    const txn = await connection.startTransaction();
+    await txn.commit();
+    await connection.startTransaction();
+    await connection.close();
+    const wrapped = pgPool({
+      Client: FakeClient,
+      Pool: class {
+        connect() {
+          return new FakeClient({ connectionString: "" });
+        }
+        end() {
+          return Promise.resolve();
+        }
+      },
+      types: { setTypeParser: () => {} },
+    } as PgModule);
+    const fromPool = new PostgresConnection({ url: "postgres://db/app", pool: wrapped });
+    await fromPool.open();
+    await fromPool.close();
   });
 });
 

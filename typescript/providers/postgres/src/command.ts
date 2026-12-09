@@ -17,7 +17,7 @@ import {
 } from "@deterministic-code/datasources";
 import { bindParameters, toPostgres } from "./bind.ts";
 import type { PostgresConnection } from "./connection.ts";
-import type { PostgresExecuteResult } from "./i-postgres-driver.ts";
+import type { IPgClient, PostgresExecuteResult } from "./i-postgres-driver.ts";
 import type { Scalar } from "./scalar.ts";
 import { PostgresStatementRenderer } from "./PostgresStatementRenderer.ts";
 
@@ -35,11 +35,12 @@ export class PostgresCommand extends CommandMiddlewareHost implements ICommand {
   ): Promise<IReader<Cells>> {
     return this.run(text.text, parameters, async (query, params) => {
       if (!query.trim()) return { value: new ArrayReader([]), rows: [] };
-      this.connection.ensureOpen();
       const statements = splitStatements(query);
       if (statements.length === 0) return { value: new ArrayReader([]), rows: [] };
       const bound = bindParameters(params);
-      return FirstResultReader.capture(statementReader(statements, (sql) => this.query(sql, bound)));
+      return this.connection.withSession((client) =>
+        FirstResultReader.capture(statementReader(statements, (sql) => this.query(client, sql, bound))),
+      );
     });
   }
 
@@ -60,7 +61,6 @@ export class PostgresCommand extends CommandMiddlewareHost implements ICommand {
     return this.run(text.text, parameters, async (query, params) => {
       if (!query.trim())
         return { value: new Response(null, 0, params), rows: [] };
-      this.connection.ensureOpen();
       const named = bindParameters(params);
       let rowsAffected = 0;
       let result: Scalar = null;
@@ -87,8 +87,9 @@ export class PostgresCommand extends CommandMiddlewareHost implements ICommand {
     params?: Record<string, Scalar>,
     parameters?: Parameter[],
   ): Promise<PostgresExecuteResult> {
+    return this.connection.withSession(async (client) => {
     const { text, values } = toPostgres(sql, params);
-    const queried = await this.connection.require().query(text, values);
+    const queried = await client.query(text, values);
     const row = queried.rows[0];
     const cells = row ? Object.values(row) : [];
     return {
@@ -103,11 +104,16 @@ export class PostgresCommand extends CommandMiddlewareHost implements ICommand {
         return { ...parameter, value: cellValue(cell) };
       }),
     };
+    });
   }
 
-  private async *query(sql: string, params?: Record<string, Scalar>): AsyncIterable<Cells> {
+  private async *query(
+    client: IPgClient,
+    sql: string,
+    params?: Record<string, Scalar>,
+  ): AsyncIterable<Cells> {
     const { text, values } = toPostgres(sql, params);
-    for await (const row of this.connection.require().rows(text, values)) {
+    for await (const row of client.rows(text, values)) {
       yield Object.fromEntries(
         Object.entries(row).map(([name, value]) => [name, cellValue(value as Scalar | object)]),
       );

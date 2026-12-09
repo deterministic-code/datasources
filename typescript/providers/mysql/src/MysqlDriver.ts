@@ -71,7 +71,7 @@ export class MysqlDriver implements IDriver {
       : column.field === undefined
         ? column.default.value
         : defaults.convert(column.field.type, column.default.value) ?? column.default.value;
-  static utcNow = (): string => defaults.convert("datetime", "UtcNow") ?? "";
+  static utcNow = (): string => defaults.convert("datetime", "UtcNow")!;
   static nativeParam = (parameter: RoutineParameter): string =>
     parameter.type === "payload"
       ? MysqlDriver.procedurePayloadType
