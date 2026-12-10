@@ -1,0 +1,18 @@
+types.yaml:
+  types:
+    changed:
+      - node_create:
+          remove_fields:
+            - id
+services.yaml:
+  services:
+    changed:
+      - nodes:
+          methods:
+            changed:
+              - create:
+                  options:
+                    - name: create_model
+                      value: node_create
+                  removed:
+                    - create_model
