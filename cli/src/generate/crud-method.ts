@@ -286,7 +286,7 @@ export const crudMethod = (method: ServiceMethod, bound: Type): CrudMethod => {
   let parsed: CrudMethod;
   if (name === "create") {
     if (method.createModel === undefined || method.createModel.length === 0) {
-      throw new Error("create: create_model.type required");
+      throw new Error("create: option create_model required");
     }
     parsed = { ...emptyMethod(name, "create"), createInput: method.createModel };
   } else if (name === "update_by" || name.startsWith("update_")) {

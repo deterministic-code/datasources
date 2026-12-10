@@ -369,8 +369,9 @@ services:
         - create:
             input: role_create
             output: role
-            create_model:
-              type: role_create
+            options:
+              - name: create_model
+                value: role_create
         - get_by_name:
             input: string
             output: role[]
@@ -439,7 +440,7 @@ services:
 `,
         }),
       ),
-    ).rejects.toThrow(/create needs create_model.type/);
+    ).rejects.toThrow(/create needs option create_model/);
     await expect(
       deterministic.generateServices(
         request({
@@ -453,8 +454,9 @@ services:
         - create:
             input: missing
             output: contact
-            create_model:
-              type: missing
+            options:
+              - name: create_model
+                value: missing
 `,
         }),
       ),
@@ -472,8 +474,9 @@ services:
         - create:
             input: contact
             output: contact
-            create_model:
-              type: contact
+            options:
+              - name: create_model
+                value: contact
 `,
         }),
       ),
@@ -491,8 +494,9 @@ services:
         - create:
             input: note_create
             output: contact
-            create_model:
-              type: note_create
+            options:
+              - name: create_model
+                value: note_create
 `,
         }),
       ),
@@ -526,12 +530,45 @@ services:
         - get_by_email:
             input: string
             output: contact[]
+            options:
+              - name: create_model
+                value: contact_create
+`,
+        }),
+      ),
+    ).rejects.toThrow(/create_model is only for create/);
+    await expect(
+      deterministic.generateServices(
+        request({
+          "types.yaml": `version: 1.0.0
+types:
+  - contact:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+  - contact_create:
+      tags: [view_type, create_input]
+      inherits: contact
+`,
+          "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - create:
+            input: contact_create
+            output: contact
             create_model:
               type: contact_create
 `,
         }),
       ),
-    ).rejects.toThrow(/create_model is only for create/);
+    ).rejects.toThrow(/create_model is an option/);
   });
 
   it("emits optimistic concurrency on item-keyed service methods", async () => {

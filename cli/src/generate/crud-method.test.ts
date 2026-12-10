@@ -221,7 +221,7 @@ describe("crudConvention", () => {
       () => crudMethod({ name: "get_by_email", input: "string", output: "contact[]", createModel: "contact_create" }, contact()),
       /create_model is only for create/,
     );
-    assert.throws(() => crudMethod(method("create", "contact_create", "contact"), contact()), /create_model.type required/);
+    assert.throws(() => crudMethod(method("create", "contact_create", "contact"), contact()), /option create_model required/);
     assert.throws(
       () => crudMethod({ name: "create", input: "contact", output: "contact", createModel: "contact_create" }, contact()),
       /expected input contact_create/,
