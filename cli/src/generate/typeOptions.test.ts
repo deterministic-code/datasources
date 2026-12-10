@@ -11,7 +11,7 @@ import { typescriptRepositoryGenerators } from "./TypeScriptRepositoryGenerators
 import { defaultDatasourceYaml } from "./defaultDatasourceYaml.ts";
 import { loadSpec } from "./loadSpec.ts";
 import { planRepositories } from "./RepositoryPlan.ts";
-import { cacheLiteral, cacheRowsOf } from "./cacheLookup.ts";
+import { convertCacheExpr, specDefaultText, cacheRowsOf } from "./cacheLookup.ts";
 import { parseTypeOptions, typeOptionsOf } from "./typeOptions.ts";
 
 const types = `version: 1.0.0
@@ -142,29 +142,18 @@ types:
     ).toThrow("unknown option 'mystery'");
   });
 
-  it("emits null, datetime, and binary cache literals", () => {
-    expect(cacheLiteral("csharp", "string", null)).toBe("null");
-    expect(cacheLiteral("rust", "string", undefined)).toBe("None");
-    expect(cacheLiteral("csharp", "datetime", "2020-01-01T00:00:00Z")).toContain("DateTime.Parse");
-    expect(cacheLiteral("rust", "datetime", "2020-01-01T00:00:00Z", true)).toContain("parse_from_rfc3339");
-    expect(cacheLiteral("typescript", "datetime", "2020-01-01T00:00:00Z")).toBe('new Date("2020-01-01T00:00:00Z")');
-    expect(cacheLiteral("csharp", "binary", [1, 2])).toBe("new byte[] { 1, 2 }");
-    expect(cacheLiteral("rust", "binary", [1, 2], true)).toBe("Some(vec![1, 2])");
-    expect(cacheLiteral("typescript", "binary", [1, 2])).toBe('"AQI="');
-    expect(cacheLiteral("typescript", "binary", "x")).toBe('""');
-    expect(cacheLiteral("csharp", "uuid", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")).toContain("Guid");
-    expect(cacheLiteral("rust", "uuid", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", true)).toContain("Uuid::parse_str");
-    expect(cacheLiteral("typescript", "uuid", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")).toBe(
-      '"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"',
+  it("formats seed values as spec default tokens", () => {
+    expect(specDefaultText("string", null)).toBeUndefined();
+    expect(specDefaultText("datetime", "2020-01-01T00:00:00Z")).toBe("DateTime('2020-01-01T00:00:00Z')");
+    expect(specDefaultText("uuid", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")).toBe(
+      "uuid('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')",
     );
-    expect(cacheLiteral("csharp", "boolean", true)).toBe("true");
-    expect(cacheLiteral("csharp", "boolean", "true")).toBe("true");
-    expect(cacheLiteral("csharp", "boolean", false)).toBe("false");
-    expect(cacheLiteral("rust", "integer", 3, true)).toBe("Some(3)");
-    expect(cacheLiteral("rust", "biginteger", 4)).toBe("4");
-    expect(cacheLiteral("rust", "float", 1.5)).toBe("1.5");
-    expect(cacheLiteral("rust", "decimal", 2.5)).toBe("2.5");
-    expect(cacheLiteral("rust", "string", "Male", true)).toBe('Some("Male".into())');
+    expect(specDefaultText("binary", [1, 2])).toBe("Hex('0102')");
+    expect(specDefaultText("boolean", true)).toBe("true");
+    expect(specDefaultText("integer", 3)).toBe("3");
+    expect(specDefaultText("datetime", "UtcNow")).toBe("UtcNow");
+    expect(specDefaultText("mystery", "x")).toBe("String");
+    expect(convertCacheExpr({ convert: () => null }, "string", "x", "null")).toBe("null");
   });
 
   it("treats the readonly_lookup option as the existing tag", async () => {
@@ -245,9 +234,79 @@ types:
       rustRepositoryGenerators.generate(planRepositories(spec, "rust", {}, parseTypeOptions(types)), {}, spec),
       "gendersRepository.rs",
     );
-    expect(rust).toContain('name: "Male".into()');
+    expect(rust).toContain('name: String::from("Male")');
     expect(rust).toContain("fn cached()");
     expect(rust).not.toContain("create_command");
+  });
+
+  it("emits cache cells through each language default value converter", async () => {
+    const yaml = `version: 1.0.0
+types:
+  - stamp:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - when:
+            type: datetime
+        - token:
+            type: uuid
+        - flag:
+            type: boolean
+        - blob:
+            type: binary
+        - note:
+            type: string
+            is_nullable: true
+        - hint:
+            type: string
+            is_nullable: true
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+`;
+    const seedYaml = `version: 1.0.0
+seeds:
+  - stamp:
+      - id1:
+          when: 2020-01-01T00:00:00Z
+          token: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+          flag: true
+          blob: "0102"
+          note:
+          hint: hi
+`;
+    const spec = await DeterministicParser(
+      memoryReader({
+        "types.yaml": yaml,
+        "datasource.yaml": defaultDatasourceYaml,
+        "datasource_seeds.yaml": seedYaml,
+      }),
+    ).parse({});
+    const opts = parseTypeOptions(yaml);
+    const settings = { "backend.datasources": "sqlite" };
+    const csharp = textOf(
+      csharpRepositoryGenerators.generate(planRepositories(spec, "csharp", settings, opts), settings, spec),
+      "StampsRepository.cs",
+    );
+    expect(csharp).toContain("DateTime.Parse");
+    expect(csharp).toContain("Guid.Parse");
+    expect(csharp).toContain("new byte[] { 1, 2 }");
+    expect(csharp).toContain("null");
+    const typescript = textOf(
+      typescriptRepositoryGenerators.generate(planRepositories(spec, "typescript", settings, opts), settings, spec),
+      "stampsRepository.ts",
+    );
+    expect(typescript).toContain('new Date("2020-01-01T00:00:00Z")');
+    expect(typescript).toContain("Buffer.from([1, 2])");
+    const rust = textOf(
+      rustRepositoryGenerators.generate(planRepositories(spec, "rust", settings, opts), settings, spec),
+      "stampsRepository.rs",
+    );
+    expect(rust).toContain("Uuid::parse_str");
+    expect(rust).toContain("datasources::chrono::");
+    expect(rust).toContain('Some(String::from("hi"))');
   });
 
   it("plans string ids, extra uuid, skipped seed keys, and a view cache entity", async () => {

@@ -1,11 +1,13 @@
 import { generate as datasource } from "@deterministic-code/rust-generators/generate-datasource-types";
 import { generate as views } from "@deterministic-code/rust-generators/generate-view-types";
+import { defaultValueConverter, qualifyRustPath } from "@deterministic-code/rust-generators/deterministic-type-converter";
 import { createCasingStrategy, type ICasingStrategy } from "@deterministic-code/generators-common/casing-strategy";
 import { authoredViewTypesOf, datasourceTypesOf } from "@deterministic-code/generators-common/spec-types";
 import type { IDeterministic } from "@deterministic-code/deterministic-generators-common/parser";
 import { fill } from "@deterministic-code/generators-common/fill";
 import { content, type GenerateEntry } from "@deterministic-code/generators-common/generate-entry";
 import type { TypeKind } from "@deterministic-code/generators-common/paths";
+import { convertCacheExpr, type CacheCell } from "./cacheLookup.ts";
 import { dialectsOf, isGraph, isLinked, isSelfVia, type RepositoryModel } from "./RepositoryModel.ts";
 import { RepositoryGenerator } from "./RepositoryGenerator.ts";
 import { caseDirectories } from "./casing.ts";
@@ -19,7 +21,7 @@ class RustRepositoryGenerators extends RepositoryGenerator {
     const typeStems = this.typeMods(spec, casing);
     const mods = [...models.map((model) => this.mod(this.repositoryFile(model.specName, casing))), this.mod(casing.convertFileName("repository_registry"))];
     return [
-      ...models.map((model) => content(`${this.repositoryFile(model.specName, casing)}.rs`, fill(repositoryTmpl, this.repository(model, spec, casing)))),
+      ...models.map((model) => content(`${this.repositoryFile(model.specName, casing)}.rs`, fill(repositoryTmpl, this.repository(model, spec, casing, settings)))),
       content(`${casing.convertFileName("repository_registry")}.rs`, fill(registryTmpl, this.registry(models, casing, spec))),
       content("mod.rs", fill(modTmpl, { mods, allowNonSnakeCase: this.allowNonSnakeCase(mods) })),
       content("../mod.rs", fill(crateModTmpl, { typeStems, kinds: this.kindMods(typeStems), registryIdent: this.ident(casing.convertFileName("repository_registry")), allowNonSnakeCase: this.allowNonSnakeCase(typeStems), services: {} })),
@@ -28,7 +30,14 @@ class RustRepositoryGenerators extends RepositoryGenerator {
     ];
   }
 
-  private repository(model: RepositoryModel, spec: IDeterministic, casing: ICasingStrategy): Record<string, unknown> {
+  protected cacheExpr(cell: CacheCell, settings: Record<string, string>): string {
+    const expr = convertCacheExpr(defaultValueConverter, cell.type, cell.value, "None");
+    if (expr === "None") return "None";
+    const qualified = qualifyRustPath(settings, expr);
+    return cell.nullable ? `Some(${qualified})` : qualified;
+  }
+
+  private repository(model: RepositoryModel, spec: IDeterministic, casing: ICasingStrategy, settings: Record<string, string>): Record<string, unknown> {
     const child = this.childrenOf(model, casing).map((item, index) => ({
       ...item,
       module: this.ident(this.repositoryFile(item.specName, casing)),
@@ -54,7 +63,7 @@ class RustRepositoryGenerators extends RepositoryGenerator {
       readonly: model.readonly ? {} : undefined,
       typed: rowEntity ? undefined : {},
       className: this.repositoryClass(model.specName, casing),
-      cache: this.cacheBag(model, casing, "rust"),
+      cache: this.cacheBag(model, casing, settings),
       repoFn: casing.convertFields(this.paths.repositoryStem(model.specName)),
       rowFn: casing.convertFields(this.rowRepositoryStem(model.specName)),
       readonlyFn: casing.convertFields(this.readonlyRepositoryStem(model.specName)),
