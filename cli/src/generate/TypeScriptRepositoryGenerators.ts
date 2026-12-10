@@ -1,11 +1,13 @@
 import { generate as datasource } from "@deterministic-code/typescript-generators/generate-datasource-types";
 import { generate as views } from "@deterministic-code/typescript-generators/generate-view-types";
+import { defaultValueConverter } from "@deterministic-code/typescript-generators/deterministic-type-converter";
 import { createCasingStrategy, type ICasingStrategy } from "@deterministic-code/generators-common/casing-strategy";
 import type { IDeterministic } from "@deterministic-code/deterministic-generators-common/parser";
 import { fill } from "@deterministic-code/generators-common/fill";
 import { content, type GenerateEntry } from "@deterministic-code/generators-common/generate-entry";
 import type { TypeKind } from "@deterministic-code/generators-common/paths";
 import { caseDirectories } from "./casing.ts";
+import { convertCacheExpr, type CacheCell } from "./cacheLookup.ts";
 import type { RepositoryModel } from "./RepositoryModel.ts";
 import { RepositoryGenerator } from "./RepositoryGenerator.ts";
 import { registryTmpl, repositoryTmpl } from "./templates/typescript.ts";
@@ -16,12 +18,16 @@ class TypeScriptRepositoryGenerators extends RepositoryGenerator {
   generate(models: RepositoryModel[], settings: Record<string, string>, _spec: IDeterministic): GenerateEntry[] {
     const casing = createCasingStrategy("typescript", settings);
     return [
-      ...models.map((model) => content(`${this.repositoryFile(model.specName, casing)}.ts`, fill(repositoryTmpl, this.repository(model, casing)))),
+      ...models.map((model) => content(`${this.repositoryFile(model.specName, casing)}.ts`, fill(repositoryTmpl, this.repository(model, casing, settings)))),
       content(`${casing.convertFileName("repository_registry")}.ts`, fill(registryTmpl, this.registry(models, casing))),
     ];
   }
 
-  private repository(model: RepositoryModel, casing: ICasingStrategy): Record<string, unknown> {
+  protected cacheExpr(cell: CacheCell, _settings: Record<string, string>): string {
+    return convertCacheExpr(defaultValueConverter, cell.type, cell.value, "null");
+  }
+
+  private repository(model: RepositoryModel, casing: ICasingStrategy, settings: Record<string, string>): Record<string, unknown> {
     const children = this.childrenOf(model, casing).map((child) => ({
       ...child,
       repoImport: `./${this.repositoryFile(child.specName, casing)}`,
@@ -31,7 +37,7 @@ class TypeScriptRepositoryGenerators extends RepositoryGenerator {
     return {
       typeName: model.typeName,
       className: this.repositoryClass(model.specName, casing),
-      cache: this.cacheBag(model, casing, "typescript"),
+      cache: this.cacheBag(model, casing, settings),
       readonly: model.readonly ? {} : undefined,
       typeImport: this.typeImport(model, casing),
       children,

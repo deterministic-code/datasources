@@ -1,5 +1,6 @@
 import { seedUuid } from "@deterministic-code/datasources-code-generators/sql/common/seed-generator";
 import { identityColumns } from "@deterministic-code/generators-common/spec-types";
+import { DeterministicDefaultValueConverter } from "@deterministic-code/generators-common/deterministic-default-value-converter";
 import type { DatasourceTable, IDeterministic, Type } from "@deterministic-code/deterministic-generators-common/parser";
 import type { TypeOptions } from "./typeOptions.ts";
 
@@ -8,6 +9,29 @@ export type CacheCell = { field: string; type: string; value: unknown; nullable:
 export type CacheRow = CacheCell[];
 
 const idValue = (type: string, id: number): unknown => (type === "string" ? String(id) : id);
+
+const hexOf = (bytes: number[]): string =>
+  bytes.map((byte) => Number(byte).toString(16).padStart(2, "0")).join("");
+
+export const specDefaultText = (type: string, value: unknown): string | undefined => {
+  if (value === null || value === undefined) return undefined;
+  const raw = type === "binary" && Array.isArray(value) ? hexOf(value as number[]) : value;
+  const parsed = DeterministicDefaultValueConverter.parse(type, raw);
+  const token = DeterministicDefaultValueConverter.spec[type]?.[parsed.token];
+  const arg = parsed.arg === undefined ? "" : String(parsed.arg);
+  return token?.specText === undefined ? parsed.token : token.specText(arg);
+};
+
+export const convertCacheExpr = (
+  converter: { convert(specType: string, text: string): string | null },
+  type: string,
+  value: unknown,
+  absent: string,
+): string => {
+  const text = specDefaultText(type, value);
+  if (text === undefined) return absent;
+  return converter.convert(type, text) ?? absent;
+};
 
 export const cacheRowsOf = (
   authored: Type,
@@ -46,48 +70,4 @@ export const cacheRowsOf = (
     }
     return cells;
   });
-};
-
-const quote = (text: string): string => JSON.stringify(text);
-
-export const cacheLiteral = (
-  dialect: "csharp" | "typescript" | "rust",
-  type: string,
-  value: unknown,
-  nullable = false,
-): string => {
-  if (value === null || value === undefined) {
-    return dialect === "rust" ? "None" : "null";
-  }
-  const wrap = (text: string): string => (dialect === "rust" && nullable ? `Some(${text})` : text);
-  if (type === "uuid") {
-    const text = String(value);
-    if (dialect === "csharp") return `new System.Guid(${quote(text)})`;
-    if (dialect === "rust") return wrap(`datasources::uuid::Uuid::parse_str(${quote(text)}).expect("uuid")`);
-    return quote(text);
-  }
-  if (type === "datetime") {
-    const text = String(value);
-    if (dialect === "csharp") {
-      return `System.DateTime.Parse(${quote(text)}, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)`;
-    }
-    if (dialect === "rust") {
-      return wrap(
-        `datasources::chrono::DateTime::parse_from_rfc3339(${quote(text)}).expect("datetime").with_timezone(&datasources::chrono::Utc)`,
-      );
-    }
-    return `new Date(${quote(text)})`;
-  }
-  if (type === "boolean") return wrap(value === true || value === "true" ? "true" : "false");
-  if (type === "integer" || type === "biginteger" || type === "float" || type === "decimal") {
-    return wrap(String(value));
-  }
-  if (type === "binary") {
-    const bytes = Array.isArray(value) ? value : [];
-    if (dialect === "csharp") return `new byte[] { ${bytes.join(", ")} }`;
-    if (dialect === "rust") return wrap(`vec![${bytes.join(", ")}]`);
-    return quote(Buffer.from(bytes as number[]).toString("base64"));
-  }
-  const text = quote(String(value));
-  return wrap(dialect === "rust" ? `${text}.into()` : text);
 };

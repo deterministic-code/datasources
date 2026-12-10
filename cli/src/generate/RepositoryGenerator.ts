@@ -4,7 +4,7 @@ import type { GenerateEntry } from "@deterministic-code/generators-common/genera
 import { Paths, type TypeKind } from "@deterministic-code/generators-common/paths";
 import { caseDirectories } from "./casing.ts";
 import type { IRepositoryGenerator } from "./IRepositoryGenerator.ts";
-import { cacheLiteral } from "./cacheLookup.ts";
+import type { CacheCell } from "./cacheLookup.ts";
 import type { SchemaColumn } from "./RepositoryModel.ts";
 import {
   childField,
@@ -66,10 +66,12 @@ export abstract class RepositoryGenerator implements IRepositoryGenerator {
     return `${this.bindStem(specName)}_readonly_repository`;
   }
 
+  protected abstract cacheExpr(cell: CacheCell, settings: Record<string, string>): string;
+
   protected cacheBag(
     model: RepositoryModel,
     casing: ICasingStrategy,
-    dialect: "csharp" | "typescript" | "rust",
+    settings: Record<string, string>,
   ): Record<string, unknown> | undefined {
     if (model.cacheRows === undefined) return undefined;
     const fields = new Map<string, { field: string; property: string }>();
@@ -79,7 +81,7 @@ export abstract class RepositoryGenerator implements IRepositoryGenerator {
         fields.set(property, { field: cell.field, property });
         return {
           property,
-          literal: cacheLiteral(dialect, cell.type, cell.value, cell.nullable),
+          literal: this.cacheExpr(cell, settings),
           comma: i > 0 ? {} : undefined,
         };
       }),

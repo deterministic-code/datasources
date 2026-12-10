@@ -1408,8 +1408,8 @@ services:
     expect(textOf(typescript, "contactSourcesRepository.ts")).toContain("override async *read");
     expect(textOf(typescript, "addressTypesRepository.ts")).toContain('name: "Home"');
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain("fn cached()");
-    expect(textOf(rust, "contactSourcesRepository.rs")).toContain('name: "Manual".into()');
-    expect(textOf(rust, "phoneTypesRepository.rs")).toContain('name: "Mobile".into()');
+    expect(textOf(rust, "contactSourcesRepository.rs")).toContain('name: String::from("Manual")');
+    expect(textOf(rust, "phoneTypesRepository.rs")).toContain('name: String::from("Mobile")');
     expect(textOf(typescript, "contactsRepository.ts")).toContain("extends CRUDRepository<Contact>");
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain("Arc<ReadonlyRepository<ContactSource>>");
     expect(textOf(rust, "contactSourcesRepository.rs")).not.toContain("Arc<CRUDRepository<ContactSource>>");
