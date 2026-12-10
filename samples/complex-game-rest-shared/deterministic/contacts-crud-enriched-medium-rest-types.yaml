@@ -22,6 +22,9 @@ types:
         - datasource_type
         - readonly_lookup
       inherits: base
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
       fields:
         - name:
             type: string
@@ -35,6 +38,9 @@ types:
         - datasource_type
         - readonly_lookup
       inherits: base
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
       fields:
         - name:
             type: string
@@ -48,6 +54,9 @@ types:
         - datasource_type
         - readonly_lookup
       inherits: base
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
       fields:
         - name:
             type: string

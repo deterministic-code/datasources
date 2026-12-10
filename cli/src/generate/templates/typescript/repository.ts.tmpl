@@ -1,5 +1,5 @@
 import { {{typeName}} } from "{{typeImport}}";
-import { {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, {{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}ReadonlyRepository, Schema, {{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}type IConnection } from "@deterministic-code/datasources";
+import { {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, {{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}ReadonlyRepository, Schema, {{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#cache}}ExpressionEvaluator, Where, {{/cache}}type IConnection{{#cache}}, type IExecuteStoredProcedureStatement, type ISelectStatement, type IWhere, type Parameter, type ReadonlyRepositoryMappingOptions{{/cache}} } from "@deterministic-code/datasources";
 {{#children}}
 import { {{className}} } from "{{repoImport}}";
 {{/children}}
@@ -36,6 +36,46 @@ export class {{className}} extends {{#readonly}}ReadonlyRepository{{/readonly}}{
     {{#tree}}this.addEnriched({ destinationProperty: "{{destination}}", sourceProperty: "{{source}}", relatedKey: "{{relatedKey}}"{{#composite}}, keys: [{{#keyPairs}}{{#comma}}, {{/comma}}{ sourceProperty: "{{source}}", relatedKey: "{{related}}" }{{/keyPairs}}]{{/composite}}, type: "list" }, new CRUDRepository<{{typeName}}>(connection, {{#builder}}options(connection){{/builder}}{{^builder}}{ type: {{typeName}}, entity: "{{typeName}}", entityMapper: new DictionaryMapper({{entityPairs}}), propertyMappings: new DictionaryMapper({{mappingPairs}}), ids: [{{#ids}}{{#comma}}, {{/comma}}"{{name}}"{{/ids}}], createProperties: [{{#createProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/createProperties}}], updateProperties: [{{#updateProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/updateProperties}}], readProperties: [{{#readProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/readProperties}}], schema: new Schema({ {{#schema}}{{#comma}}, {{/comma}}{{name}}: { type: "{{type}}", nullable: {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, hasDefault: {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, isId: true{{/isId}} }{{/schema}} }) }{{/builder}}), new TreeReadonlyEnrichmentStrategy());{{/tree}}{{#graph}}this.addEnriched({ destinationProperty: "{{destination}}", sourceProperty: "{{source}}", relatedKey: "{{relatedKey}}", association: { parent: "{{parentFk}}", related: "{{relatedFk}}" }, type: "list" }, new CRUDRepository<{{typeName}}>(connection, {{#builder}}options(connection){{/builder}}{{^builder}}{ type: {{typeName}}, entity: "{{typeName}}", entityMapper: new DictionaryMapper({{entityPairs}}), propertyMappings: new DictionaryMapper({{mappingPairs}}), ids: [{{#ids}}{{#comma}}, {{/comma}}"{{name}}"{{/ids}}], createProperties: [{{#createProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/createProperties}}], updateProperties: [{{#updateProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/updateProperties}}], readProperties: [{{#readProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/readProperties}}], schema: new Schema({ {{#schema}}{{#comma}}, {{/comma}}{{name}}: { type: "{{type}}", nullable: {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, hasDefault: {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, isId: true{{/isId}} }{{/schema}} }) }{{/builder}}), new GraphReadonlyEnrichmentStrategy(this.{{link}}));{{/graph}}{{#linked}}{{#readonly}}this.addEnriched({ destinationProperty: "{{destination}}", sourceProperty: "{{source}}", relatedKey: "{{relatedKey}}"{{#relatedProperty}}, relatedProperty: "{{relatedProperty}}"{{/relatedProperty}}, type: "list" }, this.{{via}});{{/readonly}}{{^readonly}}this.addLinked({ destinationProperty: "{{destination}}", sourceProperty: "{{source}}", relatedKey: "{{relatedKey}}"{{#relatedProperty}}, relatedProperty: "{{relatedProperty}}"{{/relatedProperty}}, association: { parent: "{{parentFk}}", related: "{{relatedFk}}" }, type: "{{^object}}{{^dictionary}}list{{/dictionary}}{{/object}}{{#object}}object{{/object}}{{#dictionary}}dictionary{{/dictionary}}" }, this.{{via}}, this.{{link}});{{/readonly}}{{/linked}}{{^linked}}{{^tree}}{{^graph}}this.addEnriched({ destinationProperty: "{{destination}}", sourceProperty: "{{source}}", relatedKey: "{{relatedKey}}"{{#relatedProperty}}, relatedProperty: "{{relatedProperty}}"{{/relatedProperty}}{{#dictionaryKey}}, dictionaryKey: "{{dictionaryKey}}"{{/dictionaryKey}}{{#composite}}, keys: [{{#keyPairs}}{{#comma}}, {{/comma}}{ sourceProperty: "{{source}}", relatedKey: "{{related}}" }{{/keyPairs}}]{{/composite}}, type: "{{#object}}object{{/object}}{{#dictionary}}dictionary{{/dictionary}}{{#list}}list{{/list}}" }, {{#self}}new CRUDRepository<{{typeName}}>(connection, {{#builder}}options(connection){{/builder}}{{^builder}}{ type: {{typeName}}, entity: "{{typeName}}", entityMapper: new DictionaryMapper({{entityPairs}}), propertyMappings: new DictionaryMapper({{mappingPairs}}), ids: [{{#ids}}{{#comma}}, {{/comma}}"{{name}}"{{/ids}}], createProperties: [{{#createProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/createProperties}}], updateProperties: [{{#updateProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/updateProperties}}], readProperties: [{{#readProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/readProperties}}], schema: new Schema({ {{#schema}}{{#comma}}, {{/comma}}{{name}}: { type: "{{type}}", nullable: {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, hasDefault: {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, isId: true{{/isId}} }{{/schema}} }) }{{/builder}}){{/self}}{{^self}}this.{{via}}{{/self}});{{/graph}}{{/tree}}{{/linked}}
 {{/enrichments}}
   }
+{{#cache}}
+  private static readonly cached: {{typeName}}[] = [
+{{#rows}}
+    Object.assign(new {{typeName}}(), { {{#cells}}{{#comma}}, {{/comma}}{{property}}: {{literal}}{{/cells}} }),
+{{/rows}}
+  ];
+
+  private cacheMatches(
+    query: ISelectStatement | IWhere | IExecuteStoredProcedureStatement | undefined,
+    item: {{typeName}},
+  ): boolean {
+    if (query === undefined || !(query instanceof Where)) return true;
+    return new ExpressionEvaluator().evaluate(query, {
+{{#fields}}
+      {{property}}: item.{{property}},
+{{#yamlAlias}}
+      {{field}}: item.{{property}},
+{{/yamlAlias}}
+{{/fields}}
+    }) === true;
+  }
+
+  override async *read(
+    query?: ISelectStatement | IWhere | IExecuteStoredProcedureStatement,
+    parameters?: Parameter[],
+    options?: ReadonlyRepositoryMappingOptions<{{typeName}}>,
+  ): AsyncIterable<{{typeName}}> {
+    for (const item of {{className}}.cached)
+      if (this.cacheMatches(query, item)) yield item;
+  }
+
+  override async readSingle(
+    query?: ISelectStatement | IWhere | IExecuteStoredProcedureStatement,
+    parameters?: Parameter[],
+    options?: ReadonlyRepositoryMappingOptions<{{typeName}}>,
+  ): Promise<{{typeName}} | undefined> {
+    for await (const item of this.read(query, parameters, options)) return item;
+    return undefined;
+  }
+{{/cache}}
 {{#readonly}}
   static createReadonly = (connection: IConnection) => new {{className}}(connection);
 {{/readonly}}

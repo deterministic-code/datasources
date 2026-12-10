@@ -46,6 +46,7 @@ const restFiles = (): Record<string, string> => ({
   "datasource.sqlite.yaml": restYaml("datasource.sqlite.yaml"),
   "datasource.mysql.yaml": restYaml("datasource.mysql.yaml"),
   "datasource.postgres.yaml": restYaml("datasource.postgres.yaml"),
+  "datasource_seeds.yaml": restYaml("datasource_seeds.yaml"),
 });
 
 const qsFiles = (): Record<string, string> => ({

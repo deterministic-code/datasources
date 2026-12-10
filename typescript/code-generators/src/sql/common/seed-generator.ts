@@ -21,7 +21,7 @@ const pkType = (table: LiveTable): string => {
   return field.type;
 };
 
-const seedUuid = (tableName: string, id: number): string => {
+export const seedUuid = (tableName: string, id: number): string => {
   const bytes = Buffer.from(
     createHash("sha1")
       .update(

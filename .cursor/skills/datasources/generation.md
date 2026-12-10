@@ -108,6 +108,22 @@ types:
 
 Tag a type `readonly_lookup` when the generated repository is read-only. Create, update, and delete stay off that class. Rows for a `datasource_type` with that tag come from `datasource_seeds.yaml`, not from repository writes.
 
+Author the same flags as `options` on the type body (a list of single-key boolean maps). Unknown option names fail generate. `readonly_lookup: true` is the same as the tag; keep the tag so existing samples stay valid. `cache_lookup: true` compiles those seed rows into the generated repository: `Read` / `read` / `read` and `ReadSingle` / `readSingle` / `read_single` return that list and do not open a command. Parameterless or empty query returns every cached row; a `Where` / `where` / `where` filters the list in memory. `cache_lookup` requires readonly (option or tag) and seed rows for that type. `created` / DateAdded and `version` are set on a cached object only when that seed row has those keys.
+
+```yaml
+- gender:
+    tags: [datasource_type]
+    fields:
+      - id:
+          type: integer
+          is_id: true
+      - name:
+          type: string
+    options:
+      - readonly_lookup: true
+      - cache_lookup: true
+```
+
 A `view_type` that does not inherit a base type (`inherits` is missing, or is `dictionary`) is not a table. Generate emits no SQL for it. A dictionary view always gets a type in `types/view/`. Generate emits a repository for an unused dictionary only when `key.references` names a table; without those references, generate emits the view type only. A host field `settings: game_settings_map{}` stays enrichment on the host repository. A view that inherits a datasource type overlays that parent table.
 
 ##### C#

@@ -64,10 +64,12 @@ const contactsAuthored = (): Record<string, string> => ({
   "types.yaml": specFile("types.yaml"),
   "base.yaml": specFile("base.yaml"),
   "lookups.yaml": specFile("lookups.yaml"),
+  "datasource_seeds.yaml": specFile("datasource_seeds.yaml"),
   ...contactsDatasources(),
 });
 const contactsFiles = (): Record<string, string> => ({
   "types.yaml": typesYaml,
+  "datasource_seeds.yaml": specFile("datasource_seeds.yaml"),
   ...contactsDatasources(),
 });
 
@@ -918,6 +920,7 @@ types:
         "utf8",
       ),
       [join(input, "datasource.yaml")]: readFileSync(join(dir, "datasource.yaml"), "utf8"),
+      [join(input, "datasource_seeds.yaml")]: readFileSync(join(dir, "datasource_seeds.yaml"), "utf8"),
       [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
     });
     expect(
@@ -999,6 +1002,15 @@ seeds:
       env: { INSTALLED_PROVIDERS: "sqlite" },
     });
     expect(entries.length).toBeGreaterThan(0);
+    const repos = await deterministic.generateRepositories({
+      dialect: "csharp",
+      reader: memoryReader(loaded.files),
+      settings: loaded.settings,
+      env: { INSTALLED_PROVIDERS: "sqlite" },
+    });
+    expect(textOf(repos, "ContactSourcesRepository.cs")).toContain('Name = "Manual"');
+    expect(textOf(repos, "AddressTypesRepository.cs")).toContain('Name = "Work"');
+    expect(textOf(repos, "PhoneTypesRepository.cs")).toContain('Name = "Mobile"');
   });
 
   it("flattens settings", () => {
@@ -1294,6 +1306,11 @@ services:
     expect(textOf(csharp, "ContactGroupsRepository.cs")).toContain("AddLinked");
     expect(csharp.some((entry) => entry.filename.includes("BaseRepository"))).toBe(false);
     expect(textOf(csharp, "ContactSourcesRepository.cs")).toContain("ContactSource");
+    expect(textOf(csharp, "ContactSourcesRepository.cs")).toContain("private static readonly Backend.Types.Datasource.ContactSource[] Cached");
+    expect(textOf(csharp, "ContactSourcesRepository.cs")).toContain('Name = "Manual"');
+    expect(textOf(csharp, "AddressTypesRepository.cs")).toContain('Name = "Home"');
+    expect(textOf(csharp, "PhoneTypesRepository.cs")).toContain('Name = "Mobile"');
+    expect(textOf(csharp, "ContactSourcesRepository.cs")).not.toContain("CreateCommand");
     expect(csharp.some((entry) => entry.filename.includes("ImportContactsRequestRepository"))).toBe(false);
     expect(contactCs).toContain("EnrichmentPropertyType.Dictionary");
     expect(contactCs).toContain('DictionaryKey: "Key"');
@@ -1387,6 +1404,12 @@ services:
     expect(textOf(csharp, "ContactSourcesRepository.cs")).toContain("ReadonlyRepository<");
     expect(textOf(typescript, "contactSourcesRepository.ts")).toContain("extends ReadonlyRepository<ContactSource>");
     expect(textOf(typescript, "contactSourcesRepository.ts")).not.toContain("extends CRUDRepository<ContactSource>");
+    expect(textOf(typescript, "contactSourcesRepository.ts")).toContain('name: "Manual"');
+    expect(textOf(typescript, "contactSourcesRepository.ts")).toContain("override async *read");
+    expect(textOf(typescript, "addressTypesRepository.ts")).toContain('name: "Home"');
+    expect(textOf(rust, "contactSourcesRepository.rs")).toContain("fn cached()");
+    expect(textOf(rust, "contactSourcesRepository.rs")).toContain('name: "Manual".into()');
+    expect(textOf(rust, "phoneTypesRepository.rs")).toContain('name: "Mobile".into()');
     expect(textOf(typescript, "contactsRepository.ts")).toContain("extends CRUDRepository<Contact>");
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain("Arc<ReadonlyRepository<ContactSource>>");
     expect(textOf(rust, "contactSourcesRepository.rs")).not.toContain("Arc<CRUDRepository<ContactSource>>");
@@ -2850,6 +2873,7 @@ types: []
       [join("/tmp/spec", "base.yaml")]: specFile("base.yaml"),
       [join("/tmp/spec", "lookups.yaml")]: specFile("lookups.yaml"),
       [join("/tmp/spec", "datasource.yaml")]: sqliteDatasourceYaml,
+      [join("/tmp/spec", "datasource_seeds.yaml")]: specFile("datasource_seeds.yaml"),
     });
     const io = deps(absolute.fs);
     expect(await exec(["generate", "repositories", "--dialect", "rust", "--input", "/tmp/spec", "--output", "/tmp/out"], io, cwd)).toBe(0);

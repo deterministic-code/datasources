@@ -20,6 +20,70 @@ public sealed class {{className}} : {{#readonly}}ReadonlyRepository{{/readonly}}
 {{^setup}}
     public {{className}}(IConnection connection) : base(connection, {{#builder}}Options(connection){{/builder}}{{^builder}}Options(){{/builder}}) { }
 {{/setup}}
+{{#cache}}
+
+    private static readonly {{entity}}[] Cached =
+    [
+{{#rows}}
+        new() { {{#cells}}{{#comma}}, {{/comma}}{{property}} = {{literal}}{{/cells}} },
+{{/rows}}
+    ];
+
+    private static bool CacheMatches(IWhere where, {{entity}} item)
+    {
+        var context = new Dictionary<string, Value>
+        {
+{{#fields}}
+            ["{{property}}"] = Value.From(item.{{property}}),
+{{#yamlAlias}}
+            ["{{field}}"] = Value.From(item.{{property}}),
+{{/yamlAlias}}
+{{/fields}}
+        };
+        return new ExpressionEvaluator().Evaluate(where, context) is Value.Bool(true);
+    }
+
+    public override async IAsyncEnumerable<{{entity}}> Read(IWhere where, ReadonlyRepositoryMappingOptions<{{entity}}>? options = null)
+    {
+        foreach (var item in Cached)
+            if (CacheMatches(where, item))
+                yield return item;
+        await Task.CompletedTask;
+    }
+
+    public override async Task<{{entity}}?> ReadSingle(IWhere where, ReadonlyRepositoryMappingOptions<{{entity}}>? options = null)
+    {
+        await foreach (var item in Read(where, options))
+            return item;
+        return default;
+    }
+
+    public override async IAsyncEnumerable<{{entity}}> Read(
+        IStatement? query = null,
+        IReadOnlyList<Parameter>? parameters = null,
+        ReadonlyRepositoryMappingOptions<{{entity}}>? options = null)
+    {
+        if (query is IWhere where)
+        {
+            await foreach (var item in Read(where, options))
+                yield return item;
+            yield break;
+        }
+        foreach (var item in Cached)
+            yield return item;
+        await Task.CompletedTask;
+    }
+
+    public override async Task<{{entity}}?> ReadSingle(
+        IStatement? query = null,
+        IReadOnlyList<Parameter>? parameters = null,
+        ReadonlyRepositoryMappingOptions<{{entity}}>? options = null)
+    {
+        await foreach (var item in Read(query, parameters, options))
+            return item;
+        return default;
+    }
+{{/cache}}
 
 {{#readonly}}
     public static IReadonlyRepository<{{#view}}Backend.Types.View{{/view}}{{^view}}Backend.Types.Datasource{{/view}}.{{typeName}}> CreateReadonly(IConnection connection) =>

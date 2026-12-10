@@ -1,4 +1,5 @@
 import type { ICasingStrategy } from "@deterministic-code/generators-common/casing-strategy";
+import type { CacheCell } from "./cacheLookup.ts";
 
 export type SchemaColumn = {
   from: string;
@@ -40,6 +41,7 @@ export type RepositoryModel = {
   optionsByProvider?: Record<string, RepositoryOptionsModel>;
   enrichments: PlannedEnrichment[];
   readonly: boolean;
+  cacheRows?: CacheCell[][];
 };
 
 export type RepositoryOptionsModel = Pick<

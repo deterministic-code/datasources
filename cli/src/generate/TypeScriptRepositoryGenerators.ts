@@ -31,6 +31,7 @@ class TypeScriptRepositoryGenerators extends RepositoryGenerator {
     return {
       typeName: model.typeName,
       className: this.repositoryClass(model.specName, casing),
+      cache: this.cacheBag(model, casing, "typescript"),
       readonly: model.readonly ? {} : undefined,
       typeImport: this.typeImport(model, casing),
       children,
