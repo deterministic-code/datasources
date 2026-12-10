@@ -42,6 +42,8 @@ types:
   - node_create:
       tags: [view_type, create_input]
       inherits: node
+      remove_fields:
+        - id
   - node_edge:
       tags: [datasource_type, many_to_many]
       fields:

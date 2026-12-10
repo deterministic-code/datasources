@@ -298,8 +298,13 @@ export const generateServices = async (request: GenerateRequest): Promise<Genera
     const bound = typesByName.get(boundName);
     if (bound === undefined) throw new Error(`service '${svc.name}': unknown type '${boundName}'`);
     const createView = createViewOf(svc, typesByName, bound, spec);
+    const viewFields = new Set((createView?.fields ?? []).map((field) => field.name));
     const createFields =
-      createView === undefined ? [] : createInputColumns(bound, tableOf(spec, bound)).map((field) => field.name);
+      createView === undefined
+        ? []
+        : createInputColumns(bound, tableOf(spec, bound))
+            .map((field) => field.name)
+            .filter((name) => viewFields.has(name));
     if (createView !== undefined) {
       await requireEngineCreateDefaults(request.reader, request.settings, bound, createView);
     }

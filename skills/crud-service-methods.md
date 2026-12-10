@@ -57,9 +57,12 @@ Pass `--dialect typescript` or `rust` for those languages. Do not hand-write a f
 - contact_create:
     tags: [view_type, create_input]
     inherits: contact
+    remove_fields:
+      - id
+      - version
 ```
 
-The view is type-only. Generate emits a flat class of the columns the default datasource includes on insert. Identity and `include_in_create: false` columns (`uuid`, `created`, `updated`, `version` when those flags are set) are dropped. The service maps the view onto a new bound entity and calls `Create` / `create` / `create`. Generated defaults stay on the datasource type. Per-engine `CreateProperties` decide whether SQLite inserts them or MySQL leaves them to the SQL default. A `create_model` option on any other method fails generate.
+The view is type-only. Generate emits a flat class of the inherited columns after `remove_fields`. Identity and `include_in_create: false` columns (`uuid`, `created`, `updated`, `version` when those flags are set) stay off the insert list and are not copied from the view. The service maps remaining view fields onto a new bound entity and calls `Create` / `create` / `create`. Generated defaults stay on the datasource type. Per-engine `CreateProperties` decide whether SQLite inserts them or MySQL leaves them to the SQL default. A `create_model` option on any other method fails generate.
 
 ## Grammar
 

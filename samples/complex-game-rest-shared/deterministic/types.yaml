@@ -21,6 +21,12 @@ types:
   - role_create:
       tags: [view_type, create_input]
       inherits: role
+      remove_fields:
+        - id
+        - uuid
+        - created
+        - updated
+        - version
   - base:
       fields:
         - id:

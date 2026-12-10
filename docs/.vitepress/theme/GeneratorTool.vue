@@ -26,6 +26,9 @@ types:
   - contact_create:
       tags: [view_type, create_input]
       inherits: contact
+      remove_fields:
+        - id
+        - version
 `);
 const datasourceYaml = ref(`version: 1.0.0
 includes:
