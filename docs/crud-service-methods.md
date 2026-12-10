@@ -12,8 +12,9 @@ services:
         - create:
             input: contact_create
             output: contact
-            create_model:
-              type: contact_create
+            options:
+              - name: create_model
+                value: contact_create
         - get_by_email:
             input: string
             output: contact[]
@@ -21,8 +22,8 @@ services:
             input: contact
             output: contact
             options:
-              - name: name
-                value: value
+              - name: optimistic_concurrency
+                value: version
 ```
 
 The bound type is the first name in `types`. Method `input` and `output` must match the parameters and return type the grammar implies. `options` is a list of `{ name, value }` strings. A missing list is empty. Duplicate `name` values fail generate.
@@ -44,7 +45,7 @@ Pass `--dialect typescript` or `rust` for those languages. Do not hand-write a f
 
 ## Create
 
-`create` is opt-in. It needs `create_model.type`, a `view_type` tagged `create_input` that inherits the bound datasource type:
+`create` is opt-in. It needs an option `name: create_model` whose `value` is a `view_type` tagged `create_input` that inherits the bound datasource type:
 
 ```yaml
 - contact:
@@ -56,7 +57,7 @@ Pass `--dialect typescript` or `rust` for those languages. Do not hand-write a f
     inherits: contact
 ```
 
-The view is type-only. Generate emits a flat class of the columns the default datasource includes on insert. Identity and `include_in_create: false` columns (`uuid`, `created`, `updated`, `version` when those flags are set) are dropped. The service maps the view onto a new bound entity and calls `Create` / `create` / `create`. Generated defaults stay on the datasource type. Per-engine `CreateProperties` decide whether SQLite inserts them or MySQL leaves them to the SQL default. `create_model` on any other method fails generate.
+The view is type-only. Generate emits a flat class of the columns the default datasource includes on insert. Identity and `include_in_create: false` columns (`uuid`, `created`, `updated`, `version` when those flags are set) are dropped. The service maps the view onto a new bound entity and calls `Create` / `create` / `create`. Generated defaults stay on the datasource type. Per-engine `CreateProperties` decide whether SQLite inserts them or MySQL leaves them to the SQL default. A `create_model` option on any other method fails generate.
 
 ## Grammar
 

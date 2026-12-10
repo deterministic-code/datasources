@@ -7,8 +7,9 @@ services:
         - create:
             input: role_create
             output: role
-            create_model:
-              type: role_create
+            options:
+              - name: create_model
+                value: role_create
         - get_by_name:
             input: string
             output: role[]

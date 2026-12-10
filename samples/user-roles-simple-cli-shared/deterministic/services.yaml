@@ -7,8 +7,9 @@ services:
         - create:
             input: user_base_create
             output: user_base
-            create_model:
-              type: user_base_create
+            options:
+              - name: create_model
+                value: user_base_create
         - get_by_username:
             input: string
             output: user_base[]

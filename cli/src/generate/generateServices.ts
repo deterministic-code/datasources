@@ -29,6 +29,7 @@ type MethodOption = { name: string; value: string };
 type ServiceMethod = { name: string; input: string; output: string; createModel?: string; options: MethodOption[] };
 
 const OCC_OPTION = "optimistic_concurrency";
+const CREATE_MODEL_OPTION = "create_model";
 
 type AuthoredService = {
   name: string;
@@ -109,17 +110,17 @@ const parseServicesYaml = (text: string | undefined): AuthoredService[] => {
         const methodBody = (method as Record<string, unknown>)[methodName];
         if (methodBody === null || typeof methodBody !== "object") continue;
         const fields = methodBody as Record<string, unknown>;
-        const createModelRaw = fields.create_model;
-        const createModelType =
-          createModelRaw !== null && typeof createModelRaw === "object"
-            ? (createModelRaw as Record<string, unknown>).type
-            : undefined;
+        if (fields.create_model !== undefined) {
+          throw new Error(`${methodName}: create_model is an option`);
+        }
+        const options = parseMethodOptions(methodName, fields.options);
+        const createModelOption = options.find((item) => item.name === CREATE_MODEL_OPTION);
         methods.push({
           name: methodName,
           input: typeof fields.input === "string" ? fields.input : "",
           output: typeof fields.output === "string" ? fields.output : "",
-          createModel: typeof createModelType === "string" ? createModelType : undefined,
-          options: parseMethodOptions(methodName, fields.options),
+          createModel: createModelOption?.value,
+          options: options.filter((item) => item.name !== CREATE_MODEL_OPTION),
         });
       }
     }
@@ -270,7 +271,7 @@ const readOptional = async (reader: GenerateRequest["reader"], name: string): Pr
 const createViewOf = (svc: AuthoredService, typesByName: Map<string, Type>, bound: Type, spec: IDeterministic): Type | undefined => {
   const method = svc.methods.find((item) => item.name === "create");
   if (method === undefined) return undefined;
-  if (method.createModel === undefined) throw new Error(`service '${svc.name}' create needs create_model.type`);
+  if (method.createModel === undefined) throw new Error(`service '${svc.name}' create needs option create_model`);
   const view = typesByName.get(method.createModel);
   if (view === undefined) throw new Error(`service '${svc.name}': unknown type '${method.createModel}'`);
   if (!view.tags.includes(CREATE_INPUT_TAG)) {

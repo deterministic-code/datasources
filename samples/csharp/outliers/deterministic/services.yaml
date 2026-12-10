@@ -7,8 +7,9 @@ services:
         - create:
             input: node_create
             output: node
-            create_model:
-              type: node_create
+            options:
+              - name: create_model
+                value: node_create
         - get_by_value:
             input: string
             output: node[]

@@ -119,7 +119,7 @@ test("skill documents writing and generating services.yaml", () => {
   assert.match(files["SKILL.md"], /crud-service-methods\.md/);
   assert.match(files["crud-service-methods.md"], /deterministic\/services\.yaml/);
   assert.match(files["crud-service-methods.md"], /tags: \[crud_service\]/);
-  assert.match(files["crud-service-methods.md"], /create_model:/);
+  assert.match(files["crud-service-methods.md"], /name: create_model/);
   assert.match(files["crud-service-methods.md"], /generate all --dialect csharp/);
   assert.match(files["crud-service-methods.md"], /generate services --dialect csharp/);
   assert.match(files["generation.md"], /or `services\.yaml`/);
