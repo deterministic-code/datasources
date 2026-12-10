@@ -22,6 +22,7 @@ test("clean removes disposable outputs and keeps tracked and skipped paths", () 
     "docs/evals/workspace/iteration-1/id/with_skill/a.ts",
     "docs/.vitepress/cache/x",
     "docs/.vitepress/dist/index.html",
+    "docs/public/generator.js",
     ".deterministic-cache/hit",
     "coverage/lcov.info",
     "TestResults/out.trx",

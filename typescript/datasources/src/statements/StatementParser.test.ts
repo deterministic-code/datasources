@@ -15,11 +15,27 @@ import {
   Where,
   DefaultStatementTextRenderer,
 } from "../index.ts";
+import { validateStatement } from "./validateStatement.ts";
 import type { IExpression } from "./IExpression.ts";
 
 const roundTrip = (sql: string): void => {
   expect(DefaultStatementTextRenderer.instance.render(StatementParser.parse(sql))).toBe(sql);
 };
+
+describe("validateStatement", () => {
+  it("matches StatementParser round-trip", () => {
+    const sql = "SELECT id FROM users WHERE name = $name";
+    const check = validateStatement(sql);
+    expect(check.kind).toBe("SelectStatement");
+    expect(check.rendered).toBe(DefaultStatementTextRenderer.instance.render(StatementParser.parse(sql)));
+    expect(check.matches).toBe(true);
+  });
+
+  it("rejects a statement StatementParser rejects", () => {
+    expect(() => StatementParser.parse("ALTER TABLE users")).toThrow("empty statement");
+    expect(() => validateStatement("ALTER TABLE users")).toThrow("empty statement");
+  });
+});
 
 describe("StatementParser", () => {
   it("round-trips the select grammar", () => {

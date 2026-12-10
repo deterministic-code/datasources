@@ -1,0 +1,11 @@
+export const existsSync = () => false;
+export const readFileSync = () => "";
+export const writeFileSync = () => undefined;
+export const mkdirSync = () => undefined;
+export const readFile = async () => "";
+export const writeFile = async () => undefined;
+export const access = async () => undefined;
+export const readdir = async () => [];
+export const mkdir = async () => undefined;
+export const unlink = async () => undefined;
+export const stat = async () => ({ isDirectory: () => false, isFile: () => false });

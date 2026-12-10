@@ -8,7 +8,9 @@ import ExampleOutputs from "./ExampleOutputs.vue";
 import ExampleSchema from "./ExampleSchema.vue";
 import ExampleSource from "./ExampleSource.vue";
 import FontSize from "./FontSize.vue";
+import GeneratorTool from "./GeneratorTool.vue";
 import SkillPrompt from "./SkillPrompt.vue";
+import StatementValidator from "./StatementValidator.vue";
 import { loadFontSize } from "./fontSizeState.js";
 import "./custom.css";
 
@@ -28,6 +30,8 @@ export default {
     app.component("ExampleOutputs", ExampleOutputs);
     app.component("ExampleSchema", ExampleSchema);
     app.component("ExampleSource", ExampleSource);
+    app.component("GeneratorTool", GeneratorTool);
     app.component("SkillPrompt", SkillPrompt);
+    app.component("StatementValidator", StatementValidator);
   },
 };

@@ -19,6 +19,12 @@ pages:
     title: Languages and Datasource Providers
   - path: examples.md
     title: Examples
+  - path: tools/statement-validator.md
+    title: Statement validator
+    group: Tools
+  - path: tools/generator.md
+    title: Generator tests
+    group: Tools
   - path: tutorials/mapping-converting-pipelines.md
     title: The Mapping and Converting Pipelines
     group: Articles
