@@ -1,0 +1,21 @@
+types.yaml:
+  types:
+    changed:
+      - user_base_create:
+          remove_fields:
+            - id
+            - uuid
+            - created
+            - updated
+services.yaml:
+  services:
+    changed:
+      - users:
+          methods:
+            changed:
+              - create:
+                  options:
+                    - name: create_model
+                      value: user_base_create
+                  removed:
+                    - create_model

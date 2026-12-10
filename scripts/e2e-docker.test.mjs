@@ -121,7 +121,11 @@ test("--local prepares the CLI once and mounts the checkout read-only", () => {
   assert.equal(prepares.length, 1);
   assert.match(
     prepares[0],
-    /npm_config_ignore_scripts=true npm install --prefix \/datasources\/cli --ignore-scripts && npm run prepare --prefix \/datasources\/cli && npm install --prefix \/datasources\/typescript && npm run build --prefix \/datasources\/typescript/,
+    /npm_config_ignore_scripts=true/,
+  );
+  assert.match(
+    prepares[0],
+    /find \/datasources\/cli\/node_modules -path "\*\/esbuild\/install.js" -exec node \{\} \\; && npm run prepare --prefix \/datasources\/cli && npm install --prefix \/datasources\/typescript --ignore-scripts && npm run build --prefix \/datasources\/typescript/,
   );
   const runs = text.split("\n").filter((line) => line.includes("compose run"));
   assert.equal(runs.length, 1);

@@ -179,15 +179,16 @@ run_scripts() {
 if [ -n "$use_local" ]; then
   local_root=$(mktemp -d "${TMPDIR:-/tmp}/e2e-local-root.XXXXXX")
   mkdir -p "$local_root/cli" "$local_root/typescript" "$local_root/csharp"
-  tar -C "$repo/cli" --exclude=node_modules --exclude=coverage -cf - . | tar -C "$local_root/cli" -xf -
+  tar -C "$repo/cli" --exclude=coverage -cf - . | tar -C "$local_root/cli" -xf -
   tar -C "$repo/typescript" --exclude=node_modules --exclude=coverage --exclude=dist -cf - . | tar -C "$local_root/typescript" -xf -
   tar -C "$repo/csharp" --exclude=obj --exclude=bin --exclude=artifacts --exclude=TestResults -cf - . | tar -C "$local_root/csharp" -xf -
   docker run --rm \
     -e npm_config_cache=/npm-cache \
+    -e npm_config_ignore_scripts=true \
     -v "${HOME}/.cache/datasources-npm:/npm-cache" \
     -v "$local_root:/datasources" \
     datasources-e2e-node \
-    sh -c 'npm_config_ignore_scripts=true npm install --prefix /datasources/cli --ignore-scripts && npm run prepare --prefix /datasources/cli && npm install --prefix /datasources/typescript && npm run build --prefix /datasources/typescript'
+    sh -c 'find /datasources/cli/node_modules -path "*/esbuild/install.js" -exec node {} \; && npm run prepare --prefix /datasources/cli && npm install --prefix /datasources/typescript --ignore-scripts && npm run build --prefix /datasources/typescript'
 fi
 
 for dir in "$@"; do
