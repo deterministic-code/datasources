@@ -401,6 +401,54 @@ services:
     expect(rs.contents).toContain("pub async fn create(&self, input: RoleCreate)");
   });
 
+  it("does not assign a create_input field dropped by remove_fields", async () => {
+    const files = {
+      "types.yaml": `version: 1.0.0
+types:
+  - role:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - name:
+            type: string
+        - notes:
+            type: string
+  - role_create:
+      tags: [view_type, create_input]
+      inherits: role
+      remove_fields:
+        - id
+        - notes
+`,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+`,
+      "services.yaml": `version: 1.0.0
+services:
+  - roles:
+      tags: [crud_service]
+      types: [role]
+      methods:
+        - create:
+            input: role_create
+            output: role
+            options:
+              - name: create_model
+                value: role_create
+`,
+    };
+    const ts = await deterministic.generateServices(request(files));
+    const file = ts.find((entry) => entry.filename.endsWith("rolesService.ts"));
+    expect(file?.kind).toBe("content");
+    if (file?.kind !== "content") throw new Error("missing service");
+    expect(file.contents).toContain("item.name = input.name");
+    expect(file.contents).not.toContain("item.notes");
+  });
+
   it("rejects a create_model that is not a create_input for the bound type", async () => {
     const types = `version: 1.0.0
 types:

@@ -1,4 +1,3 @@
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { writeInclusionOf } from "@deterministic-code/datasources-code-generators/sql/common/write-inclusion";
 import { identityColumns, persistedColumnFields, typeHasTag } from "@deterministic-code/generators-common/spec-types";
 import { DeterministicParser } from "@deterministic-code/deterministic-generators-common/parser";
@@ -22,13 +21,6 @@ export const createInputColumns = (bound: Type, table: DatasourceTable | undefin
   );
 };
 
-export const omittedCreateInputFields = (bound: Type, table: DatasourceTable | undefined): string[] => {
-  const keep = new Set(createInputColumns(bound, table).map((field) => field.name));
-  return persistedColumnFields(bound)
-    .filter((field) => !keep.has(field.name))
-    .map((field) => field.name);
-};
-
 export const createInputBound = (spec: IDeterministic, view: Type): Type => {
   if (!typeHasTag(view, "view_type")) {
     throw new Error(`${view.name}: ${CREATE_INPUT_TAG} requires view_type`);
@@ -41,51 +33,6 @@ export const createInputBound = (spec: IDeterministic, view: Type): Type => {
     throw new Error(`${view.name}: ${CREATE_INPUT_TAG} must inherit a datasource_type`);
   }
   return parent;
-};
-
-const dropsOf = (spec: IDeterministic): Map<string, string[]> => {
-  const drops = new Map<string, string[]>();
-  for (const type of spec.types) {
-    if (!typeHasTag(type, CREATE_INPUT_TAG)) continue;
-    const bound = createInputBound(spec, type);
-    drops.set(type.name, omittedCreateInputFields(bound, tableOf(spec, bound)));
-  }
-  return drops;
-};
-
-const injectRemoveFields = (text: string, drops: Map<string, string[]>): string => {
-  const root = parseYaml(text) as { types?: unknown };
-  if (!Array.isArray(root.types)) return text;
-  let changed = false;
-  for (const entry of root.types) {
-    if (entry === null || typeof entry !== "object") continue;
-    const name = Object.keys(entry as object)[0];
-    if (name === undefined) continue;
-    const omitted = drops.get(name);
-    if (omitted === undefined || omitted.length === 0) continue;
-    const body = (entry as Record<string, unknown>)[name];
-    if (body === null || typeof body !== "object") continue;
-    const rec = body as Record<string, unknown>;
-    const existing = Array.isArray(rec.remove_fields)
-      ? rec.remove_fields.filter((item): item is string => typeof item === "string")
-      : [];
-    rec.remove_fields = [...new Set([...existing, ...omitted])];
-    changed = true;
-  }
-  return changed ? stringifyYaml(root) : text;
-};
-
-export const withCreateInputDrops = async (
-  reader: IDeterministicReader,
-  settings: Record<string, string>,
-): Promise<IDeterministicReader> => {
-  const spec = await DeterministicParser(reader).parse(settings);
-  const drops = dropsOf(spec);
-  if (drops.size === 0) return reader;
-  return {
-    read: async (name) => injectRemoveFields(await reader.read(name), drops),
-    exists: (name) => reader.exists(name),
-  };
 };
 
 const initialized = (field: TypeField): boolean => field.hasDefault === true || field.isNullable === true;

@@ -28,6 +28,11 @@ types:
   - user_base_create:
       tags: [view_type, create_input]
       inherits: user_base
+      remove_fields:
+        - id
+        - uuid
+        - created
+        - updated
   - role:
       tags:
         - datasource_type
