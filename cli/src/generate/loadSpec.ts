@@ -1,16 +1,12 @@
 import { join } from "node:path";
 import type { Fs } from "../io.ts";
+import { defaultDatasourceYaml } from "./defaultDatasourceYaml.ts";
 import { settingsFrom } from "./settingsFlat.ts";
 import { resolveIncludes } from "./resolveIncludes.ts";
 
-const specFiles = ["types.yaml", "datasource.yaml", "datasource_seeds.yaml", "services.yaml", "routes.yaml"] as const;
+export { defaultDatasourceYaml };
 
-export const defaultDatasourceYaml = `version: 1.0.0
-includes:
-  - types:
-      filter: tag == "datasource_type" || tag == "view_type"
-types: []
-`;
+const specFiles = ["types.yaml", "datasource.yaml", "datasource_seeds.yaml", "services.yaml", "routes.yaml"] as const;
 
 const readOptional = async (fs: Fs, path: string): Promise<string | undefined> => {
   try {

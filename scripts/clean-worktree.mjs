@@ -13,6 +13,7 @@ const DROP_DIRS = [
   "docs/evals/workspace",
   "docs/.vitepress/cache",
   "docs/.vitepress/dist",
+  "docs/public/generator.js",
   ".deterministic-cache",
 ];
 const DROP_DIR_NAMES = new Set(["coverage", "TestResults"]);
