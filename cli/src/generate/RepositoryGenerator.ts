@@ -4,6 +4,7 @@ import type { GenerateEntry } from "@deterministic-code/generators-common/genera
 import { Paths, type TypeKind } from "@deterministic-code/generators-common/paths";
 import { caseDirectories } from "./casing.ts";
 import type { IRepositoryGenerator } from "./IRepositoryGenerator.ts";
+import { cacheLiteral } from "./cacheLookup.ts";
 import type { SchemaColumn } from "./RepositoryModel.ts";
 import {
   childField,
@@ -63,6 +64,40 @@ export abstract class RepositoryGenerator implements IRepositoryGenerator {
 
   protected readonlyRepositoryStem(specName: string): string {
     return `${this.bindStem(specName)}_readonly_repository`;
+  }
+
+  protected cacheBag(
+    model: RepositoryModel,
+    casing: ICasingStrategy,
+    dialect: "csharp" | "typescript" | "rust",
+  ): Record<string, unknown> | undefined {
+    if (model.cacheRows === undefined) return undefined;
+    const fields = new Map<string, { field: string; property: string }>();
+    const rows = model.cacheRows.map((row, ri) => ({
+      cells: row.map((cell, i) => {
+        const property = casing.convertFields(cell.field);
+        fields.set(property, { field: cell.field, property });
+        return {
+          property,
+          literal: cacheLiteral(dialect, cell.type, cell.value, cell.nullable),
+          comma: i > 0 ? {} : undefined,
+        };
+      }),
+      comma: ri > 0 ? {} : undefined,
+    }));
+    return {
+      rows,
+      entity: `${model.typeHome === "view" ? "Backend.Types.View" : "Backend.Types.Datasource"}.${model.typeName}`,
+      typeName: model.typeName,
+      className: this.repositoryClass(model.specName, casing),
+      entityType: model.typeName,
+      fields: [...fields.values()].map((item, i) => ({
+        field: item.field,
+        property: item.property,
+        yamlAlias: item.field !== item.property ? { field: item.field } : undefined,
+        comma: i > 0 ? {} : undefined,
+      })),
+    };
   }
 
   protected listed(names: string[]): Array<{ name: string; comma?: Record<string, never> }> {

@@ -54,6 +54,7 @@ class RustRepositoryGenerators extends RepositoryGenerator {
       readonly: model.readonly ? {} : undefined,
       typed: rowEntity ? undefined : {},
       className: this.repositoryClass(model.specName, casing),
+      cache: this.cacheBag(model, casing, "rust"),
       repoFn: casing.convertFields(this.paths.repositoryStem(model.specName)),
       rowFn: casing.convertFields(this.rowRepositoryStem(model.specName)),
       readonlyFn: casing.convertFields(this.readonlyRepositoryStem(model.specName)),

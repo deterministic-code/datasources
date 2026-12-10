@@ -14,6 +14,8 @@ import { writeInclusionOf } from "@deterministic-code/datasources-code-generator
 import type { DatasourceTable, IDeterministic, Type, TypeField } from "@deterministic-code/deterministic-generators-common/parser";
 import type { Dialect } from "./GenerateRequest.ts";
 import type { PlannedEnrichment, RepositoryModel } from "./RepositoryModel.ts";
+import { cacheRowsOf } from "./cacheLookup.ts";
+import { optionsOf, type TypeOptions } from "./typeOptions.ts";
 
 const referenceOf = (references: TypeField["references"]): { type: string; field: string } | undefined =>
   referencePairs(references)[0];
@@ -80,10 +82,14 @@ const guardCycles = (models: RepositoryModel[]): void => {
   for (const model of models) walk(model, []);
 };
 
+const isLookup = (type: Type | undefined, typeOptions: Map<string, TypeOptions> | undefined): boolean =>
+  type !== undefined && (isReadonlyLookup(type) || optionsOf(typeOptions, type.name).readonlyLookup);
+
 export const planRepositories = (
   spec: IDeterministic,
   dialect: Dialect,
   settings: Record<string, string>,
+  typeOptions?: Map<string, TypeOptions>,
 ): RepositoryModel[] => {
   const casing = createCasingStrategy(dialect, settings);
   const paths = new Paths();
@@ -143,7 +149,7 @@ export const planRepositories = (
     const overlayTypes =
       sourceType !== undefined &&
       sourceType !== overlay &&
-      overlay!.tags.includes("readonly_lookup") &&
+      isLookup(overlay, typeOptions) &&
       sourceType.tags.includes("datasource_type")
         ? [overlay!, sourceType]
         : [overlay!];
@@ -180,8 +186,8 @@ export const planRepositories = (
     const parent = authored.inherits === undefined ? undefined : types.get(authored.inherits);
     const treeOrGraph = authored.tags.includes("tree") === true || authored.tags.includes("graph") === true;
     const readonly =
-      !treeOrGraph &&
-      (isReadonlyLookup(authored) || (parent !== undefined && isReadonlyLookup(parent)));
+      !treeOrGraph && (isLookup(authored, typeOptions) || isLookup(parent, typeOptions));
+    const cacheRows = cacheRowsOf(authored, table, shape, spec, optionsOf(typeOptions, authored.name), readonly);
     const inherited = expanded.get(authored.inherits ?? "") ?? parent;
     const sqlColumn = (fieldName: string): string =>
       CreateTableStatement.columnName(overlays.get(fieldName)?.mapping ?? fieldName, naming.naming);
@@ -226,6 +232,7 @@ export const planRepositories = (
         schema,
         enrichments,
         readonly,
+        ...(cacheRows === undefined ? {} : { cacheRows }),
       };
     });
   });
@@ -270,8 +277,7 @@ export const planRepositories = (
       return from === to ? [] : [{ from, to }];
     });
     const tableType = types.get(table.name);
-    const readonly =
-      isReadonlyLookup(dict) || (tableType !== undefined && isReadonlyLookup(tableType));
+    const readonly = isLookup(dict, typeOptions) || isLookup(tableType, typeOptions);
     const shape = expanded.get(dict.name);
     if (shape === undefined) throw new Error(`${dict.name}: no expanded type`);
     return [

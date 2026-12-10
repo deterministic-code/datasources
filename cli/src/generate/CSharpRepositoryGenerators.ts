@@ -37,7 +37,9 @@ class CSharpRepositoryGenerators extends RepositoryGenerator {
     const dialects = this.dialectsBag(model);
     return {
       typeName: model.typeName,
+      entity: `${model.typeHome === "view" ? "Backend.Types.View" : "Backend.Types.Datasource"}.${model.typeName}`,
       className: this.repositoryClass(model.specName, casing),
+      cache: this.cacheBag(model, casing, "csharp"),
       view: model.typeHome === "view" ? {} : undefined,
       readonly: model.readonly ? {} : undefined,
       children,

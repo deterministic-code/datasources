@@ -1,4 +1,4 @@
-use datasources::{Connection, {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, CRUDRepositoryOptions, {{/builder}}{{^builder}}{{^readonly}}CRUDRepositoryOptions, {{/readonly}}{{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasEnrichments}}Enrichment, EnrichmentPropertyType, {{/hasEnrichments}}{{#hasLinked}}Association, {{/hasLinked}}{{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, {{^readonly}}CommandMiddleware, IdKey, Response, {{/readonly}}Stream};
+use datasources::{Connection, {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, CRUDRepositoryOptions, {{/builder}}{{^builder}}{{^readonly}}CRUDRepositoryOptions, {{/readonly}}{{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasEnrichments}}Enrichment, EnrichmentPropertyType, {{/hasEnrichments}}{{#hasLinked}}Association, {{/hasLinked}}{{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, {{^readonly}}CommandMiddleware, IdKey, Response, {{/readonly}}Stream{{#cache}}, Entity, ExpressionEvaluator, Value{{/cache}}};
 {{#typed}}use super::super::{{entityType}};
 {{/typed}}
 {{#child}}
@@ -34,6 +34,70 @@ impl {{className}} {
 {{/enrichments}}
         Ok(Self { inner: Arc::new(repo){{childFields}} })
     }
+{{#cache}}
+
+    fn cached() -> Vec<{{entityType}}> {
+        vec![
+{{#rows}}
+            {{entityType}} { {{#cells}}{{property}}: {{literal}}, {{/cells}}..Default::default() },
+{{/rows}}
+        ]
+    }
+
+    fn cache_matches_where(clause: &dyn IWhere, item: &{{entityType}}) -> bool {
+        let mut row = datasources::Row::new();
+{{#fields}}
+        if let Some(value) = Entity::cell(item, "{{property}}") {
+            row.insert("{{property}}".into(), value);
+        }
+{{#yamlAlias}}
+        if let Some(value) = Entity::cell(item, "{{property}}") {
+            row.insert("{{field}}".into(), value);
+        }
+{{/yamlAlias}}
+{{/fields}}
+        let evaluator = ExpressionEvaluator;
+        matches!(evaluator.evaluate_where(clause, &row), Value::Bool(true))
+    }
+
+    fn cache_read(items: Vec<{{entityType}}>) -> Pin<Box<dyn Stream<Item = Result<{{entityType}}>> + Send>> {
+        Box::pin(CacheRead {
+            items: items.into_iter(),
+        })
+    }
+
+    pub fn read<'a>(
+        &'a self,
+        query: Option<&'a dyn Statement>,
+        options: Option<&'a ReadonlyRepositoryMappingOptions>,
+    ) -> Pin<Box<dyn Stream<Item = Result<{{entityType}}>> + Send + 'a>> {
+        IReadonlyRepository::read(self, query, options)
+    }
+
+    pub async fn read_single(
+        &self,
+        query: Option<&dyn Statement>,
+        options: Option<&ReadonlyRepositoryMappingOptions>,
+    ) -> Result<Option<{{entityType}}>> {
+        IReadonlyRepository::read_single(self, query, options).await
+    }
+
+    pub fn read_where<'a>(
+        &'a self,
+        clause: &'a dyn IWhere,
+        options: Option<&'a ReadonlyRepositoryMappingOptions>,
+    ) -> Pin<Box<dyn Stream<Item = Result<{{entityType}}>> + Send + 'a>> {
+        IReadonlyRepository::read_where(self, clause, options)
+    }
+
+    pub async fn read_single_where(
+        &self,
+        clause: &dyn IWhere,
+        options: Option<&ReadonlyRepositoryMappingOptions>,
+    ) -> Result<Option<{{entityType}}>> {
+        IReadonlyRepository::read_single_where(self, clause, options).await
+    }
+{{/cache}}
 
     pub fn create_readonly(connection: Arc<dyn Connection>) -> Result<ReadonlyRepository<{{entityType}}>> {
         let mut options = ReadonlyRepositoryMappingOptions::default();
@@ -106,7 +170,8 @@ impl IReadonlyRepository<{{entityType}}> for {{className}} {
         query: Option<&dyn Statement>,
         options: Option<&ReadonlyRepositoryMappingOptions>,
     ) -> Result<Option<{{entityType}}>> {
-        self.inner.as_ref().read_single(query, options).await
+        {{#cache}}let _ = (query, options);
+        Ok(Self::cached().into_iter().next()){{/cache}}{{^cache}}self.inner.as_ref().read_single(query, options).await{{/cache}}
     }
 
     fn read<'a>(
@@ -114,7 +179,8 @@ impl IReadonlyRepository<{{entityType}}> for {{className}} {
         query: Option<&'a dyn Statement>,
         options: Option<&'a ReadonlyRepositoryMappingOptions>,
     ) -> Pin<Box<dyn Stream<Item = Result<{{entityType}}>> + Send + 'a>> {
-        IReadonlyRepository::read(self.inner.as_ref(), query, options)
+        {{#cache}}let _ = (query, options);
+        Self::cache_read(Self::cached()){{/cache}}{{^cache}}IReadonlyRepository::read(self.inner.as_ref(), query, options){{/cache}}
     }
 
     async fn read_single_where(
@@ -122,7 +188,8 @@ impl IReadonlyRepository<{{entityType}}> for {{className}} {
         clause: &dyn IWhere,
         options: Option<&ReadonlyRepositoryMappingOptions>,
     ) -> Result<Option<{{entityType}}>> {
-        self.inner.as_ref().read_single_where(clause, options).await
+        {{#cache}}let _ = options;
+        Ok(Self::cached().into_iter().find(|item| Self::cache_matches_where(clause, item))){{/cache}}{{^cache}}self.inner.as_ref().read_single_where(clause, options).await{{/cache}}
     }
 
     fn read_where<'a>(
@@ -130,9 +197,29 @@ impl IReadonlyRepository<{{entityType}}> for {{className}} {
         clause: &'a dyn IWhere,
         options: Option<&'a ReadonlyRepositoryMappingOptions>,
     ) -> Pin<Box<dyn Stream<Item = Result<{{entityType}}>> + Send + 'a>> {
-        IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
+        {{#cache}}let _ = options;
+        Self::cache_read(
+            Self::cached()
+                .into_iter()
+                .filter(|item| Self::cache_matches_where(clause, item))
+                .collect(),
+        ){{/cache}}{{^cache}}IReadonlyRepository::read_where(self.inner.as_ref(), clause, options){{/cache}}
     }
 }
+
+{{#cache}}
+struct CacheRead<T> {
+    items: std::vec::IntoIter<T>,
+}
+
+impl<T: Send + Unpin> Stream for CacheRead<T> {
+    type Item = Result<T>;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
+        std::task::Poll::Ready(self.get_mut().items.next().map(Ok))
+    }
+}
+{{/cache}}
 
 {{^readonly}}
 #[async_trait]

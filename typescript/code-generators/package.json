@@ -10,6 +10,7 @@
     "./sql/generate-stored-procedures": "./src/sql/generate-stored-procedures.ts",
     "./common/sql-dialect": "./src/sql/common/sql-dialect.ts",
     "./sql/common/write-inclusion": "./src/sql/common/write-inclusion.ts",
+    "./sql/common/seed-generator": "./src/sql/common/seed-generator.ts",
     "./sql/common/default-casing": "./src/sql/common/default-casing.ts",
     "./sql/common/reference-target": "./src/sql/common/reference-target.ts",
     "./sql/common/join-batches": "./src/sql/common/join-batches.ts"
