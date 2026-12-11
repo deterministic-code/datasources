@@ -27,8 +27,51 @@ describe("validateStatement", () => {
     const sql = "SELECT id FROM users WHERE name = $name";
     const check = validateStatement(sql);
     expect(check.kind).toBe("SelectStatement");
+    expect(check.statement).toEqual({
+      kind: "SelectStatement",
+      distinct: false,
+      table: "users",
+      fields: ["id"],
+      aliases: [],
+      joins: [],
+      groupBy: [],
+      orderBy: [],
+      where: {
+        kind: "Where",
+        condition: {
+          kind: "Equals",
+          left: { kind: "Identifier", name: "name" },
+          right: { kind: "Literal", value: null },
+        },
+      },
+    });
     expect(check.rendered).toBe(DefaultStatementTextRenderer.instance.render(StatementParser.parse(sql)));
     expect(check.matches).toBe(true);
+  });
+
+  it("keeps join data on the shared statement tree", () => {
+    expect(
+      validateStatement("SELECT id FROM users INNER JOIN profiles ON users.id = profiles.user_id").statement,
+    ).toEqual({
+      kind: "SelectStatement",
+      distinct: false,
+      table: "users",
+      fields: ["id"],
+      aliases: [],
+      joins: [
+        {
+          kind: "inner",
+          table: "profiles",
+          on: {
+            kind: "Equals",
+            left: { kind: "Identifier", name: "users.id" },
+            right: { kind: "Identifier", name: "profiles.user_id" },
+          },
+        },
+      ],
+      groupBy: [],
+      orderBy: [],
+    });
   });
 
   it("rejects a statement StatementParser rejects", () => {
