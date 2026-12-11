@@ -105,6 +105,48 @@ describe("applyVersion", () => {
     expect(files[join(root, "version-20261016T083400Z-003", "diff.yaml")]).toBeUndefined();
   });
 
+  it("snapshots a change in an included services file", async () => {
+    const root = join("app", "deterministic");
+    const services = `version: 1.0.0
+includes:
+  - file: games_services.yaml
+services: []
+`;
+    const games = `version: 1.0.0
+services:
+  - games:
+      tags: [crud_service]
+      types: [game]
+`;
+    const { files, fs } = tree({
+      [join(root, "types.yaml")]: types,
+      [join(root, "services.yaml")]: services,
+      [join(root, "games_services.yaml")]: games,
+    });
+    const io = deps(fs);
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    const command = { kind: "version" as const, input: "deterministic" };
+    const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
+
+    await applyVersion(command, flags, io, now);
+    const first = join(root, "version-20261016T083400Z-001", "diff.yaml");
+    expect(io.logs).toEqual([first]);
+    expect(files[first]).toMatch(/games_services\.yaml/);
+    expect(files[first]).toMatch(/games:/);
+
+    files[join(root, "games_services.yaml")] = games.replace("games:", "titles:");
+    io.logs.length = 0;
+    await applyVersion(command, flags, io, now);
+    const second = join(root, "version-20261016T083400Z-002", "diff.yaml");
+    expect(io.logs).toEqual([second]);
+    expect(files[second]).toMatch(/games_services\.yaml/);
+    expect(files[second]).toMatch(/titles:/);
+
+    io.logs.length = 0;
+    await applyVersion(command, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+  });
+
   it("logs the path on dry-run without writing", async () => {
     const root = join("app", "deterministic");
     const { files, fs } = tree({ [join(root, "types.yaml")]: types });

@@ -1276,6 +1276,95 @@ services:
     expect(textOf(rust, "contactsService.rs")).toContain("pub async fn get_by_email");
   });
 
+  it("generates a service from each included services file", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const service = (name: string, type: string) => `version: 1.0.0
+services:
+  - ${name}:
+      tags: [crud_service]
+      types: [${type}]
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: `version: 1.0.0
+types:
+  - game:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`,
+      [join(input, "services.yaml")]: `version: 1.0.0
+includes:
+  - file: games_services.yaml
+  - file: identity_services.yaml
+services: []
+`,
+      [join(input, "games_services.yaml")]: service("games", "game"),
+      [join(input, "identity_services.yaml")]: service("users", "user"),
+    });
+    const io = deps(store.fs);
+    expect(await exec(["generate", "services", "--dialect", "typescript", "--cwd", cwd], io, cwd)).toBe(0);
+    const written = (filename: string) =>
+      Object.entries(store.files).find(([path]) => path.endsWith(join("services", filename)))?.[1];
+    expect(written("gamesService.ts")).toContain("class GamesService");
+    expect(written("usersService.ts")).toContain("class UsersService");
+  });
+
+  it("fails generate when two included files declare the same service", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const games = `version: 1.0.0
+services:
+  - games:
+      tags: [crud_service]
+      types: [game]
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+      [join(input, "services.yaml")]: `version: 1.0.0
+includes:
+  - file: games_services.yaml
+  - file: identity_services.yaml
+services: []
+`,
+      [join(input, "games_services.yaml")]: games,
+      [join(input, "identity_services.yaml")]: games,
+    });
+    const errs: string[] = [];
+    const io = deps(store.fs);
+    io.err = (line) => errs.push(line);
+    expect(await exec(["generate", "services", "--dialect", "typescript", "--cwd", cwd], io, cwd)).toBe(1);
+    expect(errs).toEqual(["duplicate service 'games'"]);
+    expect(Object.keys(store.files).some((path) => path.includes("generated"))).toBe(false);
+  });
+
+  it("fails generate when an included services file is missing", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const store = mem({
+      [join(input, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+      [join(input, "services.yaml")]: `version: 1.0.0
+includes:
+  - file: absent.yaml
+services: []
+`,
+    });
+    const errs: string[] = [];
+    const io = deps(store.fs);
+    io.err = (line) => errs.push(line);
+    expect(await exec(["generate", "services", "--dialect", "typescript", "--cwd", cwd], io, cwd)).toBe(1);
+    expect(errs).toEqual(["cannot resolve include 'absent.yaml'"]);
+    expect(Object.keys(store.files).some((path) => path.includes("generated"))).toBe(false);
+  });
+
   it("maps legacy contacts and enriches contact lists", async () => {
     const csharp = await deterministic.generateRepositories(request("csharp"));
     const typescript = await deterministic.generateRepositories(request("typescript"));

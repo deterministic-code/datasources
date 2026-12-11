@@ -187,6 +187,207 @@ seeds:
     );
   });
 
+  it("folds file includes into services.yaml", async () => {
+    const dir = "app";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "services.yaml", "games_services.yaml", "identity_services.yaml", "users_services.yaml"], {
+        [join(dir, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+        [join(dir, "services.yaml")]: `version: 1.0.0
+includes:
+  - file: games_services.yaml
+  - file: identity_services.yaml
+services:
+  - notes:
+      tags: [crud_service]
+      types: [note]
+`,
+        [join(dir, "games_services.yaml")]: `version: 1.0.0
+services:
+  - games:
+      tags: [crud_service]
+      types: [game]
+`,
+        [join(dir, "identity_services.yaml")]: `version: 1.0.0
+includes:
+  - file: users_services.yaml
+services: []
+`,
+        [join(dir, "users_services.yaml")]: `version: 1.0.0
+services:
+  - users:
+      tags: [crud_service]
+      types: [user]
+`,
+      }),
+      dir,
+    );
+    const yaml = loaded.files["services.yaml"] ?? "";
+    expect(yaml).not.toMatch(/file:/);
+    expect(yaml.indexOf("games:")).toBeGreaterThan(-1);
+    expect(yaml.indexOf("games:")).toBeLessThan(yaml.indexOf("users:"));
+    expect(yaml.indexOf("users:")).toBeLessThan(yaml.indexOf("notes:"));
+  });
+
+  it("keeps one shared service when two children include the same file", async () => {
+    const dir = "app";
+    const child = (name: string) => `version: 1.0.0
+includes:
+  - file: base_services.yaml
+services:
+  - ${name}:
+      tags: [crud_service]
+      types: [${name}]
+`;
+    const loaded = await loadSpec(
+      mem(["types.yaml", "services.yaml", "base_services.yaml", "a.yaml", "b.yaml"], {
+        [join(dir, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+        [join(dir, "services.yaml")]: `version: 1.0.0
+includes:
+  - file: a.yaml
+  - file: b.yaml
+services: []
+`,
+        [join(dir, "base_services.yaml")]: `version: 1.0.0
+services:
+  - base:
+      tags: [crud_service]
+      types: [base]
+`,
+        [join(dir, "a.yaml")]: child("a"),
+        [join(dir, "b.yaml")]: child("b"),
+      }),
+      dir,
+    );
+    const yaml = loaded.files["services.yaml"] ?? "";
+    expect(yaml.match(/- base:/g)).toHaveLength(1);
+    expect(yaml).toMatch(/- a:/);
+    expect(yaml).toMatch(/- b:/);
+  });
+
+  it("folds a services file with no version and a non-mapping include", async () => {
+    const dir = "app";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "services.yaml", "bare.yaml", "shaped.yaml", "list.yaml"], {
+        [join(dir, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+        [join(dir, "services.yaml")]: `includes:
+  - file: bare.yaml
+  - file: shaped.yaml
+  - file: list.yaml
+services:
+  - notes:
+      tags: [crud_service]
+      types: [note]
+`,
+        [join(dir, "bare.yaml")]: `services:
+  - bare:
+      tags: [crud_service]
+      types: [bare]
+`,
+        [join(dir, "shaped.yaml")]: "version: 1.0.0\n",
+        [join(dir, "list.yaml")]: "[]\n",
+      }),
+      dir,
+    );
+    const yaml = loaded.files["services.yaml"] ?? "";
+    expect(yaml).toMatch(/version: 1\.0\.0/);
+    expect(yaml.indexOf("bare:")).toBeLessThan(yaml.indexOf("notes:"));
+  });
+
+  it("omits version when no services document has one", async () => {
+    const dir = "app";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "services.yaml", "bare.yaml"], {
+        [join(dir, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+        [join(dir, "services.yaml")]: `includes:
+  - file: bare.yaml
+services:
+  - notes:
+      tags: [crud_service]
+      types: [note]
+`,
+        [join(dir, "bare.yaml")]: `services:
+  - bare:
+      tags: [crud_service]
+      types: [bare]
+`,
+      }),
+      dir,
+    );
+    expect(loaded.files["services.yaml"] ?? "").not.toMatch(/^version:/m);
+  });
+
+  it("reports a coded missing include and rethrows other read errors", async () => {
+    const dir = "app";
+    const services = (file: string) => `version: 1.0.0
+includes:
+  - file: ${file}
+services: []
+`;
+    const base = {
+      [join(dir, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+    };
+    const read = (files: Record<string, string>, fail: (path: string) => void): Fs => ({
+      readFile: async (path) => {
+        fail(path);
+        const text = lookup(files, path);
+        if (text === undefined) throw new Error("ENOENT");
+        return text;
+      },
+      writeFile: async () => {},
+      readdir: async () => ["types.yaml", "services.yaml"],
+      unlink: async () => {},
+    });
+    const coded = {
+      ...base,
+      [join(dir, "services.yaml")]: services("coded.yaml"),
+    };
+    await expect(
+      loadSpec(
+        read(coded, (path) => {
+          if (!path.endsWith("coded.yaml")) return;
+          const error = new Error("no such file");
+          (error as { code: string }).code = "ENOENT";
+          throw error;
+        }),
+        dir,
+      ),
+    ).rejects.toThrow(/cannot resolve include 'coded.yaml'/);
+    const blocked = {
+      ...base,
+      [join(dir, "services.yaml")]: services("blocked.yaml"),
+    };
+    await expect(
+      loadSpec(
+        read(blocked, (path) => {
+          if (path.endsWith("blocked.yaml")) throw new Error("EACCES");
+        }),
+        dir,
+      ),
+    ).rejects.toThrow("EACCES");
+  });
+
+  it("rejects a services include cycle", async () => {
+    const dir = "app";
+    await expect(
+      loadSpec(
+        mem(["types.yaml", "services.yaml", "a.yaml"], {
+          [join(dir, "types.yaml")]: "version: 1.0.0\ntypes: []\n",
+          [join(dir, "services.yaml")]: `version: 1.0.0
+includes:
+  - file: a.yaml
+services: []
+`,
+          [join(dir, "a.yaml")]: `version: 1.0.0
+includes:
+  - file: services.yaml
+services: []
+`,
+        }),
+        dir,
+      ),
+    ).rejects.toThrow(/include cycle/);
+  });
+
   it("folds a child seed file that only has a remote include", async () => {
     const dir = "app";
     const loaded = await loadSpec(
