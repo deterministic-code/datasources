@@ -26,9 +26,21 @@ services:
                 value: version
 ```
 
+`includes: - file:` pulls in another services document. Every included `services` list combines with this file (includes first, this document last). A service name declared twice fails generate. A missing included file fails generate.
+
+```yaml
+version: 1.0.0
+includes:
+  - file: games_services.yaml
+  - file: identity_services.yaml
+services: []
+```
+
+`version` snapshots every top-level YAML file in the deterministic project. An included file in that directory is one of those files, so editing it writes the next diff.
+
 The bound type is the first name in `types`. Method `input` and `output` must match the parameters and return type the grammar implies. `options` is a list of `{ name, value }` strings. A missing list is empty. Duplicate `name` values fail generate.
 
-After you change `services.yaml` or a `create_input` view on `types.yaml`, snapshot then generate:
+After you change `services.yaml`, a file it includes, or a `create_input` view on `types.yaml`, snapshot then generate:
 
 ```sh
 npx @deterministic-code/datasources-cli version

@@ -13,6 +13,25 @@ const request = (files: Record<string, string>, dialect: "csharp" | "typescript"
 const names = (entries: { filename: string }[]): string[] => entries.map((entry) => entry.filename);
 
 describe("generateServices", () => {
+  it("rejects a service name declared twice", async () => {
+    await expect(
+      deterministic.generateServices(
+        request({
+          "types.yaml": "version: 1.0.0\ntypes: []\n",
+          "services.yaml": `version: 1.0.0
+services:
+  - games:
+      tags: [crud_service]
+      types: [game]
+  - games:
+      tags: [crud_service]
+      types: [game]
+`,
+        }),
+      ),
+    ).rejects.toThrow(/duplicate service 'games'/);
+  });
+
   it("skips custom_service and rejects unknown or mixed tags", async () => {
     const types = `version: 1.0.0
 types:

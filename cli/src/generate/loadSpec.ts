@@ -46,6 +46,9 @@ export const loadSpec = async (
       files["datasource_seeds.yaml"],
     );
   }
+  if (files["services.yaml"] !== undefined) {
+    files["services.yaml"] = await resolveIncludes(fs, join(dir, "services.yaml"), files["services.yaml"]);
+  }
   const diffs = names.filter((name) => versionDir.test(name)).sort();
   const versionFiles: string[] = [];
   for (const name of diffs) {
