@@ -96,6 +96,14 @@ impl ReviewsRepository {
     }
 }
 
+impl Clone for ReviewsRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
 impl Deref for ReviewsRepository {
     type Target = CRUDRepository<Review>;
     fn deref(&self) -> &Self::Target {
@@ -111,8 +119,8 @@ impl EnrichmentVia<Review> for &ReviewsRepository {
         Option<Arc<dyn ICRUDRepository<Review>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<Review>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<Review>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<Review>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<Review>>),
         )
     }
 }
@@ -165,6 +173,7 @@ impl IReadonlyRepository<Review> for ReviewsRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<Review> for ReviewsRepository {

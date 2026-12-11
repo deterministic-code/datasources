@@ -138,6 +138,16 @@ impl ContactGroupsRepository {
     }
 }
 
+impl Clone for ContactGroupsRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            contact: self.contact.clone(),
+            contact_group_member: self.contact_group_member.clone(),
+        }
+    }
+}
+
 impl Deref for ContactGroupsRepository {
     type Target = CRUDRepository<ContactGroup>;
     fn deref(&self) -> &Self::Target {
@@ -153,8 +163,8 @@ impl EnrichmentVia<ContactGroup> for &ContactGroupsRepository {
         Option<Arc<dyn ICRUDRepository<ContactGroup>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<ContactGroup>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<ContactGroup>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<ContactGroup>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<ContactGroup>>),
         )
     }
 }
@@ -207,6 +217,7 @@ impl IReadonlyRepository<ContactGroup> for ContactGroupsRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<ContactGroup> for ContactGroupsRepository {

@@ -30,6 +30,13 @@ var role = await roles.Create(new Role { Name = "player", Description = "plays" 
 var group = await groups.Create(new Group { Name = "guild", Description = "guild" });
 var source = await sources.ReadSingle(new Where(new Datasources.Operator.Equals("Name", "Manual")))
     ?? throw new InvalidOperationException("source");
+{
+    var addressTypes = new AddressTypesRepository(connection);
+    var addressTypeNames = (await Collect(addressTypes.Read())).Select(row => row.Name).OrderBy(name => name).ToArray();
+    if (addressTypeNames is not ["Home", "Work"]) throw new InvalidOperationException("address types cache");
+    var home = await addressTypes.ReadSingle(new Where(new Datasources.Operator.Equals("Name", "Home")));
+    if (home?.Name != "Home") throw new InvalidOperationException("address types where");
+}
 
 var user = await Call(api, "POST", "/users", Json(new
 {

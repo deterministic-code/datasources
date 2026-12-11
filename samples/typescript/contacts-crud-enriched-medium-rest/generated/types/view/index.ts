@@ -1,5 +1,8 @@
 export { contact, Contact } from "./contact";
+export { contactSettingsMap, ContactSettingsMap } from "./contactSettingsMap";
 export { localePreference, LocalePreference } from "./localePreference";
+export { contactPreferencesMap, ContactPreferencesMap } from "./contactPreferencesMap";
+export { cardLabel, CardLabel } from "./cardLabel";
 export { contactCard, ContactCard } from "./contactCard";
 export { address, Address } from "./address";
 export { phone, Phone } from "./phone";

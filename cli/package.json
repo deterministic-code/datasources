@@ -13,6 +13,7 @@
     "setup": "tsx src/main.ts setup",
     "prepare": "node scripts/build-generators.mjs",
     "test": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && npm run build --prefix ../typescript/providers/mysql && node scripts/build-generators.mjs && vitest run --coverage",
+    "test:integration": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && node scripts/build-generators.mjs && vitest run --coverage.enabled=false --config vitest.integration.config.ts",
     "typecheck": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && npm run build --prefix ../typescript/providers/mysql && node scripts/build-generators.mjs && tsc --noEmit"
   },
   "dependencies": {

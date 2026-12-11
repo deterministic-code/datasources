@@ -95,6 +95,14 @@ impl CategoriesRepository {
     }
 }
 
+impl Clone for CategoriesRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
 impl Deref for CategoriesRepository {
     type Target = CRUDRepository<Category>;
     fn deref(&self) -> &Self::Target {
@@ -110,8 +118,8 @@ impl EnrichmentVia<Category> for &CategoriesRepository {
         Option<Arc<dyn ICRUDRepository<Category>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<Category>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<Category>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<Category>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<Category>>),
         )
     }
 }
@@ -164,6 +172,7 @@ impl IReadonlyRepository<Category> for CategoriesRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<Category> for CategoriesRepository {

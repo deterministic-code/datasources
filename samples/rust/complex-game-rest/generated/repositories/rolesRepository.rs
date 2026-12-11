@@ -90,6 +90,14 @@ impl RolesRepository {
     }
 }
 
+impl Clone for RolesRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
 impl Deref for RolesRepository {
     type Target = CRUDRepository<Role>;
     fn deref(&self) -> &Self::Target {
@@ -105,8 +113,8 @@ impl EnrichmentVia<Role> for &RolesRepository {
         Option<Arc<dyn ICRUDRepository<Role>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<Role>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<Role>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<Role>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<Role>>),
         )
     }
 }
@@ -159,6 +167,7 @@ impl IReadonlyRepository<Role> for RolesRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<Role> for RolesRepository {

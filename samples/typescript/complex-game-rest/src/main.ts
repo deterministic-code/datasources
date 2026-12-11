@@ -2,6 +2,7 @@ import "../generated/repositories/repositoryRegistry.ts";
 import "./datasources-register.ts";
 import { Datasource, Operator, Where } from "@deterministic-code/datasources";
 import { AddressesRepository } from "../generated/repositories/addressesRepository.ts";
+import { AddressTypesRepository } from "../generated/repositories/addressTypesRepository.ts";
 import { CategoriesRepository } from "../generated/repositories/categoriesRepository.ts";
 import { ContactPreferencesRepository } from "../generated/repositories/contactPreferencesRepository.ts";
 import { ContactSettingsRepository } from "../generated/repositories/contactSettingsRepository.ts";
@@ -51,6 +52,15 @@ const role = await roles.create({ name: "player", description: "plays" } as Role
 const group = await groups.create({ name: "guild", description: "guild" } as Group);
 const source = await sources.readSingle(new Where(new Operator.Equals("name", "Manual")));
 if (source == null) throw new Error("source");
+{
+  const addressTypes = new AddressTypesRepository(connection);
+  const names: string[] = [];
+  for await (const row of addressTypes.read()) names.push(row.name);
+  names.sort();
+  if (names.join() !== "Home,Work") throw new Error("address types cache");
+  const home = await addressTypes.readSingle(new Where(new Operator.Equals("name", "Home")));
+  if (home?.name !== "Home") throw new Error("address types where");
+}
 
 const user = await call(api, "POST", "/users", {
   username: "ada",

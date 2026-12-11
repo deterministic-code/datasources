@@ -144,6 +144,14 @@ if (zeroed?.addresses[0].latitude !== 0 || zeroed.addresses[0].labelNote !== ""
 const connection = await ds.createConnection();
 if (!connection.isOpen) await connection.open();
 const addressTypes = new AddressTypesRepository(connection);
+{
+  const names: string[] = [];
+  for await (const row of addressTypes.read()) names.push(row.name);
+  names.sort();
+  if (names.join() !== "Home,Work") throw new Error("address types cache");
+  const home = await addressTypes.readSingle(new Where(new Operator.Equals("name", "Home")));
+  if (home?.name !== "Home") throw new Error("address types where");
+}
 const phoneTypes = new PhoneTypesRepository(connection);
 const contactSources = new ContactSourcesRepository(connection);
 const addressesBulk = new BulkCRUDRepository(connection, addressOptions(connection), new BatchCommandIBulkWriteStrategy());
