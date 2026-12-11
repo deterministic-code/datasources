@@ -6,4 +6,5 @@ public sealed record CRUDRepositoryOptions<T> : ReadonlyRepositoryMappingOptions
     public IReadOnlyList<string>? CreateProperties { get; init; }
     public IReadOnlyList<string>? UpdateProperties { get; init; }
     public IWriteEnrichmentStrategy<T>? Write { get; init; }
+    public bool RequireOneRow { get; init; }
 }

@@ -189,7 +189,7 @@ describe("crudMethodSource statements", () => {
     assert.match(rust("update_by_email", "string", "contact", true), /Ok\(Response::new\(Value::Null, 0, None\)\)/);
     assert.match(rust("get_name_by_id", "integer", "string[]"), /row.name/);
     assert.match(rust("get_single_name_by_id", "integer", "string"), /row.name/);
-    assert.match(rust("delete_by", "contact", "contact"), /delete\(item.clone\(\), None\)/);
+    assert.match(rust("delete_by", "contact", "contact"), /delete\(item.clone\(\), None, None\)/);
     assert.match(ts("delete_by", "contact", "contact"), /this.repository.delete\(item\)/);
     assert.match(ts("delete_by_email", "string", "contact"), /new DeleteStatement/);
   });
@@ -308,10 +308,15 @@ describe("crudMethodSource statements", () => {
     assert.match(rust("update_by", "account", "account"), /item.version \+= 1/);
     assert.match(rust("update_by", "account", "account"), /rows_affected != 1/);
     assert.match(rust("delete_by", "account", "account"), /item.version.clone\(\)/);
+    assert.match(update, /CRUDWriteOptions \{ RequireOneRow = true \}/);
+    assert.match(remove, /CRUDWriteOptions \{ RequireOneRow = true \}/);
+    assert.doesNotMatch(byName, /RequireOneRow/);
     assert.match(update, /Update affected/);
     assert.match(remove, /Delete affected/);
+    assert.match(ts("update_by", "account", "account"), /requireOneRow: true/);
     assert.match(ts("update_by", "account", "account"), /Update affected/);
     assert.match(ts("delete_by", "account", "account"), /Delete affected/);
+    assert.match(rust("update_by", "account", "account"), /CRUDWriteOptions \{ require_one_row: true \}/);
     assert.match(rust("update_by", "account", "account"), /Update affected/);
     assert.match(rust("delete_by", "account", "account"), /Delete affected/);
     assert.match(

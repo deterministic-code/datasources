@@ -92,7 +92,7 @@ Contact unless noted. Fields are persisted columns. Where uses `Cmp` names (`eq`
 | `get_by_greater_than_age` | Select | `Age` gt (also `less_than`, `greater_than_or_equal`, `less_than_or_equal`, `not_equal`) |
 | `get_username_by_id` | Select | Fields `Username`, `Id` eq |
 | `get_single_username_by_id` | Select | Fields `Username`, `Id` eq, `Limit = 1` |
-| `update_by` | Update | item keyed. When a method option `name` is `optimistic_concurrency`, `value` is the token field and the write is `WHERE` identity and that token. An integer token is incremented. `rowsAffected` other than 1 throws. |
+| `update_by` | Update | item keyed. When a method option `name` is `optimistic_concurrency`, `value` is the token field and the write is `WHERE` identity and that token. An integer token is incremented. The repository call passes [CRUDWriteOptions](./sections/crud-repository.md#crudwriteoptions) with `requireOneRow`. `rowsAffected` other than 1 throws. |
 | `delete_by` | Delete | item keyed. Same token `WHERE` as `update_by`, without incrementing. |
 | `update_by_email` | Update | SET writable columns except `Email`; `Email` eq |
 | `update_set_username_last_name_by_email` | Update | SET `Username`, `LastName`; `Email` eq |

@@ -544,8 +544,8 @@ public class LoadLevelOrderReadonlyEnrichmentStrategyTests
     {
         public IReadOnlyList<string> Ids => inner.Ids;
         public Task<T> Create(T item) => inner.Create(item);
-        public Task<Response> Update(T item, IWhere? byWhere = null) => inner.Update(item, byWhere);
-        public Task<Response> Delete(T item, IWhere? byWhere = null) => inner.Delete(item, byWhere);
+        public Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) => inner.Update(item, byWhere, options);
+        public Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) => inner.Delete(item, byWhere, options);
         public Task<T?> ReadSingleById(Value id) => inner.ReadSingleById(id);
         public Task<T?> ReadSingleById(Row ids) => inner.ReadSingleById(ids);
     }

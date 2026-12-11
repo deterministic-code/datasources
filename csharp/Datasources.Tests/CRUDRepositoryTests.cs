@@ -1,5 +1,6 @@
 using Datasources;
 using Datasources.Memory;
+using static Datasources.Cmp;
 
 namespace Datasources.Tests;
 
@@ -421,6 +422,107 @@ public class CRUDRepositoryTests
         Assert.Empty(await parentsRepo.Read().ToListAsync());
         Assert.Empty(await childrenRepo.Read().ToListAsync());
         Assert.Equal("other", Assert.Single(await notesRepo.Read().ToListAsync()).Text);
+    }
+
+    [Fact]
+    public async Task RequireOneRowUpdateDoesNotWriteChildrenWhenTheParentMisses()
+    {
+        var connection = await Setup();
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        var parent = await parentsRepo.Create(new Parent());
+        var kept = await childrenRepo.Create(new Child { ParentId = parent.Id, Label = "a" });
+        parentsRepo.AddEnriched(new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List), childrenRepo);
+        var error = await Assert.ThrowsAsync<DatasourceException>(() => parentsRepo.Update(
+            new Parent { Id = parent.Id, Children = [new Child { Label = "stale" }] },
+            new Where("Id", eq, Value.From(-1L)),
+            new CRUDWriteOptions { RequireOneRow = true }));
+        Assert.Contains("Update affected 0 rows", error.Message);
+        Assert.Equal("a", Assert.Single(await childrenRepo.Read().ToListAsync()).Label);
+        Assert.Equal(kept.Id, Assert.Single(await childrenRepo.Read().ToListAsync()).Id);
+    }
+
+    [Fact]
+    public async Task RequireOneRowUpdateStillReplaceSyncsChildrenWhenTheParentMatches()
+    {
+        var connection = await Setup();
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        var parent = await parentsRepo.Create(new Parent());
+        var kept = await childrenRepo.Create(new Child { ParentId = parent.Id, Label = "a" });
+        parentsRepo.AddEnriched(new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List), childrenRepo);
+        var updated = await parentsRepo.Update(
+            new Parent { Id = parent.Id, Children = [new Child { Id = kept.Id, Label = "aa" }, new Child { Label = "c" }] },
+            new Where("Id", eq, Value.From(parent.Id)),
+            new CRUDWriteOptions { RequireOneRow = true });
+        Assert.Equal(1, updated.RowsAffected);
+        var children = await childrenRepo.Read().ToListAsync();
+        Assert.Equal(2, children.Count);
+        Assert.Equal("aa", children.Single(child => child.Id == kept.Id).Label);
+    }
+
+    [Fact]
+    public async Task RequireOneRowDeleteRollsBackChildrenWhenTheParentMisses()
+    {
+        var connection = await Setup();
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        var parent = await parentsRepo.Create(new Parent());
+        await childrenRepo.Create(new Child { ParentId = parent.Id, Label = "a" });
+        parentsRepo.AddEnriched(new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List), childrenRepo);
+        var error = await Assert.ThrowsAsync<DatasourceException>(() => parentsRepo.Delete(
+            new Parent { Id = parent.Id },
+            new Where("Id", eq, Value.From(-1L)),
+            new CRUDWriteOptions { RequireOneRow = true }));
+        Assert.Contains("Delete affected 0 rows", error.Message);
+        Assert.Equal(parent.Id, Assert.Single(await parentsRepo.Read().ToListAsync()).Id);
+        Assert.Equal("a", Assert.Single(await childrenRepo.Read().ToListAsync()).Label);
+    }
+
+    [Fact]
+    public async Task RequireOneRowDeleteRemovesChildrenWhenTheParentMatches()
+    {
+        var connection = await Setup();
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        var parent = await parentsRepo.Create(new Parent());
+        await childrenRepo.Create(new Child { ParentId = parent.Id, Label = "a" });
+        parentsRepo.AddEnriched(new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List), childrenRepo);
+        var removed = await parentsRepo.Delete(
+            new Parent { Id = parent.Id },
+            new Where("Id", eq, Value.From(parent.Id)),
+            new CRUDWriteOptions { RequireOneRow = true });
+        Assert.Equal(1, removed.RowsAffected);
+        Assert.Empty(await parentsRepo.Read().ToListAsync());
+        Assert.Empty(await childrenRepo.Read().ToListAsync());
+    }
+
+    [Fact]
+    public async Task UpdateWithoutRequireOneRowStillWritesChildrenWhenTheParentMisses()
+    {
+        var connection = await Setup();
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        var parent = await parentsRepo.Create(new Parent());
+        await childrenRepo.Create(new Child { ParentId = parent.Id, Label = "a" });
+        parentsRepo.AddEnriched(new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List), childrenRepo);
+        var updated = await parentsRepo.Update(
+            new Parent { Id = parent.Id, Children = [new Child { Label = "stale" }] },
+            new Where("Id", eq, Value.From(-1L)));
+        Assert.Equal(0, updated.RowsAffected);
+        Assert.Equal("stale", Assert.Single(await childrenRepo.Read().ToListAsync()).Label);
+    }
+
+    [Fact]
+    public async Task TwoArgumentUpdateOnInterfaceStillWrites()
+    {
+        var connection = await Setup();
+        ICRUDRepository<Named> repo = Open<Named>(connection);
+        var created = await repo.Create(new Named { TypeName = "a" });
+        created.TypeName = "b";
+        var updated = await repo.Update(created, null);
+        Assert.Equal(1, updated.RowsAffected);
+        Assert.Equal("b", (await repo.ReadSingleById(created.Id))!.TypeName);
     }
 
     [Fact]

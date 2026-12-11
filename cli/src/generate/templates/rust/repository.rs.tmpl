@@ -1,4 +1,4 @@
-use datasources::{Connection, {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, CRUDRepositoryOptions, {{/builder}}{{^builder}}{{^readonly}}CRUDRepositoryOptions, {{/readonly}}{{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasEnrichments}}Enrichment, EnrichmentPropertyType, {{/hasEnrichments}}{{#hasLinked}}Association, {{/hasLinked}}{{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, {{^readonly}}CommandMiddleware, IdKey, Response, {{/readonly}}Stream{{#cache}}, Entity, ExpressionEvaluator, Value{{/cache}}};
+use datasources::{Connection, {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, CRUDRepositoryOptions, {{/builder}}{{^builder}}{{^readonly}}CRUDRepositoryOptions, {{/readonly}}{{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasEnrichments}}Enrichment, EnrichmentPropertyType, {{/hasEnrichments}}{{#hasLinked}}Association, {{/hasLinked}}{{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}EnrichmentVia, ICRUDRepository, {{^readonly}}CRUDWriteOptions, {{/readonly}}IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, {{^readonly}}CommandMiddleware, IdKey, Response, {{/readonly}}Stream{{#cache}}, Entity, ExpressionEvaluator, Value{{/cache}}};
 {{#typed}}use super::super::{{entityType}};
 {{/typed}}
 {{#child}}
@@ -136,6 +136,16 @@ impl {{className}} {
 {{/enrichments}}
         Ok(repo)
     }
+{{^readonly}}
+
+    pub async fn update(&self, item: {{entityType}}, by_where: Option<&dyn IWhere>) -> Result<Response> {
+        ICRUDRepository::update(self, item, by_where, None).await
+    }
+
+    pub async fn delete(&self, item: {{entityType}}, by_where: Option<&dyn IWhere>) -> Result<Response> {
+        ICRUDRepository::delete(self, item, by_where, None).await
+    }
+{{/readonly}}
 }
 
 impl Clone for {{className}} {
@@ -249,12 +259,12 @@ impl ICRUDRepository<{{entityType}}> for {{className}} {
         self.inner.create(item).await
     }
 
-    async fn update(&self, item: {{entityType}}, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self.inner.as_ref(), item, by_where).await
+    async fn update(&self, item: {{entityType}}, by_where: Option<&dyn IWhere>, options: Option<&CRUDWriteOptions>) -> Result<Response> {
+        ICRUDRepository::update(self.inner.as_ref(), item, by_where, options).await
     }
 
-    async fn delete(&self, item: {{entityType}}, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self.inner.as_ref(), item, by_where).await
+    async fn delete(&self, item: {{entityType}}, by_where: Option<&dyn IWhere>, options: Option<&CRUDWriteOptions>) -> Result<Response> {
+        ICRUDRepository::delete(self.inner.as_ref(), item, by_where, options).await
     }
 
     async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<{{entityType}}>> {

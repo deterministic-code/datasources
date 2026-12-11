@@ -120,19 +120,25 @@ const cargoCheck = (crateDir: string): void => {
   }
 };
 
-const generate = async (
+const generateCrate = async (
   files: Record<string, string>,
   settings: Record<string, string> = {},
   typesOnly = false,
-): Promise<Record<string, string>> => {
+): Promise<{ texts: Record<string, string>; crateDir: string }> => {
   const crateDir = join(crateRoot, `${process.hrtime.bigint()}`);
   const request = requestOf(files, settings);
   const types = await deterministic.generateTypes(request);
   const repos = typesOnly ? [] : await deterministic.generateRepositories(request);
   const texts = writeCrate(crateDir, [...types, ...repos], typesOnly);
   cargoCheck(crateDir);
-  return texts;
+  return { texts, crateDir };
 };
+
+const generate = async (
+  files: Record<string, string>,
+  settings: Record<string, string> = {},
+  typesOnly = false,
+): Promise<Record<string, string>> => (await generateCrate(files, settings, typesOnly)).texts;
 
 const textOf = (texts: Record<string, string>, filename: string): string => {
   const key = Object.keys(texts).find((name) => name.endsWith(filename));
@@ -257,6 +263,38 @@ types: []
     const texts = await generate(yaml(entity("contact", idName())));
     expect(textOf(texts, "contactsRepository.rs")).toContain("pub struct ContactsRepository");
     expect(textOf(texts, "repositoryRegistry.rs")).toContain("fn contacts(");
+  });
+
+  it("two-argument update and delete compile when ICRUDRepository is in scope", async () => {
+    const { texts, crateDir } = await generateCrate(yaml(entity("contact", idName())));
+    expect(textOf(texts, "contactsRepository.rs")).toContain(
+      "pub async fn update(&self, item: Contact, by_where: Option<&dyn IWhere>) -> Result<Response>",
+    );
+    writeFileSync(
+      join(crateDir, "src/lib.rs"),
+      `#[path = "../generated/mod.rs"]
+mod generated_mod;
+pub use generated_mod::*;
+use datasources::ICRUDRepository;
+use generated_mod::repositories::contactsRepository::ContactsRepository;
+
+#[allow(dead_code)]
+async fn two_arg(repo: &ContactsRepository, item: Contact) -> datasources::Result<datasources::Response> {
+    repo.update(item.clone(), None).await?;
+    repo.delete(item, None).await
+}
+
+#[allow(dead_code)]
+async fn three_arg_dyn(
+    repo: std::sync::Arc<dyn ICRUDRepository<Contact>>,
+    item: Contact,
+) -> datasources::Result<datasources::Response> {
+    repo.update(item.clone(), None, None).await?;
+    repo.delete(item, None, None).await
+}
+`,
+    );
+    cargoCheck(crateDir);
   });
 
   it("list", async () => {

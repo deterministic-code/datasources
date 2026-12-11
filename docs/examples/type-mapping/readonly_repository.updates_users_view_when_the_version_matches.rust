@@ -116,7 +116,7 @@ loaded.insert(
 let version = loaded.get("Version").cloned().unwrap();
 loaded.insert("Version".into(), Value::Int(2));
 let by_version = Where::binary("Key", eq, key.clone()).and("Version", eq, version);
-let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
     .await
     .unwrap();
 let current = users_repo
@@ -124,7 +124,7 @@ let current = users_repo
     .await
     .unwrap()
     .unwrap();
-let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
     .await
     .unwrap();
 let removed = users_repo.delete(loaded, None).await.unwrap();

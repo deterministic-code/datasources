@@ -52,7 +52,7 @@ impl BulkWriteStrategy for SingleCommandIBulkWriteStrategy {
         let mut rows_affected = 0;
         for item in items {
             let item = item.clone();
-            let response = repo.update(item, by_where).await?;
+            let response = repo.update(item, by_where, None).await?;
             result = response.result;
             rows_affected += response.rows_affected;
         }
@@ -68,7 +68,7 @@ impl BulkWriteStrategy for SingleCommandIBulkWriteStrategy {
         let mut result = Value::Null;
         let mut rows_affected = 0;
         for item in items {
-            let response = repo.delete(item.clone(), by_where).await?;
+            let response = repo.delete(item.clone(), by_where, None).await?;
             result = response.result;
             rows_affected += response.rows_affected;
         }

@@ -30,13 +30,13 @@ public class OptimisticConcurrencyServiceIntegrationTests
         {
             var expected = item.Version;
             item.Version += 1;
-            var response = await repository.Update(item, new Where("Id", eq, Value.From(item.Id)).And("Version", eq, Value.From(expected)));
+            var response = await repository.Update(item, new Where("Id", eq, Value.From(item.Id)).And("Version", eq, Value.From(expected)), new CRUDWriteOptions { RequireOneRow = true });
             return response.RowsAffected == 1 ? response : throw new DatasourceException($"Update affected {response.RowsAffected} rows");
         }
 
         public async Task<Response> DeleteBy(Account item)
         {
-            var response = await repository.Delete(item, new Where("Id", eq, Value.From(item.Id)).And("Version", eq, Value.From(item.Version)));
+            var response = await repository.Delete(item, new Where("Id", eq, Value.From(item.Id)).And("Version", eq, Value.From(item.Version)), new CRUDWriteOptions { RequireOneRow = true });
             return response.RowsAffected == 1 ? response : throw new DatasourceException($"Delete affected {response.RowsAffected} rows");
         }
     }
@@ -50,7 +50,7 @@ public class OptimisticConcurrencyServiceIntegrationTests
         public async Task<Response> UpdateBy(Stamp item)
         {
             var expected = item.Version;
-            var response = await repository.Update(item, new Where("Id", eq, Value.From(item.Id)).And("Version", eq, Value.From(expected)));
+            var response = await repository.Update(item, new Where("Id", eq, Value.From(item.Id)).And("Version", eq, Value.From(expected)), new CRUDWriteOptions { RequireOneRow = true });
             return response.RowsAffected == 1 ? response : throw new DatasourceException($"Update affected {response.RowsAffected} rows");
         }
     }
@@ -242,5 +242,18 @@ public class OptimisticConcurrencyServiceIntegrationTests
         Assert.Equal(1, updated.RowsAffected);
         Assert.Equal(9, loaded!.Version);
         Assert.Equal("ada-direct", loaded.Name);
+    }
+
+    [Fact]
+    public async Task TwoArgumentUpdateOnInterfaceStillWrites()
+    {
+        var (_, repo, _) = await Open();
+        ICRUDRepository<Account> crud = repo;
+        var created = await crud.Create(new Account { Name = "ada", Version = 1 });
+        created.Name = "ada-v2";
+        var updated = await crud.Update(created, null);
+        var loaded = await crud.ReadSingleById(created.Id);
+        Assert.Equal(1, updated.RowsAffected);
+        Assert.Equal("ada-v2", loaded!.Name);
     }
 }

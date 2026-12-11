@@ -7,6 +7,7 @@ import { DefaultCreateEnrichmentStrategy } from "./DefaultCreateEnrichmentStrate
 import { DefaultWriteEnrichmentStrategy } from "./DefaultWriteEnrichmentStrategy.ts";
 import { ReadonlyRepository } from "./ReadonlyRepository.ts";
 import type { IConnection } from "./IConnection.ts";
+import type { ICRUDRepository } from "./ICRUDRepository.ts";
 import type { IReadonlyRepository } from "./IReadonlyRepository.ts";
 import type { IWriteEnrichmentStrategy } from "./IWriteEnrichmentStrategy.ts";
 import type { Scalar } from "./builders/Scalar.ts";
@@ -19,6 +20,7 @@ import { Schema } from "./Schema.ts";
 import type { ICommand } from "./ICommand.ts";
 import type { ICommandMiddleware } from "./ICommandMiddleware.ts";
 import { DefaultStatementTextRenderer } from "./statements/DefaultStatementTextRenderer.ts";
+import { eq, Where } from "./statements/index.ts";
 import type { IStatement } from "./statements/IStatement.ts";
 import { Native } from "./statements/Native.ts";
 import type { Parameter } from "./Parameter.ts";
@@ -481,6 +483,104 @@ describe("CRUDRepository", () => {
     expect(await collectAsync(parentsRepo.read())).toEqual([]);
     expect(await collectAsync(childrenRepo.read())).toEqual([]);
     expect((await notesRepo.readSingle())?.Text).toBe("other");
+  });
+
+  it("requireOneRow update does not write children when the parent misses", async () => {
+    const connection = await setup();
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    const parent = await parentsRepo.create(new Parent());
+    const kept = await childrenRepo.create(Object.assign(new Child(), { ParentId: parent.Id, Label: "a" }));
+    parentsRepo.addEnriched({ destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" }, childrenRepo);
+    await expect(parentsRepo.update(
+      Object.assign(new Parent(), { Id: parent.Id, Children: [Object.assign(new Child(), { Label: "stale" })] }),
+      new Where("Id", eq, -1),
+      { requireOneRow: true },
+    )).rejects.toThrow(/Update affected 0 rows/);
+    expect((await collectAsync(childrenRepo.read())).map((child) => child.Label)).toEqual(["a"]);
+    expect((await collectAsync(childrenRepo.read()))[0]?.Id).toBe(kept.Id);
+  });
+
+  it("requireOneRow update still replace-syncs children when the parent matches", async () => {
+    const connection = await setup();
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    const parent = await parentsRepo.create(new Parent());
+    const kept = await childrenRepo.create(Object.assign(new Child(), { ParentId: parent.Id, Label: "a" }));
+    parentsRepo.addEnriched({ destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" }, childrenRepo);
+    const updated = await parentsRepo.update(
+      Object.assign(new Parent(), {
+        Id: parent.Id,
+        Children: [
+          Object.assign(new Child(), { Id: kept.Id, Label: "aa" }),
+          Object.assign(new Child(), { Label: "c" }),
+        ],
+      }),
+      new Where("Id", eq, parent.Id),
+      { requireOneRow: true },
+    );
+    expect(updated.rowsAffected).toBe(1);
+    const children = await collectAsync(childrenRepo.read());
+    expect(children).toHaveLength(2);
+    expect(children.find((child) => child.Id === kept.Id)?.Label).toBe("aa");
+  });
+
+  it("requireOneRow delete rolls back children when the parent misses", async () => {
+    const connection = await setup();
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    const parent = await parentsRepo.create(new Parent());
+    await childrenRepo.create(Object.assign(new Child(), { ParentId: parent.Id, Label: "a" }));
+    parentsRepo.addEnriched({ destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" }, childrenRepo);
+    await expect(parentsRepo.delete(
+      Object.assign(new Parent(), { Id: parent.Id }),
+      new Where("Id", eq, -1),
+      { requireOneRow: true },
+    )).rejects.toThrow(/Delete affected 0 rows/);
+    expect((await collectAsync(parentsRepo.read()))[0]?.Id).toBe(parent.Id);
+    expect((await collectAsync(childrenRepo.read()))[0]?.Label).toBe("a");
+  });
+
+  it("requireOneRow delete removes children when the parent matches", async () => {
+    const connection = await setup();
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    const parent = await parentsRepo.create(new Parent());
+    await childrenRepo.create(Object.assign(new Child(), { ParentId: parent.Id, Label: "a" }));
+    parentsRepo.addEnriched({ destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" }, childrenRepo);
+    const removed = await parentsRepo.delete(
+      Object.assign(new Parent(), { Id: parent.Id }),
+      new Where("Id", eq, parent.Id),
+      { requireOneRow: true },
+    );
+    expect(removed.rowsAffected).toBe(1);
+    expect(await collectAsync(parentsRepo.read())).toEqual([]);
+    expect(await collectAsync(childrenRepo.read())).toEqual([]);
+  });
+
+  it("update without requireOneRow still writes children when the parent misses", async () => {
+    const connection = await setup();
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    const parent = await parentsRepo.create(new Parent());
+    await childrenRepo.create(Object.assign(new Child(), { ParentId: parent.Id, Label: "a" }));
+    parentsRepo.addEnriched({ destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" }, childrenRepo);
+    const updated = await parentsRepo.update(
+      Object.assign(new Parent(), { Id: parent.Id, Children: [Object.assign(new Child(), { Label: "stale" })] }),
+      new Where("Id", eq, -1),
+    );
+    expect(updated.rowsAffected).toBe(0);
+    expect((await collectAsync(childrenRepo.read()))[0]?.Label).toBe("stale");
+  });
+
+  it("two-argument update on ICRUDRepository still writes", async () => {
+    const connection = await setup();
+    const namedRepo: ICRUDRepository<Named> = repo(Named, connection);
+    const created = await namedRepo.create(Object.assign(new Named(), { TypeName: "a" }));
+    created.TypeName = "b";
+    const updated = await namedRepo.update(created);
+    expect(updated.rowsAffected).toBe(1);
+    expect((await namedRepo.readSingleById(created.Id))?.TypeName).toBe("b");
   });
 
   it("delete strategy can skip children", async () => {

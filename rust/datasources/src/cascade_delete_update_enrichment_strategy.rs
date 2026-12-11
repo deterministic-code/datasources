@@ -26,7 +26,7 @@ impl<T: Entity> UpdateEnrichmentStrategy<T> for CascadeDeleteUpdateEnrichmentStr
         let clause = children_where(writer.as_ref(), enrichment, parent);
         let by_parent = predicate(&clause);
         for row in &existing {
-            writer.delete(row.clone(), by_parent).await?;
+            writer.delete(row.clone(), by_parent, None).await?;
         }
         create_children(writer.as_ref(), enrichment, parent).await
     }
@@ -55,7 +55,7 @@ impl<T: Entity> UpdateEnrichmentStrategy<T> for CascadeDeleteUpdateEnrichmentStr
         for row in &existing {
             let related = row.cell(&association.related).unwrap_or(Value::Null);
             let clause = link_where(association, &parent_key, &related);
-            writer.delete(row.clone(), Some(&clause)).await?;
+            writer.delete(row.clone(), Some(&clause), None).await?;
         }
         create_links(writer.as_ref(), enrichment, parent).await
     }

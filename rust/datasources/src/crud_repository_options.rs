@@ -8,6 +8,7 @@ pub struct CRUDRepositoryOptions {
     pub create_properties: Option<Vec<String>>,
     pub update_properties: Option<Vec<String>>,
     pub write: Option<Arc<dyn WriteEnrichmentStrategy>>,
+    pub require_one_row: bool,
     pub read: ReadonlyRepositoryMappingOptions,
 }
 
@@ -18,6 +19,7 @@ impl Clone for CRUDRepositoryOptions {
             create_properties: self.create_properties.clone(),
             update_properties: self.update_properties.clone(),
             write: self.write.clone(),
+            require_one_row: self.require_one_row,
             read: self.read.clone(),
         }
     }
@@ -30,6 +32,7 @@ impl Default for CRUDRepositoryOptions {
             create_properties: None,
             update_properties: None,
             write: None,
+            require_one_row: false,
             read: ReadonlyRepositoryMappingOptions::default(),
         }
     }

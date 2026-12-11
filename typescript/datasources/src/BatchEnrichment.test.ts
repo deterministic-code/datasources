@@ -358,7 +358,15 @@ class CountingCRUDRepository<T extends object> extends CountingRepository<T> imp
   }
 
   create = (item: T) => this.crud.create(item);
-  update = (item: T, byWhere?: Parameters<ICRUDRepository<T>["update"]>[1]) => this.crud.update(item, byWhere);
-  delete = (item: T, byWhere?: Parameters<ICRUDRepository<T>["delete"]>[1]) => this.crud.delete(item, byWhere);
+  update = (
+    item: T,
+    byWhere?: Parameters<ICRUDRepository<T>["update"]>[1],
+    options?: Parameters<ICRUDRepository<T>["update"]>[2],
+  ) => this.crud.update(item, byWhere, options);
+  delete = (
+    item: T,
+    byWhere?: Parameters<ICRUDRepository<T>["delete"]>[1],
+    options?: Parameters<ICRUDRepository<T>["delete"]>[2],
+  ) => this.crud.delete(item, byWhere, options);
   readSingleById = (id: Parameters<ICRUDRepository<T>["readSingleById"]>[0]) => this.crud.readSingleById(id);
 }

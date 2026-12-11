@@ -1994,6 +1994,12 @@ types:
     expect(textOf(rust, "contacts-repository.rs")).toContain("pub struct ContactsRepository");
     expect(textOf(rust, "contacts-repository.rs")).toContain("pub fn contacts_row_repository");
     expect(textOf(rust, "contacts-repository.rs")).toContain("pub fn options");
+    expect(textOf(rust, "contacts-repository.rs")).toContain(
+      "pub async fn update(&self, item: Contact, by_where: Option<&dyn IWhere>) -> Result<Response>",
+    );
+    expect(textOf(rust, "contacts-repository.rs")).toContain(
+      "pub async fn delete(&self, item: Contact, by_where: Option<&dyn IWhere>) -> Result<Response>",
+    );
     expect(textOf(rust, "mod.rs")).toContain('#[path = "contacts-repository.rs"]');
     expect(textOf(rust, "mod.rs")).toContain("pub mod contacts_repository;");
     expect(textOf(rust, "mod.rs")).toContain('#[path = "repository-registry.rs"]');

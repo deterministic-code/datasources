@@ -36,10 +36,10 @@ public sealed class MockRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T
         return Task.FromResult(item);
     }
 
-    public Task<Response> Update(T item, IWhere? byWhere = null) =>
+    public Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) =>
         UpdateError is not null ? throw UpdateError : Task.FromResult(new Response(Value.Null.Instance, 1));
 
-    public Task<Response> Delete(T item, IWhere? byWhere = null) =>
+    public Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) =>
         DeleteError is not null ? throw DeleteError : Task.FromResult(new Response(Value.Null.Instance, 1));
 
     public Task<T?> ReadSingleById(Value id) => ReadSingle();

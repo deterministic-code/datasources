@@ -794,7 +794,7 @@ pub async fn run(
             } => {
                 let updated_row_2 = domain_record(&update_by.row, &spec.type_spec.mappings);
                 let by_where = where_of(&mapping, &update_by.where_clause);
-                let response = ICRUDRepository::update(&repo, updated_row_2, Some(&by_where))
+                let response = ICRUDRepository::update(&repo, updated_row_2, Some(&by_where), None)
                     .await
                     .unwrap();
                 assert_affected(
@@ -821,7 +821,7 @@ pub async fn run(
                 ..
             } => {
                 let by_where = where_of(&mapping, &delete_by.where_clause);
-                let response = ICRUDRepository::delete(&repo, Row::new(), Some(&by_where))
+                let response = ICRUDRepository::delete(&repo, Row::new(), Some(&by_where), None)
                     .await
                     .unwrap();
                 assert_affected(

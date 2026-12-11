@@ -2,7 +2,8 @@ use crate::command::SqliteCommand;
 use crate::connection::SqliteConnection;
 use datasources::{
     eq, Casing, ChangeCasingMapper, Command, Connection, CRUDRepository, CRUDRepositoryOptions,
-    DatasourceError, DictionaryMapper, Native, Row, Schema, SchemaColumn, Value, Where,
+    CRUDWriteOptions, DatasourceError, DictionaryMapper, ICRUDRepository, Native, Row, Schema,
+    SchemaColumn, Value, Where,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -96,7 +97,13 @@ impl AccountsService {
         }
         let clause = Where::binary("Id", eq, item.get("Id").expect("Id").clone())
             .and("Version", eq, expected);
-        let response = self.repository.update(item.clone(), Some(&clause)).await?;
+        let response = ICRUDRepository::update(
+            &self.repository,
+            item.clone(),
+            Some(&clause),
+            Some(&CRUDWriteOptions::require_one_row()),
+        )
+        .await?;
         if response.rows_affected != 1 {
             return Err(DatasourceError::message(format!(
                 "Update affected {} rows",
@@ -112,7 +119,13 @@ impl AccountsService {
             eq,
             item.get("Version").expect("Version").clone(),
         );
-        let response = self.repository.delete(item.clone(), Some(&clause)).await?;
+        let response = ICRUDRepository::delete(
+            &self.repository,
+            item.clone(),
+            Some(&clause),
+            Some(&CRUDWriteOptions::require_one_row()),
+        )
+        .await?;
         if response.rows_affected != 1 {
             return Err(DatasourceError::message(format!(
                 "Delete affected {} rows",
@@ -136,7 +149,13 @@ impl StampsService {
         let expected = item.get("Version").expect("Version").clone();
         let clause = Where::binary("Id", eq, item.get("Id").expect("Id").clone())
             .and("Version", eq, expected);
-        let response = self.repository.update(item.clone(), Some(&clause)).await?;
+        let response = ICRUDRepository::update(
+            &self.repository,
+            item.clone(),
+            Some(&clause),
+            Some(&CRUDWriteOptions::require_one_row()),
+        )
+        .await?;
         if response.rows_affected != 1 {
             return Err(DatasourceError::message(format!(
                 "Update affected {} rows",

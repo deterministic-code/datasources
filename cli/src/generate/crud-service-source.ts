@@ -256,7 +256,7 @@ const csharpItemKeyedUpdate = (options: CrudSourceOptions): string[] => {
   return [
     `        var expected = item.${token.property};`,
     ...increment,
-    `        var response = await repository.Update(item, ${occWhereCs(options, "expected")});`,
+    `        var response = await repository.Update(item, ${occWhereCs(options, "expected")}, new CRUDWriteOptions { RequireOneRow = true });`,
     '        return response.RowsAffected == 1 ? response : throw new DatasourceException($"Update affected {response.RowsAffected} rows");',
   ];
 };
@@ -265,7 +265,7 @@ const csharpItemKeyedDelete = (options: CrudSourceOptions): string[] => {
   const token = options.optimisticConcurrency;
   if (token === undefined) return ["        return await repository.Delete(item);"];
   return [
-    `        var response = await repository.Delete(item, ${occWhereCs(options, `item.${token.property}`)});`,
+    `        var response = await repository.Delete(item, ${occWhereCs(options, `item.${token.property}`)}, new CRUDWriteOptions { RequireOneRow = true });`,
     '        return response.RowsAffected == 1 ? response : throw new DatasourceException($"Delete affected {response.RowsAffected} rows");',
   ];
 };
@@ -360,7 +360,7 @@ const tsItemKeyedUpdate = (options: CrudSourceOptions): string[] => {
   return [
     `    const expected = item.${token.property};`,
     ...increment,
-    `    const response = await this.repository.update(item, ${occWhereTs(options, "expected")});`,
+    `    const response = await this.repository.update(item, ${occWhereTs(options, "expected")}, { requireOneRow: true });`,
     "    if (response.rowsAffected !== 1) throw new DatasourceError(`Update affected ${response.rowsAffected} rows`);",
     "    return response;",
   ];
@@ -370,7 +370,7 @@ const tsItemKeyedDelete = (options: CrudSourceOptions): string[] => {
   const token = options.optimisticConcurrency;
   if (token === undefined) return ["    return this.repository.delete(item);"];
   return [
-    `    const response = await this.repository.delete(item, ${occWhereTs(options, `item.${token.property}`)});`,
+    `    const response = await this.repository.delete(item, ${occWhereTs(options, `item.${token.property}`)}, { requireOneRow: true });`,
     "    if (response.rowsAffected !== 1) throw new DatasourceError(`Delete affected ${response.rowsAffected} rows`);",
     "    return response;",
   ];
@@ -463,13 +463,13 @@ const tsGetOrWrite = (options: CrudSourceOptions, query: string): string[] => {
 
 const rustItemKeyedUpdate = (options: CrudSourceOptions): string[] => {
   const token = options.optimisticConcurrency;
-  if (token === undefined) return ["        self.repository.update(item.clone(), None).await"];
+  if (token === undefined) return ["        self.repository.update(item.clone(), None, None).await"];
   const increment = token.increment ? [`        item.${token.property} += 1;`] : [];
   return [
     `        let expected = item.${token.property}.clone();`,
     ...increment,
     `        let clause = ${occWhereRs(options, "expected")};`,
-    "        let response = self.repository.update(item.clone(), Some(&clause)).await?;",
+    "        let response = self.repository.update(item.clone(), Some(&clause), Some(&CRUDWriteOptions { require_one_row: true })).await?;",
     "        if response.rows_affected != 1 {",
     '            return Err(DatasourceError::message(format!("Update affected {} rows", response.rows_affected)));',
     "        }",
@@ -479,10 +479,10 @@ const rustItemKeyedUpdate = (options: CrudSourceOptions): string[] => {
 
 const rustItemKeyedDelete = (options: CrudSourceOptions): string[] => {
   const token = options.optimisticConcurrency;
-  if (token === undefined) return ["        self.repository.delete(item.clone(), None).await"];
+  if (token === undefined) return ["        self.repository.delete(item.clone(), None, None).await"];
   return [
     `        let clause = ${occWhereRs(options, `item.${token.property}`)};`,
-    "        let response = self.repository.delete(item.clone(), Some(&clause)).await?;",
+    "        let response = self.repository.delete(item.clone(), Some(&clause), Some(&CRUDWriteOptions { require_one_row: true })).await?;",
     "        if response.rows_affected != 1 {",
     '            return Err(DatasourceError::message(format!("Delete affected {} rows", response.rows_affected)));',
     "        }",
@@ -561,7 +561,7 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
       `        let _statement = UpdateStatement::new("${options.typeName}", &[${setParams}], Some(&clause));`,
       `        let mut item = self.repository.read_single_where(&clause, None).await?.unwrap_or_default();`,
       ...assigns,
-      "        self.repository.update(item.clone(), Some(&clause)).await",
+      "        self.repository.update(item.clone(), Some(&clause), None).await",
     ];
   }
   if (options.parsed.itemKeyed) return rustItemKeyedDelete(options);
@@ -569,7 +569,7 @@ const rustBody = (options: CrudSourceOptions, params: CrudParam[]): string[] => 
     `        let clause = ${where};`,
     `        let _statement = DeleteStatement::new("${options.typeName}", Some(&clause));`,
     `        let item = ${options.typeName}::default();`,
-    "        self.repository.delete(item.clone(), Some(&clause)).await",
+    "        self.repository.delete(item.clone(), Some(&clause), None).await",
   ];
 };
 

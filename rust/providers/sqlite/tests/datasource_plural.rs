@@ -67,8 +67,8 @@ async fn creates_using_dynamic_after_register() {
     created.insert("IsEnabled".into(), Value::Bool(true));
     let created = users.create(created).await.unwrap();
     let loaded: Option<Row> = users.read_single(None, None).await.unwrap();
-    let updated: Response = users.update(created.clone(), None).await.unwrap();
-    let deleted: Response = users.delete(created.clone(), None).await.unwrap();
+    let updated: Response = users.update(created.clone(), None, None).await.unwrap();
+    let deleted: Response = users.delete(created.clone(), None, None).await.unwrap();
     assert_eq!(
         matches!(created.get("Id"), Some(Value::Int(id)) if *id > 0),
         true
@@ -105,13 +105,13 @@ async fn writes_user_through_plural_name() {
         .try_collect::<Vec<_>>().await
         .unwrap();
     created.insert("Username".into(), Value::from("ada-v2"));
-    let updated = users_repo.update(created.clone(), None).await.unwrap();
+    let updated = users_repo.update(created.clone(), None, None).await.unwrap();
     let renamed = users_repo
         .read_single_by_id(created.get("Id").unwrap())
         .await
         .unwrap()
         .unwrap();
-    let removed = users_repo.delete(created.clone(), None).await.unwrap();
+    let removed = users_repo.delete(created.clone(), None, None).await.unwrap();
     let gone = users_repo
         .read_single_by_id(created.get("Id").unwrap())
         .await
