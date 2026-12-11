@@ -1464,8 +1464,7 @@ services: []
     expect(contactRs).not.toMatch(/update_properties = Some\(vec!\[[^\]]*contact_source_name/);
     expect(contactRs).toContain("for_connection(connection.as_ref())");
     expect(contactRs).toContain("pub struct ContactsRepository");
-    expect(contactRs).toContain("async fn read_single_where");
-    expect(contactRs).toContain("fn read_where");
+    expect(contactRs).toContain("datasources::forward_repository!(crud ContactsRepository, Contact);");
     expect(contactRs).not.toContain("ReadInput");
     expect(contactRs).toContain("pub address: AddressesRepository");
     expect(contactRs).toContain("pub phone: PhonesRepository");
@@ -2084,10 +2083,7 @@ types:
     expect(textOf(rust, "contacts-repository.rs")).toContain("pub fn contacts_row_repository");
     expect(textOf(rust, "contacts-repository.rs")).toContain("pub fn options");
     expect(textOf(rust, "contacts-repository.rs")).toContain(
-      "pub async fn update(&self, item: Contact, by_where: Option<&dyn IWhere>) -> Result<Response>",
-    );
-    expect(textOf(rust, "contacts-repository.rs")).toContain(
-      "pub async fn delete(&self, item: Contact, by_where: Option<&dyn IWhere>) -> Result<Response>",
+      "datasources::forward_repository!(crud ContactsRepository, Contact);",
     );
     expect(textOf(rust, "mod.rs")).toContain('#[path = "contacts-repository.rs"]');
     expect(textOf(rust, "mod.rs")).toContain("pub mod contacts_repository;");

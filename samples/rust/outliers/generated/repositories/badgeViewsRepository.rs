@@ -1,12 +1,9 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, CommandMiddleware, IdKey, Response, Stream};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
 use super::super::BadgeView;
 use super::badgeAliasesRepository::BadgeAliasesRepository;
 use super::badgeSettingsRepository::BadgeSettingsRepository;
 use super::badgeNodesRepository::BadgeNodesRepository;
-use std::any::TypeId;
 use std::collections::HashMap;
-use std::ops::Deref;
-use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct BadgeViewsRepository {
@@ -71,103 +68,18 @@ impl BadgeViewsRepository {
     }
 }
 
-impl Deref for BadgeViewsRepository {
-    type Target = CRUDRepository<BadgeView>;
-    fn deref(&self) -> &Self::Target {
-        self.inner.as_ref()
+impl Clone for BadgeViewsRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            badge_alias: self.badge_alias.clone(),
+            badge_setting: self.badge_setting.clone(),
+            badge_node: self.badge_node.clone(),
+        }
     }
 }
 
-impl EnrichmentVia<BadgeView> for &BadgeViewsRepository {
-    fn into_repos(
-        self,
-    ) -> (
-        Arc<dyn IReadonlyRepository<BadgeView>>,
-        Option<Arc<dyn ICRUDRepository<BadgeView>>>,
-    ) {
-        (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<BadgeView>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<BadgeView>>),
-        )
-    }
-}
-
-impl IRepository for BadgeViewsRepository {
-    fn entity_type(&self) -> TypeId {
-        IRepository::entity_type(self.inner.as_ref())
-    }
-
-    fn schema(&self) -> &Schema {
-        self.inner.schema()
-    }
-}
-
-#[async_trait]
-impl IReadonlyRepository<BadgeView> for BadgeViewsRepository {
-    fn to_crud(self: Arc<Self>) -> Option<Arc<dyn ICRUDRepository<BadgeView>>> {
-        Some(self)
-    }
-
-    async fn read_single(
-        &self,
-        query: Option<&dyn Statement>,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<BadgeView>> {
-        self.inner.as_ref().read_single(query, options).await
-    }
-
-    fn read<'a>(
-        &'a self,
-        query: Option<&'a dyn Statement>,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<BadgeView>> + Send + 'a>> {
-        IReadonlyRepository::read(self.inner.as_ref(), query, options)
-    }
-
-    async fn read_single_where(
-        &self,
-        clause: &dyn IWhere,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<BadgeView>> {
-        self.inner.as_ref().read_single_where(clause, options).await
-    }
-
-    fn read_where<'a>(
-        &'a self,
-        clause: &'a dyn IWhere,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<BadgeView>> + Send + 'a>> {
-        IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
-    }
-}
-
-#[async_trait]
-impl ICRUDRepository<BadgeView> for BadgeViewsRepository {
-    async fn create(&self, item: BadgeView) -> Result<BadgeView> {
-        self.inner.create(item).await
-    }
-
-    async fn update(&self, item: BadgeView, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn delete(&self, item: BadgeView, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<BadgeView>> {
-        self.inner.read_single_by_id(id).await
-    }
-
-    fn id_names(&self) -> Vec<String> {
-        self.inner.id_names()
-    }
-
-    fn add_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
-        self.inner.add_middleware(middleware)
-    }
-}
-
+datasources::forward_repository!(crud BadgeViewsRepository, BadgeView);
 pub fn badge_views_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let badge_alias = Arc::new(super::badgeAliasesRepository::badge_aliases_row_repository(Arc::clone(&connection))?);
         let badge_setting = Arc::new(super::badgeSettingsRepository::badge_settings_row_repository(Arc::clone(&connection))?);

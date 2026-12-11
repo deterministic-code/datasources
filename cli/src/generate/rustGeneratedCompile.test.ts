@@ -278,7 +278,7 @@ types: []
   it("two-argument update and delete compile when ICRUDRepository is in scope", async () => {
     const { texts, crateDir } = await generateCrate(yaml(entity("contact", idName())));
     expect(textOf(texts, "contactsRepository.rs")).toContain(
-      "pub async fn update(&self, item: Contact, by_where: Option<&dyn IWhere>) -> Result<Response>",
+      "datasources::forward_repository!(crud ContactsRepository, Contact);",
     );
     writeFileSync(
       join(crateDir, "src/lib.rs"),
@@ -321,7 +321,9 @@ async fn three_arg_dyn(
       ),
     );
     expect(textOf(texts, "contactsRepository.rs")).toContain("pub struct ContactsRepository");
-    expect(textOf(texts, "contactsRepository.rs")).toContain("async fn read_single_where");
+    expect(textOf(texts, "contactsRepository.rs")).toContain(
+      "datasources::forward_repository!(crud ContactsRepository, Contact);",
+    );
     expect(textOf(texts, "contactsRepository.rs")).not.toContain("ReadInput");
     expect(textOf(texts, "contactsRepository.rs")).toContain("pub address: AddressesRepository");
     expect(textOf(texts, "contactsRepository.rs")).toContain("Ok(Self { inner: Arc::new(repo), address })");
