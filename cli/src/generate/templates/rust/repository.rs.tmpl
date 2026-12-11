@@ -66,6 +66,16 @@ impl {{className}} {
         })
     }
 
+    fn cache_items(query: Option<&dyn Statement>) -> Vec<{{entityType}}> {
+        match query.and_then(|q| q.predicate()) {
+            Some(clause) => Self::cached()
+                .into_iter()
+                .filter(|item| Self::cache_matches_where(clause, item))
+                .collect(),
+            None => Self::cached(),
+        }
+    }
+
     pub fn read<'a>(
         &'a self,
         query: Option<&'a dyn Statement>,
@@ -128,6 +138,17 @@ impl {{className}} {
     }
 }
 
+impl Clone for {{className}} {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+{{#child}}
+            {{field}}: self.{{field}}.clone(),
+{{/child}}
+        }
+    }
+}
+
 impl Deref for {{className}} {
     type Target = {{#readonly}}ReadonlyRepository{{/readonly}}{{^readonly}}CRUDRepository{{/readonly}}<{{entityType}}>;
     fn deref(&self) -> &Self::Target {
@@ -143,8 +164,8 @@ impl EnrichmentVia<{{entityType}}> for &{{className}} {
         Option<Arc<dyn ICRUDRepository<{{entityType}}>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<{{entityType}}>>,
-            {{#readonly}}None{{/readonly}}{{^readonly}}Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<{{entityType}}>>){{/readonly}},
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<{{entityType}}>>,
+            {{#readonly}}None{{/readonly}}{{^readonly}}Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<{{entityType}}>>){{/readonly}},
         )
     }
 }
@@ -170,8 +191,8 @@ impl IReadonlyRepository<{{entityType}}> for {{className}} {
         query: Option<&dyn Statement>,
         options: Option<&ReadonlyRepositoryMappingOptions>,
     ) -> Result<Option<{{entityType}}>> {
-        {{#cache}}let _ = (query, options);
-        Ok(Self::cached().into_iter().next()){{/cache}}{{^cache}}self.inner.as_ref().read_single(query, options).await{{/cache}}
+        {{#cache}}let _ = options;
+        Ok(Self::cache_items(query).into_iter().next()){{/cache}}{{^cache}}self.inner.as_ref().read_single(query, options).await{{/cache}}
     }
 
     fn read<'a>(
@@ -179,8 +200,8 @@ impl IReadonlyRepository<{{entityType}}> for {{className}} {
         query: Option<&'a dyn Statement>,
         options: Option<&'a ReadonlyRepositoryMappingOptions>,
     ) -> Pin<Box<dyn Stream<Item = Result<{{entityType}}>> + Send + 'a>> {
-        {{#cache}}let _ = (query, options);
-        Self::cache_read(Self::cached()){{/cache}}{{^cache}}IReadonlyRepository::read(self.inner.as_ref(), query, options){{/cache}}
+        {{#cache}}let _ = options;
+        Self::cache_read(Self::cache_items(query)){{/cache}}{{^cache}}IReadonlyRepository::read(self.inner.as_ref(), query, options){{/cache}}
     }
 
     async fn read_single_where(

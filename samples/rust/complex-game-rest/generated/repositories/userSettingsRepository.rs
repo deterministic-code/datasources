@@ -90,6 +90,14 @@ impl UserSettingsRepository {
     }
 }
 
+impl Clone for UserSettingsRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
 impl Deref for UserSettingsRepository {
     type Target = CRUDRepository<UserSetting>;
     fn deref(&self) -> &Self::Target {
@@ -105,8 +113,8 @@ impl EnrichmentVia<UserSetting> for &UserSettingsRepository {
         Option<Arc<dyn ICRUDRepository<UserSetting>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<UserSetting>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<UserSetting>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<UserSetting>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<UserSetting>>),
         )
     }
 }
@@ -159,6 +167,7 @@ impl IReadonlyRepository<UserSetting> for UserSettingsRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<UserSetting> for UserSettingsRepository {

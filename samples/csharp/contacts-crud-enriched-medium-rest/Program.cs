@@ -166,6 +166,14 @@ if (zeroed?.Addresses[0].Latitude != 0 || zeroed.Addresses[0].LabelNote != ""
 var connection = await ds.CreateConnection();
 if (!connection.IsOpen) await connection.Open();
 var addressTypes = new AddressTypesRepository(connection);
+{
+    var names = new List<string>();
+    await foreach (var row in addressTypes.Read()) names.Add(row.Name);
+    names.Sort();
+    if (string.Join(",", names) != "Home,Work") throw new InvalidOperationException("address types cache");
+    var home = await addressTypes.ReadSingle(new Where(new Datasources.Operator.Equals("Name", "Home")));
+    if (home?.Name != "Home") throw new InvalidOperationException("address types where");
+}
 var phoneTypes = new PhoneTypesRepository(connection);
 var contactSources = new ContactSourcesRepository(connection);
 var addressesBulk = new BulkCRUDRepository<Address>(connection, AddressesRepository.Options(connection), new BatchCommandIBulkWriteStrategy<Address>());

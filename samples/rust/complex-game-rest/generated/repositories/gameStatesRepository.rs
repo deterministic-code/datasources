@@ -90,6 +90,14 @@ impl GameStatesRepository {
     }
 }
 
+impl Clone for GameStatesRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
 impl Deref for GameStatesRepository {
     type Target = CRUDRepository<GameState>;
     fn deref(&self) -> &Self::Target {
@@ -105,8 +113,8 @@ impl EnrichmentVia<GameState> for &GameStatesRepository {
         Option<Arc<dyn ICRUDRepository<GameState>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<GameState>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<GameState>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<GameState>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<GameState>>),
         )
     }
 }
@@ -159,6 +167,7 @@ impl IReadonlyRepository<GameState> for GameStatesRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<GameState> for GameStatesRepository {

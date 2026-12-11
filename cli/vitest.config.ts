@@ -13,12 +13,14 @@ export default defineConfig({
     },
   },
   test: {
+    exclude: ["**/node_modules/**", "**/dist/**", "**/*.integration.test.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary"],
       include: ["src/**/*.ts"],
       exclude: [
         "src/**/*.test.ts",
+        "src/**/*.integration.test.ts",
         "src/main.ts",
         "src/index.ts",
         "src/io.ts",

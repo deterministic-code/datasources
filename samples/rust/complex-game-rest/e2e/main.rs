@@ -19,6 +19,27 @@ async fn main() -> Result<()> {
         .read_single_where(&Where::new(Operator::equals("name", "Manual")), None)
         .await?
         .ok_or_else(|| DatasourceError::message("source"))?;
+    {
+        let mut names = ds
+            .address_types()
+            .read(None, None)
+            .try_collect::<Vec<_>>()
+            .await?
+            .into_iter()
+            .map(|row| row.name)
+            .collect::<Vec<_>>();
+        names.sort();
+        if names != ["Home".to_string(), "Work".to_string()] {
+            return Err(DatasourceError::message("address types cache"));
+        }
+        let home = ds
+            .address_types()
+            .read_single_where(&Where::new(Operator::equals("name", "Home")), None)
+            .await?;
+        if home.as_ref().map(|row| row.name.as_str()) != Some("Home") {
+            return Err(DatasourceError::message("address types where"));
+        }
+    }
 
     let user = call(&api, "POST", "/users", Some(json(&[
         ("username", Value::String("ada".into())),

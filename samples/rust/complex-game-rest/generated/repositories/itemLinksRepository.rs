@@ -87,6 +87,14 @@ impl ItemLinksRepository {
     }
 }
 
+impl Clone for ItemLinksRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
 impl Deref for ItemLinksRepository {
     type Target = CRUDRepository<ItemLink>;
     fn deref(&self) -> &Self::Target {
@@ -102,8 +110,8 @@ impl EnrichmentVia<ItemLink> for &ItemLinksRepository {
         Option<Arc<dyn ICRUDRepository<ItemLink>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<ItemLink>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<ItemLink>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<ItemLink>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<ItemLink>>),
         )
     }
 }
@@ -156,6 +164,7 @@ impl IReadonlyRepository<ItemLink> for ItemLinksRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<ItemLink> for ItemLinksRepository {

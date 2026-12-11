@@ -135,6 +135,15 @@ describe("ExpressionEvaluator", () => {
     ).toBe(true);
     expect(evaluator.evaluate(new Where(new Operator.Not(new Operator.Equals("id", 1))), row)).toBe(false);
     expect(evaluator.evaluate(new Where(new Operator.In("id", [1, 2])), row)).toBe(true);
+    expect(evaluator.evaluate(new Where(new Operator.In("id", ["1", 2])), row)).toBe(true);
+    expect(evaluator.evaluate(new Where(new Operator.Equals("id", "1")), row)).toBe(true);
+    expect(evaluator.evaluate(new Where(new Operator.Equals("id", 1n)), row)).toBe(true);
+    expect(evaluator.evaluate(new Where(new Operator.Equals("id", 1.5)), row)).toBe(false);
+    expect(evaluator.evaluate(new Where(new Operator.Equals("id", "x")), row)).toBe(false);
+    expect(evaluator.evaluate(new Where(new Operator.Equals("name", 1)), row)).toBe(false);
+    expect(evaluator.evaluate(new Where(new Operator.Equals("id", "-1")), row)).toBe(false);
+    expect(evaluator.evaluate(new Where(new Operator.Equals(new Literal(-1), new Literal("-1"))), row)).toBe(true);
+    expect(evaluator.evaluate(new Where(new Operator.NotEquals("id", "1")), row)).toBe(false);
     expect(evaluator.evaluate(new Where(new Operator.Equals(new Literal(1), new Literal(1))), row)).toBe(true);
     expect(evaluator.evaluate(new Where(new Operator.Equals(new Literal(1), new Literal(0))), row)).toBe(false);
     expect(() => evaluator.evaluate(new WhereText("id = 1"), row)).toThrow("text where is not evaluable");

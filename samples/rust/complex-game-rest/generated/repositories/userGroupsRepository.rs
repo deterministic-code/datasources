@@ -87,6 +87,14 @@ impl UserGroupsRepository {
     }
 }
 
+impl Clone for UserGroupsRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
 impl Deref for UserGroupsRepository {
     type Target = CRUDRepository<UserGroup>;
     fn deref(&self) -> &Self::Target {
@@ -102,8 +110,8 @@ impl EnrichmentVia<UserGroup> for &UserGroupsRepository {
         Option<Arc<dyn ICRUDRepository<UserGroup>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<UserGroup>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<UserGroup>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<UserGroup>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<UserGroup>>),
         )
     }
 }
@@ -156,6 +164,7 @@ impl IReadonlyRepository<UserGroup> for UserGroupsRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<UserGroup> for UserGroupsRepository {

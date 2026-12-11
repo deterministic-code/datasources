@@ -43,7 +43,21 @@ const wild = (text: string, pattern: string): boolean => {
 const between = (value: Scalar, low: Scalar, high: Scalar): boolean =>
   value === null || low === null || high === null ? false : compare(value, low) >= 0 && compare(value, high) <= 0;
 
-const equal = (left: Scalar, right: Scalar): boolean => left === right;
+const integer = (value: Scalar): bigint | undefined =>
+  typeof value === "bigint"
+    ? value
+    : typeof value === "number" && Number.isInteger(value)
+      ? BigInt(value)
+      : typeof value === "string" && /^-?\d+$/.test(value)
+        ? BigInt(value)
+        : undefined;
+
+const equal = (left: Scalar, right: Scalar): boolean => {
+  if (left === right) return true;
+  const a = integer(left);
+  const b = integer(right);
+  return a !== undefined && b !== undefined && a === b;
+};
 
 const compare = (left: Scalar, right: Scalar): number =>
   typeof left === "number" && typeof right === "number"

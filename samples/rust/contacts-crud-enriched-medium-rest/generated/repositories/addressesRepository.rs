@@ -212,6 +212,15 @@ impl AddressesRepository {
     }
 }
 
+impl Clone for AddressesRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            address_type: self.address_type.clone(),
+        }
+    }
+}
+
 impl Deref for AddressesRepository {
     type Target = CRUDRepository<Address>;
     fn deref(&self) -> &Self::Target {
@@ -227,8 +236,8 @@ impl EnrichmentVia<Address> for &AddressesRepository {
         Option<Arc<dyn ICRUDRepository<Address>>>,
     ) {
         (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<Address>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<Address>>),
+            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<Address>>,
+            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<Address>>),
         )
     }
 }
@@ -281,6 +290,7 @@ impl IReadonlyRepository<Address> for AddressesRepository {
         IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
     }
 }
+
 
 #[async_trait]
 impl ICRUDRepository<Address> for AddressesRepository {

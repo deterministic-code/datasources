@@ -437,6 +437,25 @@ async fn main() -> Result<()> {
         connection.open().await?;
     }
     let address_types = repositories::addressTypesRepository::AddressTypesRepository::new(Arc::clone(&connection))?;
+    {
+        let mut names = address_types
+            .read(None, None)
+            .try_collect::<Vec<_>>()
+            .await?
+            .into_iter()
+            .map(|row| row.name)
+            .collect::<Vec<_>>();
+        names.sort();
+        if names != ["Home".to_string(), "Work".to_string()] {
+            return Err(DatasourceError::message("address types cache"));
+        }
+        let home = address_types
+            .read_single_where(&Where::new(Operator::equals("name", "Home")), None)
+            .await?;
+        if home.as_ref().map(|row| row.name.as_str()) != Some("Home") {
+            return Err(DatasourceError::message("address types where"));
+        }
+    }
     let phone_types = repositories::phoneTypesRepository::PhoneTypesRepository::new(Arc::clone(&connection))?;
     let contact_sources = repositories::contactSourcesRepository::ContactSourcesRepository::new(Arc::clone(&connection))?;
     let mut addresses_bulk = BulkCRUDRepository::with_strategy(
