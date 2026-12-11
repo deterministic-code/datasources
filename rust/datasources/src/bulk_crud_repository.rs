@@ -4,7 +4,6 @@ use crate::connection::Connection;
 use crate::crud_repository::CRUDRepository;
 use crate::entity::Entity;
 use crate::crud_repository_options::CRUDRepositoryOptions;
-use crate::load_level_order_readonly_enrichment_strategy::LoadLevelOrderReadonlyEnrichmentStrategy;
 use crate::enrichment_via::EnrichmentVia;
 use crate::i_repository::IRepository;
 use crate::i_unit_of_work::IUnitOfWork;
@@ -17,7 +16,6 @@ use crate::response::Response;
 use crate::result::Result;
 use crate::row::Row;
 use crate::single_command_i_bulk_write_strategy::SingleCommandIBulkWriteStrategy;
-use crate::stored_enrichment::StoredEnrichment;
 use crate::unit_of_work_transaction::UnitOfWorkTransaction;
 use crate::write_enrichment_strategy::WriteEnrichmentStrategy;
 use crate::write_mode::WriteMode;
@@ -71,20 +69,22 @@ impl BulkCRUDRepository {
         via: impl EnrichmentVia<TRelated>,
         strategy: Option<Arc<dyn ReadonlyEnrichmentStrategy<Row, TRelated>>>,
     ) -> &mut Self {
-        let strategy = strategy.unwrap_or_else(|| Arc::new(LoadLevelOrderReadonlyEnrichmentStrategy::new()));
         let persist_bulk = via.bulk_repo();
         let (via, persist) = via.into_repos();
-        self.crud
-            .enrichments
-            .lock()
-            .expect("enrichments")
-            .push(StoredEnrichment::direct_bulk(
-                enrichment,
-                via,
-                persist,
-                persist_bulk,
-                strategy,
-            ));
+        self.crud.engine.add_persist(crate::row_persist::PersistSpec::children(
+            enrichment.clone(),
+            Arc::clone(&via),
+            persist.clone(),
+            persist_bulk.clone(),
+        ));
+        crate::readonly_repository::install_direct(
+            &self.crud.readonly,
+            enrichment,
+            via,
+            persist,
+            persist_bulk,
+            strategy,
+        );
         self
     }
 
@@ -123,7 +123,7 @@ impl BulkCRUDRepository {
     pub async fn create_bulk(&self, items: &mut [Row]) -> Result<Vec<Row>> {
         Self::in_transaction(
             self.use_transaction || !items.is_empty(),
-            Arc::clone(&self.crud.connection),
+            Arc::clone(&self.crud.read.connection),
             || async {
                 self.strategy.create(items).await?;
                 if self.strategy.persist_children() {
@@ -149,7 +149,7 @@ impl BulkCRUDRepository {
     ) -> Result<Response> {
         let response = Self::in_transaction(
             self.use_transaction,
-            Arc::clone(&self.crud.connection),
+            Arc::clone(&self.crud.read.connection),
             || self.strategy.update(items, by_where),
         )
         .await?;
@@ -173,7 +173,7 @@ impl BulkCRUDRepository {
     ) -> Result<Response> {
         let response = Self::in_transaction(
             self.use_transaction,
-            Arc::clone(&self.crud.connection),
+            Arc::clone(&self.crud.read.connection),
             || self.strategy.delete(items, by_where),
         )
         .await?;

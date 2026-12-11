@@ -6,12 +6,37 @@ use crate::row::Row;
 use crate::schema::Schema;
 use crate::write_mode::WriteMode;
 use async_trait::async_trait;
+use std::any::Any;
 use std::collections::HashSet;
+
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum WriteKind {
+    Custom,
+    Shared,
+    Tree,
+    Graph,
+}
 
 #[async_trait]
 pub trait WriteEnrichmentStrategy<T: Entity = Row>: Send + Sync {
     fn use_transaction(&self) -> bool {
         false
+    }
+
+    #[doc(hidden)]
+    fn write_kind(&self) -> WriteKind {
+        WriteKind::Custom
+    }
+
+    #[doc(hidden)]
+    fn skip_unloaded(&self) -> bool {
+        false
+    }
+
+    #[doc(hidden)]
+    fn as_write_any(&self) -> Option<&dyn Any> {
+        None
     }
 
     async fn persist(

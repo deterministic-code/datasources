@@ -127,7 +127,7 @@ pub fn set_one_on_struct<T: SchemaObject, R: SchemaObject>(item: &T, name: &str,
 
 pub(crate) fn hydrate_nested_payloads<T: SchemaObject>(item: &mut T, row: &Row) -> Result<()> {
     for field in struct_fields(T::SHAPE)? {
-        if !matches!(field.shape().def, Def::List(_) | Def::Map(_)) {
+        if is_column(field.shape()) || !matches!(field.shape().def, Def::List(_) | Def::Map(_)) {
             continue;
         }
         if let Some(cell) = row.get(field.name) {
@@ -423,6 +423,7 @@ fn set_map_value<'a>(
 mod tests {
     use super::*;
     use crate::converters::SchemaObject;
+    use crate::entity::Entity;
     use facet::Facet;
 
     #[derive(Clone, Debug, Default, PartialEq, Facet)]
@@ -600,7 +601,7 @@ mod tests {
 
     #[test]
     fn list_fill_keeps_optional_datetime_on_the_parent() {
-        use crate::entity::assign_related;
+        use crate::entity::Entity;
 
         let finished = chrono::DateTime::parse_from_rfc3339("2026-11-12T02:10:13.828Z")
             .unwrap()
@@ -610,8 +611,7 @@ mod tests {
             finished: Some(finished),
             ..Play::default()
         };
-        assign_related(
-            &mut play,
+        play.set_related(
             "states",
             vec![Kid {
                 id: 1,
@@ -628,8 +628,7 @@ mod tests {
             id: 4,
             ..Play::default()
         };
-        assign_related(
-            &mut open,
+        open.set_related(
             "states",
             vec![Kid {
                 id: 1,
@@ -644,7 +643,7 @@ mod tests {
 
     #[test]
     fn set_related_keeps_option_list_fields() {
-        use crate::entity::{assign_related, Entity};
+        use crate::entity::Entity;
 
         let house = House {
             kids: vec![Kid {
@@ -657,7 +656,7 @@ mod tests {
         let collected = house.related::<Kid>("kids");
         assert_eq!(collected[0].extra.as_deref(), Some("Room 12"));
         let mut dest = House::default();
-        assign_related(&mut dest, "kids", collected).unwrap();
+        dest.set_related("kids", collected).unwrap();
         assert_eq!(dest.kids[0].extra.as_deref(), Some("Room 12"));
         let enrichment = crate::Enrichment::new(
             "kids",
@@ -684,6 +683,35 @@ mod tests {
             )
             .unwrap();
         assert_eq!(dest.kids[0].extra.as_deref(), Some("Room 12"));
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Facet)]
+    struct Versioned {
+        id: i64,
+        version: Vec<u8>,
+        kids: Vec<Kid>,
+    }
+
+    impl SchemaObject for Versioned {}
+
+    #[test]
+    fn hydrate_keeps_version_bytes_when_children_are_filled() {
+        let row = Row::from([
+            ("id".into(), Value::Int(7)),
+            ("version".into(), Value::Binary(vec![9, 8, 7])),
+            (
+                "kids".into(),
+                encode_rows(&[Row::from([
+                    ("id".into(), Value::Int(3)),
+                    ("label".into(), Value::from("ada")),
+                ])]),
+            ),
+        ]);
+        let mut item = Versioned::object_converter().convert(&row).unwrap();
+        item.hydrate_from_row(&row).unwrap();
+        assert_eq!(item.version, vec![9, 8, 7]);
+        assert_eq!(item.kids.len(), 1);
+        assert_eq!(item.kids[0].label, "ada");
     }
 
     #[test]

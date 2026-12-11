@@ -4,53 +4,43 @@ use crate::connection::Connection;
 use crate::crud_repository_builder::{write_statements, CRUDRepositoryBuilder};
 use crate::crud_repository_options::CRUDRepositoryOptions;
 use crate::crud_write_options::CRUDWriteOptions;
-use crate::crud_repository_statements::CRUDRepositoryStatements;
-use crate::datasource_error::DatasourceError;
-use crate::entity::Entity;
-use crate::load_level_order_readonly_enrichment_strategy::LoadLevelOrderReadonlyEnrichmentStrategy;
-use crate::converters::SchemaObject;
 use crate::default_write_enrichment_strategy::DefaultWriteEnrichmentStrategy;
+use crate::entity::Entity;
+use crate::converters::SchemaObject;
 use crate::enrichment_via::EnrichmentVia;
 use crate::i_repository::IRepository;
-use crate::i_unit_of_work::IUnitOfWork;
 use crate::IWhere;
 use crate::id_key::IdKey;
-use crate::parameter::Parameter;
 use crate::statement::Statement;
 use crate::readonly_enrichment_strategy::ReadonlyEnrichmentStrategy;
 use crate::readonly_repository::ReadonlyRepository;
-use crate::repository::{map_row, to_stored, ICRUDRepository, IReadonlyRepository};
+use crate::repository::{to_stored, ICRUDRepository, IReadonlyRepository};
 use crate::repository_tree::RepositoryTree;
 use crate::repository_tree_node::RepositoryTreeNode;
 use crate::response::Response;
 use crate::result::Result;
 use crate::row::Row;
-use crate::stored_enrichment::StoredEnrichment;
-use crate::stubs::StubRepository;
-use crate::unit_of_work_transaction::UnitOfWorkTransaction;
+use crate::row_persist::{CreateKind, PersistSpec};
 use crate::value::Value;
-use crate::write_enrichment_strategy::WriteEnrichmentStrategy;
+use crate::row_write::RowWrite;
+use crate::stubs::StubRepository;
+use crate::write_enrichment_strategy::{WriteEnrichmentStrategy, WriteKind};
 use crate::write_mode::WriteMode;
-use crate::{Expression, Literal, Operator, Where};
 use async_trait::async_trait;
 use futures_core::Stream;
-use futures_util::TryStreamExt;
 use std::any::TypeId;
+use std::collections::HashSet;
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 use std::pin::Pin;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 pub struct CRUDRepository<T: Entity = Row> {
     pub(crate) readonly: ReadonlyRepository<T>,
-    ids: Vec<String>,
-    create_properties: Option<Vec<String>>,
-    update_properties: Option<Vec<String>>,
-    crud_statements: CRUDRepositoryStatements,
+    pub(crate) engine: RowWrite,
     pub(crate) tree: RepositoryTree<T>,
     pub(crate) write: Arc<dyn WriteEnrichmentStrategy<T>>,
-    require_one_row: bool,
+    strategy: Option<Arc<dyn WriteEnrichmentStrategy<T>>>,
     entity: PhantomData<T>,
 }
 
@@ -67,7 +57,7 @@ impl CRUDRepository<Row> {
         let write = options.write.clone();
         let mut repo = Self::from_options(connection, options)?;
         if let Some(write) = write {
-            repo.write = write;
+            repo = repo.with_write(write);
         }
         Ok(repo)
     }
@@ -97,7 +87,7 @@ impl<T: Entity> CRUDRepository<T> {
 
     fn from_built(
         built: BuiltRepository,
-        crud_statements: CRUDRepositoryStatements,
+        crud_statements: crate::crud_repository_statements::CRUDRepositoryStatements,
         create_properties: Option<Vec<String>>,
         update_properties: Option<Vec<String>>,
         require_one_row: bool,
@@ -110,14 +100,11 @@ impl<T: Entity> CRUDRepository<T> {
         let readonly = ReadonlyRepository::from_built(built);
         let tree = tree_for(&readonly);
         Ok(Self {
+            engine: RowWrite::new(id, create_properties, update_properties, crud_statements, require_one_row),
             readonly,
-            crud_statements,
-            ids: id,
-            create_properties,
-            update_properties,
             tree,
-            write: Arc::new(DefaultWriteEnrichmentStrategy::<T>::default()),
-            require_one_row,
+            write: Arc::new(NoopWrite),
+            strategy: None,
             entity: PhantomData,
         })
     }
@@ -129,23 +116,47 @@ impl<T: Entity> CRUDRepository<T> {
 
     #[allow(dead_code)]
     pub(crate) fn memory_with(items: Vec<Row>, write: Option<Arc<dyn WriteEnrichmentStrategy<T>>>) -> Self {
-        let ids = vec!["id".into()];
         let readonly = ReadonlyRepository::memory(items);
         let tree = tree_for(&readonly);
-        Self {
+        let mut repo = Self {
             readonly,
-            crud_statements: CRUDRepositoryStatements::empty(),
-            ids,
-            create_properties: None,
-            update_properties: None,
+            engine: RowWrite::new(
+                vec!["id".into()],
+                None,
+                None,
+                crate::crud_repository_statements::CRUDRepositoryStatements::empty(),
+                false,
+            ),
             tree,
-            write: write.unwrap_or_else(|| Arc::new(DefaultWriteEnrichmentStrategy::<T>::default())),
-            require_one_row: false,
+            write: write.clone().unwrap_or_else(|| Arc::new(NoopWrite)),
+            strategy: None,
             entity: PhantomData,
+        };
+        if let Some(write) = write {
+            repo = repo.with_write(write);
         }
+        repo
     }
 
     pub fn with_write(mut self, write: Arc<dyn WriteEnrichmentStrategy<T>>) -> Self {
+        self.engine.use_transaction = write.use_transaction();
+        self.engine.skip_unloaded = write.skip_unloaded();
+        match write.write_kind() {
+            WriteKind::Tree => self.engine.create_kind = CreateKind::Tree,
+            WriteKind::Graph => {
+                self.engine.create_kind = CreateKind::Graph;
+                if let Some(any) = write.as_write_any() {
+                    if let Some(default) = any.downcast_ref::<DefaultWriteEnrichmentStrategy<T>>() {
+                        self.engine.graph_link = default.graph_writer();
+                    }
+                }
+            }
+            WriteKind::Custom => {
+                self.strategy = Some(Arc::clone(&write));
+                self.engine.engine_persist = false;
+            }
+            WriteKind::Shared => {}
+        }
         self.write = write;
         self
     }
@@ -156,13 +167,14 @@ impl<T: Entity> CRUDRepository<T> {
         via: impl EnrichmentVia<TRelated>,
         strategy: Option<Arc<dyn ReadonlyEnrichmentStrategy<T, TRelated>>>,
     ) -> &mut Self {
-        let strategy = strategy.unwrap_or_else(|| Arc::new(LoadLevelOrderReadonlyEnrichmentStrategy::new()));
         let (via, persist) = via.into_repos();
-        self.readonly
-            .enrichments
-            .lock()
-            .expect("enrichments")
-            .push(StoredEnrichment::direct(enrichment, via, persist, strategy));
+        self.engine.add_persist(PersistSpec::children(
+            enrichment.clone(),
+            Arc::clone(&via),
+            persist.clone(),
+            None,
+        ));
+        crate::readonly_repository::install_direct(&self.readonly, enrichment, via, persist, None, strategy);
         self
     }
 
@@ -173,13 +185,13 @@ impl<T: Entity> CRUDRepository<T> {
         link: Arc<dyn ICRUDRepository<TLink>>,
         strategy: Option<Arc<dyn ReadonlyEnrichmentStrategy<T, TRelated>>>,
     ) -> &mut Self {
-        let strategy = strategy.unwrap_or_else(|| Arc::new(LoadLevelOrderReadonlyEnrichmentStrategy::new()));
         let (via, _) = via.into_repos();
-        self.readonly
-            .enrichments
-            .lock()
-            .expect("enrichments")
-            .push(StoredEnrichment::linked(enrichment, via, link, strategy));
+        self.engine.add_persist(PersistSpec::linked(
+            enrichment.clone(),
+            Arc::clone(&via),
+            Arc::clone(&link),
+        ));
+        crate::readonly_repository::install_linked(&self.readonly, enrichment, via, link, strategy);
         self
     }
 
@@ -187,352 +199,23 @@ impl<T: Entity> CRUDRepository<T> {
         crate::push_middleware(&self.readonly, middleware);
     }
 
-    fn enriched(&self) -> bool {
-        self.readonly.enriched()
-    }
-
-    fn use_transaction(&self) -> bool {
-        self.write.use_transaction()
-    }
-
-    fn require_one(&self, options: Option<&CRUDWriteOptions>) -> bool {
-        options.map(|opts| opts.require_one_row).unwrap_or(false) || self.require_one_row
-    }
-
-    fn ensure_one_row(verb: &str, response: &Response) -> Result<()> {
-        if response.rows_affected == 1 {
-            Ok(())
-        } else {
-            Err(DatasourceError::message(format!(
-                "{verb} affected {} rows",
-                response.rows_affected
-            )))
-        }
-    }
-
-    async fn in_transaction<R, F, Fut>(
-        transactional: bool,
-        connection: Arc<dyn Connection>,
-        write: F,
-    ) -> Result<R>
-    where
-        F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = Result<R>>,
-    {
-        if !connection.is_open() {
-            connection.open().await?;
-        }
-        if !transactional {
-            return write().await;
-        }
-        let mut work = UnitOfWorkTransaction::new(connection);
-        work.begin().await?;
-        let result = write().await;
-        match &result {
-            Ok(_) => {
-                if let Err(error) = work.commit().await {
-                    work.abort().await?;
-                    return Err(error);
-                }
-            }
-            Err(_) => {
-                work.abort().await?;
-            }
-        }
-        result
-    }
-
-    async fn insert_parent(&self, item: &mut Row) -> Result<Row> {
-        if let Some(memory) = self.readonly.memory_items().cloned() {
-            let mut stored = self.without_enrichment(item);
-            let created = memory.insert(&mut stored);
-            if let [column] = self.ids.as_slice() {
-                if let Some(id) = created.get(column).filter(|id| **id != Value::Null) {
-                    item.insert(column.clone(), id.clone());
-                }
-            }
-            return Ok(item.clone());
-        }
-        let stored = item.clone();
-        self.execute_insert(&stored, item).await?;
-        Ok(item.clone())
-    }
-
-    async fn read_row_by_id(&self, id: &dyn IdKey) -> Result<Option<Row>> {
-        if let Some(memory) = self.readonly.memory_items() {
-            let mut row = memory.by_id(id)?;
-            if self.enriched() {
-                if let Some(item) = row.take() {
-                    return Ok(Some(item));
-                }
-            }
-            return Ok(row);
-        }
-        let record = self.id_record(id)?;
-        let clause = self.id_where(&record)?;
-        let row = self
-            .readonly
-            .read_rows(crate::readonly_repository::ReadQuery::clause(&clause), None, None)
-            .try_next()
-            .await?;
-        Ok(row)
-    }
-
-    fn params(&self, record: &Row, include_ids: bool) -> Result<Vec<Parameter>> {
-        self.fields(
-            record,
-            |key, _| {
-                let fallback = include_ids || !self.ids.iter().any(|id| id == key);
-                if include_ids {
-                    fallback
-                } else {
-                    listed(&self.update_properties, key, fallback)
-                }
-            },
-            include_ids,
-        )
-    }
-
     pub(crate) fn write_sources(&self) -> HashSet<String> {
-        self.write
-            .sources(&self.tree, &|name| self.readonly.column(name))
+        self.engine.write_sources(&self.readonly.read)
     }
 
-    fn insert_params(&self, record: &Row) -> Result<Vec<Parameter>> {
-        let extras = self.write_sources();
-        let fields = self.fields(
-            record,
-            |key, value| {
-                extras.contains(key)
-                    || (listed(&self.create_properties, key, true)
-                        && (!self.ids.iter().any(|id| id == key) || assigned(value)))
-            },
-            true,
-        )?;
-        self.distinct_columns(&fields)?;
-        Ok(fields)
-    }
-
-    fn distinct_columns(&self, fields: &[Parameter]) -> Result<()> {
-        let mut seen = HashSet::new();
-        for field in fields {
-            let column = self.readonly.column(&field.name);
-            if !seen.insert(column.clone()) {
-                return Err(DatasourceError::message(format!(
-                    "Column \"{column}\" is specified more than once"
-                )));
+    fn row_from(&self, item: &T) -> Result<Row> {
+        let mut row = to_stored(item)?;
+        for name in self.engine.persist_names() {
+            if !item.has(&name) {
+                continue;
             }
-        }
-        Ok(())
-    }
-
-    fn fields(
-        &self,
-        record: &Row,
-        include: impl Fn(&str, &Value) -> bool,
-        omit_null: bool,
-    ) -> Result<Vec<Parameter>> {
-        let columns = self.crud_statements.read_columns();
-        let extras = self.write_sources();
-        let mut pairs: Vec<_> = record
-            .iter()
-            .filter(|(key, value)| {
-                !(omit_null && matches!(value, Value::Null))
-                    && (extras.contains(*key)
-                        || include(key, value)
-                            && (columns.is_empty()
-                                || columns.iter().any(|name| {
-                                    name == *key || self.readonly.column(name) == **key
-                                }))
-                            && !self.write.destination(&self.tree, key))
-            })
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect();
-        pairs.sort_by(|left, right| left.0.cmp(&right.0));
-        pairs
-            .into_iter()
-            .map(|(name, value)| {
-                Ok(Parameter::new(
-                    name.clone(),
-                    self.readonly.cell(&name, &value, true)?,
-                ))
-            })
-            .collect()
-    }
-
-    fn id_where(&self, record: &Row) -> Result<Where> {
-        let children = self
-            .ids
-            .iter()
-            .map(|col| {
-                let value = record.get(col).ok_or_else(|| {
-                    DatasourceError::message(format!("Missing Id value \"{col}\""))
-                })?;
-                Ok(Expression::from(Operator::equals(
-                    col.clone(),
-                    value.clone(),
-                )))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        Ok(Where::new(and_all(children)))
-    }
-
-    fn reverse_convert(&self, item: &T) -> Result<Row> {
-        let row = to_stored(item)?;
-        match &self.readonly.row_converter {
-            Some(converter) => converter.reverse_convert(&row),
-            None => Ok(row),
-        }
-    }
-
-
-    async fn execute_insert(&self, stored: &Row, target: &mut Row) -> Result<Response> {
-        let record = self.readonly.reverse_convert(stored)?;
-        let fields = self.insert_params(&record)?;
-        let needs_id = self.ids.len() == 1 && !fields.iter().any(|field| field.name == self.ids[0]);
-        let statement = if needs_id {
-            let column = self.crud_statements.select_inserted_id(&self.ids[0]).column;
-            self.crud_statements.insert(&fields).returning(column)
-        } else {
-            self.crud_statements.insert(&fields)
-        };
-        let response = self
-            .readonly
-            .command()
-            .execute_statement(&statement, Some(statement.fields()))
-            .await?;
-        if needs_id {
-            let column = self.ids[0].clone();
-            let row = [(column.clone(), response.result.clone())]
-                .into_iter()
-                .collect();
-            self.write_inserted_id(target, row)?;
-        }
-        Ok(response)
-    }
-
-    fn write_inserted_id(&self, item: &mut Row, row: Row) -> Result<()> {
-        let column = self.ids[0].clone();
-        let cells = match &self.readonly.row_converter {
-            Some(converter) => converter.convert(&row)?,
-            None => row,
-        };
-        let mapped = self.readonly.object_converter.convert(&cells)?;
-        if let Some(value) = mapped.get(&column).filter(|value| **value != Value::Null) {
-            item.insert(column, value.clone());
-        }
-        Ok(())
-    }
-
-    fn id_value(&self, item: &Row) -> Value {
-        if self.ids.len() != 1 {
-            return Value::Null;
-        }
-        item.get(&self.ids[0]).cloned().unwrap_or(Value::Null)
-    }
-
-    fn without_enrichment(&self, item: &Row) -> Row {
-        let entries = self.readonly.enrichments.lock().expect("enrichments");
-        item.iter()
-            .filter(|(key, _)| {
-                !entries
-                    .iter()
-                    .any(|entry| entry.enrichment.destination_property == **key)
-            })
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect()
-    }
-
-    async fn save(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        if self.readonly.memory_items().is_some() {
-            let stored = self.without_enrichment(item);
-            return Ok(self.readonly.memory_items().expect("memory").save(&stored));
-        }
-        let record = self.readonly.reverse_convert(item)?;
-        let fields = self.params(&record, false)?;
-        self.distinct_columns(&fields)?;
-        if fields.is_empty() {
-            return Err(DatasourceError::message(
-                "Update requires at least one non-Id field",
-            ));
-        }
-        let owned;
-        let predicate: &dyn IWhere = match by_where {
-            Some(clause) => clause,
-            None => {
-                owned = self.id_where(&record)?;
-                &owned
+            let rows = item.payload(&name);
+            if rows.is_empty() && !matches!(item.cell(&name), Some(Value::Rows(_))) {
+                continue;
             }
-        };
-        let applied = by_where.is_none();
-        let statements = &self.crud_statements;
-        let statement = statements.update(&fields, predicate, &|name, value| {
-            self.readonly.cell(name, value, applied)
-        })?;
-        let parameters = statement.parameters();
-        self.readonly
-            .command()
-            .execute_statement(&statement, Some(&parameters))
-            .await
-    }
-
-    async fn remove(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        if let Some(memory) = self.readonly.memory_items() {
-            return Ok(memory.remove(item, by_where));
+            row.set_payload(&name, rows)?;
         }
-        let record = self.readonly.reverse_convert(item)?;
-        let owned;
-        let predicate: &dyn IWhere = match by_where {
-            Some(clause) => clause,
-            None => {
-                owned = self.id_where(&record)?;
-                &owned
-            }
-        };
-        let applied = by_where.is_none();
-        let statements = &self.crud_statements;
-        let statement = statements.delete(predicate, &|name, value| {
-            self.readonly.cell(name, value, applied)
-        })?;
-        let parameters = statement
-            .where_clause()
-            .map(|clause| clause.parameters())
-            .unwrap_or_default();
-        let parameters = if parameters.is_empty()
-            && crate::DefaultStatementTextRenderer::instance()
-                .render(&statement)
-                .contains('$')
-        {
-            self.params(&record, true)?
-        } else {
-            parameters
-        };
-        self.readonly
-            .command()
-            .execute_statement(&statement, Some(&parameters))
-            .await
-    }
-
-    fn id_record(&self, id: &dyn IdKey) -> Result<Row> {
-        if self.ids.is_empty() {
-            return Err(DatasourceError::message(
-                "ReadSingleById requires an Id column",
-            ));
-        }
-        match (id.as_value(), id.as_row()) {
-            (Some(value), _) if self.ids.len() == 1 => {
-                let mut row = Row::new();
-                row.insert(self.ids[0].clone(), value.clone());
-                Ok(row)
-            }
-            (Some(_), _) => Err(DatasourceError::message(
-                "Composite id requires a row keyed by each Id column",
-            )),
-            (_, Some(row)) => Ok(row.clone()),
-            _ => Err(DatasourceError::message(
-                "ReadSingleById requires an Id column",
-            )),
-        }
+        Ok(row)
     }
 
     pub async fn create(&self, item: T) -> Result<T> {
@@ -552,12 +235,7 @@ impl<T: Entity> CRUDRepository<T> {
     }
 
     async fn into_entity(&self, row: Row) -> Result<T> {
-        let source = row.clone();
-        let mut items = vec![map_row(row)?];
-        if self.enriched() {
-            self.readonly.fill(&mut items, Some(&[Some(source)])).await?;
-        }
-        Ok(items.pop().expect("mapped row"))
+        self.readonly.materialize_row(row).await
     }
 }
 
@@ -622,48 +300,35 @@ impl<T: Entity> IReadonlyRepository<T> for CRUDRepository<T> {
     ) -> Pin<Box<dyn Stream<Item = Result<T>> + Send + 'a>> {
         self.readonly.read_where(clause, options)
     }
+
+    async fn read_rows_where(&self, clause: &dyn IWhere) -> Result<Vec<Row>> {
+        self.readonly.read_rows_where(clause).await
+    }
+
+    async fn read_all_rows(&self) -> Result<Vec<Row>> {
+        self.readonly.read_all_rows().await
+    }
+
+    fn converted_properties(&self) -> Vec<String> {
+        self.readonly.converted_properties()
+    }
 }
 
 #[async_trait]
 impl<T: Entity> ICRUDRepository<T> for CRUDRepository<T> {
     async fn create(&self, item: T) -> Result<T> {
-        Self::in_transaction(
-            self.use_transaction(),
-            Arc::clone(&self.readonly.connection),
-            || async {
-                let mut item = Box::new(item);
-                let columns = self
-                    .write
-                    .mapped_sources(&self.tree, &|name| self.readonly.column(name));
-                let mut row = self
-                    .write
-                    .lookup_row(
-                        &self.tree,
-                        &mut *item,
-                        self.readonly.schema(),
-                        T::object_converter(),
-                        self.readonly.row_converter.as_ref(),
-                        columns,
-                    )
-                    .await?;
-                let created = self.insert_parent(&mut row).await?;
-                copy_cells(&created, &mut *item, &self.ids)?;
-                if !self.enriched() {
-                    return Ok(*item);
-                }
-                self.write
-                    .persist(&self.tree, std::slice::from_mut(&mut *item), WriteMode::Create)
-                    .await?;
-                let id = self.id_value(&created);
-                if self.ids.len() == 1 && !matches!(id, Value::Null) {
-                    if let Some(row) = self.read_row_by_id(&id).await? {
-                        return self.into_entity(row).await;
-                    }
-                }
-                Ok(*item)
-            },
-        )
-        .await
+        let mut row = self.row_from(&item)?;
+        if let Some(strategy) = &self.strategy {
+            let mut boxed = Box::new(item);
+            row = self.engine.create(&self.readonly.read, row).await?;
+            copy_cells(&row, &mut *boxed, self.engine.ids())?;
+            strategy
+                .persist(&self.tree, std::slice::from_mut(&mut *boxed), WriteMode::Create)
+                .await?;
+            return Ok(*boxed);
+        }
+        let created = self.engine.create(&self.readonly.read, row).await?;
+        self.into_entity(created).await
     }
 
     async fn update(
@@ -672,69 +337,47 @@ impl<T: Entity> ICRUDRepository<T> for CRUDRepository<T> {
         by_where: Option<&dyn IWhere>,
         options: Option<&CRUDWriteOptions>,
     ) -> Result<Response> {
-        let require_one = self.require_one(options);
-        Self::in_transaction(
-            self.use_transaction(),
-            Arc::clone(&self.readonly.connection),
-            || async {
-                let mut item = Box::new(item);
-                let columns = self
-                    .write
-                    .mapped_sources(&self.tree, &|name| self.readonly.column(name));
-                let row = self
-                    .write
-                    .lookup_row(
-                        &self.tree,
-                        &mut *item,
-                        self.readonly.schema(),
-                        T::object_converter(),
-                        self.readonly.row_converter.as_ref(),
-                        columns,
-                    )
-                    .await?;
-                let response = self.save(&row, by_where).await?;
-                if require_one {
-                    Self::ensure_one_row("Update", &response)?;
-                }
-                if self.enriched() {
-                    self.write
-                        .persist(&self.tree, std::slice::from_mut(&mut *item), WriteMode::Update)
-                        .await?;
-                }
-                Ok(response)
-            },
-        )
-        .await
+        let row = self.row_from(&item)?;
+        if let Some(strategy) = &self.strategy {
+            let mut boxed = Box::new(item);
+            let response = self
+                .engine
+                .update(&self.readonly.read, row, by_where, options)
+                .await?;
+            strategy
+                .persist(&self.tree, std::slice::from_mut(&mut *boxed), WriteMode::Update)
+                .await?;
+            return Ok(response);
+        }
+        self.engine
+            .update(&self.readonly.read, row, by_where, options)
+            .await
     }
 
     async fn delete(
         &self,
-        mut item: T,
+        item: T,
         by_where: Option<&dyn IWhere>,
         options: Option<&CRUDWriteOptions>,
     ) -> Result<Response> {
-        let require_one = self.require_one(options);
-        Self::in_transaction(
-            self.use_transaction() || (require_one && self.enriched()),
-            Arc::clone(&self.readonly.connection),
-            || async {
-                if self.enriched() {
-                    self.write
-                        .persist(&self.tree, std::slice::from_mut(&mut item), WriteMode::Delete)
-                        .await?;
-                }
-                let response = self.remove(&self.reverse_convert(&item)?, by_where).await?;
-                if require_one {
-                    Self::ensure_one_row("Delete", &response)?;
-                }
-                Ok(response)
-            },
-        )
-        .await
+        let row = self.row_from(&item)?;
+        if let Some(strategy) = &self.strategy {
+            let mut boxed = Box::new(item);
+            strategy
+                .persist(&self.tree, std::slice::from_mut(&mut *boxed), WriteMode::Delete)
+                .await?;
+            return self
+                .engine
+                .delete(&self.readonly.read, row, by_where, options)
+                .await;
+        }
+        self.engine
+            .delete(&self.readonly.read, row, by_where, options)
+            .await
     }
 
     fn id_names(&self) -> Vec<String> {
-        self.ids.clone()
+        self.engine.ids().to_vec()
     }
 
     fn add_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
@@ -742,10 +385,50 @@ impl<T: Entity> ICRUDRepository<T> for CRUDRepository<T> {
     }
 
     async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<T>> {
-        match self.read_row_by_id(id).await? {
+        match self.engine.read_row_by_id(&self.readonly.read, id).await? {
             Some(row) => Ok(Some(self.into_entity(row).await?)),
             None => Ok(None),
         }
+    }
+
+    async fn create_row(&self, item: Row) -> Result<Row> {
+        self.engine.create(&self.readonly.read, item).await
+    }
+
+    async fn update_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        self.engine
+            .update(&self.readonly.read, item, by_where, options)
+            .await
+    }
+
+    async fn delete_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        self.engine
+            .delete(&self.readonly.read, item, by_where, options)
+            .await
+    }
+}
+
+struct NoopWrite;
+
+#[async_trait]
+impl<T: Entity> WriteEnrichmentStrategy<T> for NoopWrite {
+    async fn persist(
+        &self,
+        _tree: &RepositoryTree<T>,
+        _items: &mut [T],
+        _mode: WriteMode,
+    ) -> Result<()> {
+        Ok(())
     }
 }
 
@@ -756,33 +439,4 @@ fn copy_cells<T: Entity>(from: &Row, into: &mut T, names: &[String]) -> Result<(
         }
     }
     Ok(())
-}
-
-fn listed(list: &Option<Vec<String>>, key: &str, fallback: bool) -> bool {
-    match list {
-        Some(names) => names.iter().any(|name| name == key),
-        None => fallback,
-    }
-}
-
-fn assigned(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Text(text) => !text.is_empty(),
-        Value::Int(0) => false,
-        _ => true,
-    }
-}
-
-fn and_all(parts: Vec<Expression>) -> Expression {
-    parts
-        .into_iter()
-        .reduce(|left, right| Operator::and(left, right).into())
-        .unwrap_or_else(|| {
-            Operator::Equals {
-                left: Box::new(Expression::Literal(Literal::new(1_i64))),
-                right: Box::new(Expression::Literal(Literal::new(1_i64))),
-            }
-            .into()
-        })
 }

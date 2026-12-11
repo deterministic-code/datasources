@@ -175,7 +175,7 @@ impl EnrichmentVia<{{entityType}}> for &{{className}} {
     ) {
         (
             Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<{{entityType}}>>,
-            {{#readonly}}None{{/readonly}}{{^readonly}}Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<{{entityType}}>>){{/readonly}},
+            {{#readonly}}None{{/readonly}}{{^readonly}}Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<{{entityType}}>>){{/readonly}},
         )
     }
 }
@@ -236,6 +236,10 @@ impl IReadonlyRepository<{{entityType}}> for {{className}} {
                 .collect(),
         ){{/cache}}{{^cache}}IReadonlyRepository::read_where(self.inner.as_ref(), clause, options){{/cache}}
     }
+
+    fn converted_properties(&self) -> Vec<String> {
+        self.inner.converted_properties()
+    }
 }
 
 {{#cache}}
@@ -277,6 +281,28 @@ impl ICRUDRepository<{{entityType}}> for {{className}} {
 
     fn add_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
         self.inner.add_middleware(middleware)
+    }
+
+    async fn create_row(&self, item: datasources::Row) -> Result<datasources::Row> {
+        self.inner.create_row(item).await
+    }
+
+    async fn update_row(
+        &self,
+        item: datasources::Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        self.inner.update_row(item, by_where, options).await
+    }
+
+    async fn delete_row(
+        &self,
+        item: datasources::Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        self.inner.delete_row(item, by_where, options).await
     }
 }
 {{/readonly}}

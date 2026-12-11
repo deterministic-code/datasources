@@ -164,22 +164,9 @@ impl BatchCommandIBulkWriteStrategy {
     }
 
     async fn mapped_insert(&self, item: &Row) -> Result<Inserted> {
-        let mut item = item.clone();
+        let mut record = item.clone();
         let repo = self.repo()?;
-        let columns = repo
-            .write
-            .mapped_sources(&repo.tree, &|name| repo.readonly.column(name));
-        let record = repo
-            .write
-            .lookup_row(
-                &repo.tree,
-                &mut item,
-                repo.readonly.schema(),
-                <Row as crate::entity::Entity>::object_converter(),
-                repo.readonly.row_converter.as_ref(),
-                columns,
-            )
-            .await?;
+        repo.engine.lookup(&repo.readonly.read, &mut record).await?;
         let ids = self.ids()?.to_vec();
         let create = self.options()?.create_properties.clone();
         let extras = self.repo()?.write_sources();

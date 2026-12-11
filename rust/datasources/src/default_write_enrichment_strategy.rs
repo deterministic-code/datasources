@@ -12,9 +12,13 @@ use crate::row::Row;
 use crate::stored_enrichment::StoredEnrichment;
 use crate::update_enrichment_strategy::UpdateEnrichmentStrategy;
 use crate::value::Value;
-use crate::write_enrichment_strategy::WriteEnrichmentStrategy;
+use crate::graph_create_enrichment_strategy::GraphCreateEnrichmentStrategy;
+use crate::row_source::RowWriter;
+use crate::tree_create_enrichment_strategy::TreeCreateEnrichmentStrategy;
+use crate::write_enrichment_strategy::{WriteEnrichmentStrategy, WriteKind};
 use crate::write_mode::WriteMode;
 use async_trait::async_trait;
+use std::any::Any;
 use std::collections::HashSet;
 use std::future::Future;
 use std::marker::PhantomData;
@@ -27,6 +31,7 @@ pub struct DefaultWriteEnrichmentStrategy<T: Entity = Row> {
     update: Arc<dyn UpdateEnrichmentStrategy<T>>,
     skip_unloaded: bool,
     use_transaction: bool,
+    kind: WriteKind,
     entity: PhantomData<T>,
 }
 
@@ -37,12 +42,14 @@ impl<T: Entity> DefaultWriteEnrichmentStrategy<T> {
         create: Option<Arc<dyn CreateEnrichmentStrategy<T>>>,
         use_transaction: bool,
     ) -> Self {
+        let kind = write_kind(&delete, &update, &create);
         Self {
             create: create.unwrap_or_else(|| Arc::new(DefaultCreateEnrichmentStrategy)),
             delete: delete.unwrap_or_else(|| Arc::new(BatchDeleteEnrichmentStrategy)),
             update: update.unwrap_or_else(|| Arc::new(BatchUpdateEnrichmentStrategy)),
             skip_unloaded: false,
             use_transaction,
+            kind,
             entity: PhantomData,
         }
     }
@@ -60,6 +67,35 @@ impl<T: Entity> DefaultWriteEnrichmentStrategy<T> {
     }
 }
 
+impl<T: Entity> DefaultWriteEnrichmentStrategy<T> {
+    pub(crate) fn graph_writer(&self) -> Option<Arc<dyn RowWriter>> {
+        self.create
+            .as_any()
+            .downcast_ref::<GraphCreateEnrichmentStrategy>()
+            .map(GraphCreateEnrichmentStrategy::link)
+    }
+}
+
+fn write_kind<T: Entity>(
+    delete: &Option<Arc<dyn DeleteEnrichmentStrategy<T>>>,
+    update: &Option<Arc<dyn UpdateEnrichmentStrategy<T>>>,
+    create: &Option<Arc<dyn CreateEnrichmentStrategy<T>>>,
+) -> WriteKind {
+    if delete.is_some() || update.is_some() {
+        return WriteKind::Custom;
+    }
+    match create {
+        Some(create) if create.as_any().downcast_ref::<TreeCreateEnrichmentStrategy>().is_some() => {
+            WriteKind::Tree
+        }
+        Some(create) if create.as_any().downcast_ref::<GraphCreateEnrichmentStrategy>().is_some() => {
+            WriteKind::Graph
+        }
+        Some(_) => WriteKind::Custom,
+        None => WriteKind::Shared,
+    }
+}
+
 impl<T: Entity> Default for DefaultWriteEnrichmentStrategy<T> {
     fn default() -> Self {
         Self::new(None, None, None, false)
@@ -70,6 +106,18 @@ impl<T: Entity> Default for DefaultWriteEnrichmentStrategy<T> {
 impl<T: Entity> WriteEnrichmentStrategy<T> for DefaultWriteEnrichmentStrategy<T> {
     fn use_transaction(&self) -> bool {
         self.use_transaction
+    }
+
+    fn write_kind(&self) -> WriteKind {
+        self.kind
+    }
+
+    fn skip_unloaded(&self) -> bool {
+        self.skip_unloaded
+    }
+
+    fn as_write_any(&self) -> Option<&dyn Any> {
+        Some(self)
     }
 
     async fn resolve_lookups(

@@ -1,4 +1,4 @@
-use crate::create_enrichment_strategy::{dict_key, set};
+use crate::create_enrichment_strategy::{dict_key, missing, set};
 use crate::default_write_enrichment_strategy::{related_ids, required};
 use crate::delete_enrichment_strategy::{children_where, link_where, load, predicate};
 use crate::enrichment::Enrichment;
@@ -66,7 +66,13 @@ pub(crate) async fn update_children_with<T: Entity, TChild: Entity>(
         }
     }
     let ids = writer.id_names();
-    stamp_dictionary_identity(enrichment, &mut related, &existing, &ids)?;
+    stamp_dictionary_identity(
+        enrichment,
+        &mut related,
+        &existing,
+        &ids,
+        &writer.converted_properties(),
+    )?;
     let keep: HashSet<String> = related.iter().filter_map(|child| child_key(child, &ids)).collect();
     let clause = children_where(writer, enrichment, parent);
     let by_parent = predicate(&clause);
@@ -165,6 +171,7 @@ fn stamp_dictionary_identity<TChild: Entity>(
     related: &mut [TChild],
     existing: &[TChild],
     ids: &[String],
+    converted: &[String],
 ) -> Result<()> {
     if enrichment.r#type != crate::EnrichmentPropertyType::Dictionary {
         return Ok(());
@@ -178,7 +185,12 @@ fn stamp_dictionary_identity<TChild: Entity>(
         let Some(stored) = existing.iter().find(|row| dict_key(*row, key_name) == key) else {
             continue;
         };
-        for name in identity_names(ids) {
+        for name in identity_names(ids, converted) {
+            if !ids.iter().any(|id| id == &name)
+                && child.cell(&name).is_some_and(|cell| !missing(&cell))
+            {
+                continue;
+            }
             if let Some(value) = stored.cell(&name) {
                 set(child, &name, value)?;
             }
@@ -187,11 +199,11 @@ fn stamp_dictionary_identity<TChild: Entity>(
     Ok(())
 }
 
-fn identity_names(ids: &[String]) -> Vec<String> {
+fn identity_names(ids: &[String], converted: &[String]) -> Vec<String> {
     let mut names = ids.to_vec();
-    for extra in ["uuid", "Uuid", "created", "Created", "version", "Version"] {
-        if !names.iter().any(|name| name == extra) {
-            names.push((*extra).into());
+    for name in converted {
+        if !names.iter().any(|existing| existing == name) {
+            names.push(name.clone());
         }
     }
     names

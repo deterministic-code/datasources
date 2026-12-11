@@ -3,8 +3,10 @@ use crate::datasource_error::DatasourceError;
 use crate::default_write_enrichment_strategy::required;
 use crate::enrichment::Enrichment;
 use crate::entity::Entity;
-use crate::repository::ICRUDRepository;
+use crate::repository::{to_stored, ICRUDRepository};
 use crate::result::Result;
+use crate::row_persist::graph_create;
+use crate::row_source::{RowWriter, ViaWrite};
 use crate::tree_create_enrichment_strategy::node_key;
 use crate::value::Value;
 use async_trait::async_trait;
@@ -21,6 +23,7 @@ pub struct GraphCreateEnrichmentStrategy {
             + Send
             + Sync,
     >,
+    link: Arc<dyn RowWriter>,
     inserted: Mutex<HashMap<String, Value>>,
     depth: AtomicUsize,
 }
@@ -28,6 +31,9 @@ pub struct GraphCreateEnrichmentStrategy {
 impl GraphCreateEnrichmentStrategy {
     pub fn new<TLink: Entity>(link: Arc<dyn ICRUDRepository<TLink>>) -> Self {
         Self {
+            link: Arc::new(ViaWrite {
+                via: Arc::clone(&link),
+            }),
             insert_edge: Arc::new(move |parent_field, related_field, parent_id, related_id| {
                 let link = Arc::clone(&link);
                 Box::pin(async move {
@@ -41,6 +47,10 @@ impl GraphCreateEnrichmentStrategy {
             inserted: Mutex::new(HashMap::new()),
             depth: AtomicUsize::new(0),
         }
+    }
+
+    pub(crate) fn link(&self) -> Arc<dyn RowWriter> {
+        Arc::clone(&self.link)
     }
 
     pub async fn create_typed<T: Entity, TChild: Entity>(
@@ -122,7 +132,18 @@ impl<T: Entity> CreateEnrichmentStrategy<T> for GraphCreateEnrichmentStrategy {
         enrichment: &Enrichment,
         parent: &mut T,
     ) -> Result<()> {
-        self.create_typed(writer, enrichment, parent).await
+        let dest = &enrichment.destination_property;
+        let mut row = to_stored(parent)?;
+        row.set_payload(dest, parent.payload(dest))?;
+        graph_create(
+            &ViaWrite { via: writer },
+            self.link.as_ref(),
+            enrichment,
+            &mut row,
+        )
+        .await?;
+        parent.set_payload(dest, row.payload(dest))?;
+        Ok(())
     }
 
     async fn create_linked(
