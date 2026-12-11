@@ -1,4 +1,6 @@
-use crate::entity::{assign_one, assign_related, Entity};
+use crate::entity::Entity;
+use crate::row_children::{apply_builtin, builtin_kind};
+use crate::row_source::RowMatch;
 use crate::enrichment::Enrichment;
 use crate::repository::IReadonlyRepository;
 use crate::result::Result;
@@ -15,6 +17,11 @@ pub(crate) const DEFAULT_FILL_BATCH_SIZE: usize = 500;
 
 #[async_trait]
 pub trait ReadonlyEnrichmentStrategy<T: Entity, TRelated: Entity = Row>: Send + Sync {
+    #[doc(hidden)]
+    fn row_match(&self) -> RowMatch {
+        RowMatch::Custom
+    }
+
     async fn apply(
         &self,
         via: Arc<dyn IReadonlyRepository<TRelated>>,
@@ -47,36 +54,7 @@ pub trait ReadonlyEnrichmentStrategy<T: Entity, TRelated: Entity = Row>: Send + 
         parents: &mut Vec<T>,
         sources: Option<&[Option<Row>]>,
     ) -> Result<()> {
-        let loaded = load_by_keys(
-            via,
-            &enrichment.related_key,
-            &distinct_keys(parents, sources, enrichment),
-            self.fill_batch_size(),
-        )
-        .await?;
-        let mut index = HashMap::new();
-        for related in loaded {
-            if let Some(cache_key) = row_match_key(&related, enrichment) {
-                index.entry(cache_key).or_insert(related);
-            }
-        }
-        for (index_i, parent) in parents.iter_mut().enumerate() {
-            let Some(cache_key) = match_key(parent, enrichment, source_at(sources, index_i)) else {
-                continue;
-            };
-            let Some(related) = index.get(&cache_key).cloned() else {
-                continue;
-            };
-            match enrichment.related_property.as_deref() {
-                Some(select) => {
-                    if let Some(cell) = related.cell(select) {
-                        parent.set_cell(&enrichment.destination_property, cell)?;
-                    }
-                }
-                None => assign_one(parent, &enrichment.destination_property, related)?,
-            }
-        }
-        Ok(())
+        apply_builtin(builtin_kind(self.row_match(), self.fill_batch_size()), via, enrichment, parents, sources).await
     }
 
     async fn apply_list(
@@ -86,24 +64,7 @@ pub trait ReadonlyEnrichmentStrategy<T: Entity, TRelated: Entity = Row>: Send + 
         parents: &mut Vec<T>,
         sources: Option<&[Option<Row>]>,
     ) -> Result<()> {
-        let index = group(
-            load_by_keys(
-                via,
-                &enrichment.related_key,
-                &distinct_keys(parents, sources, enrichment),
-                self.fill_batch_size(),
-            )
-            .await?,
-            enrichment,
-        );
-        for (index_i, parent) in parents.iter_mut().enumerate() {
-            let Some(cache_key) = match_key(parent, enrichment, source_at(sources, index_i)) else {
-                continue;
-            };
-            let related = index.get(&cache_key).cloned().unwrap_or_default();
-            assign_related(parent, &enrichment.destination_property, related)?;
-        }
-        Ok(())
+        apply_builtin(builtin_kind(self.row_match(), self.fill_batch_size()), via, enrichment, parents, sources).await
     }
 
     async fn apply_dictionary(
@@ -113,26 +74,7 @@ pub trait ReadonlyEnrichmentStrategy<T: Entity, TRelated: Entity = Row>: Send + 
         parents: &mut Vec<T>,
         sources: Option<&[Option<Row>]>,
     ) -> Result<()> {
-        let schema = via.schema().clone();
-        let index = group(
-            load_by_keys(
-                via,
-                &enrichment.related_key,
-                &distinct_keys(parents, sources, enrichment),
-                self.fill_batch_size(),
-            )
-            .await?,
-            enrichment,
-        );
-        for (index_i, parent) in parents.iter_mut().enumerate() {
-            let Some(cache_key) = match_key(parent, enrichment, source_at(sources, index_i)) else {
-                continue;
-            };
-            let related = index.get(&cache_key).cloned().unwrap_or_default();
-            let rows = shape_dictionary_rows(related, enrichment, &schema)?;
-            parent.set_payload(&enrichment.destination_property, rows)?;
-        }
-        Ok(())
+        apply_builtin(builtin_kind(self.row_match(), self.fill_batch_size()), via, enrichment, parents, sources).await
     }
 
     fn fill_batch_size(&self) -> usize {

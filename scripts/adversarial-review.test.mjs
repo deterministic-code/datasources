@@ -6,7 +6,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { buildInput, feedbackPrompt, main, newBranches, parseSeen, stripFrontmatter, truncate } from "./adversarial-review.mjs";
 
-const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
+const git = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 const repo = () => {
   const cwd = mkdtempSync(join(tmpdir(), "adversarial-"));

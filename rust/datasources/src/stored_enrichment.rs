@@ -8,11 +8,10 @@ use crate::default_update_enrichment_strategy::{update_children, update_linked};
 use crate::enrichment::Enrichment;
 use crate::enrichment_selection::EnrichmentSelection;
 use crate::entity::Entity;
-use crate::load_level_order_readonly_enrichment_strategy::load_level_order_apply_linked;
 use crate::readonly_enrichment_strategy::{
     key_of, load_by_keys, ReadonlyEnrichmentStrategy, DEFAULT_FILL_BATCH_SIZE,
 };
-use crate::repository::{as_readonly, ICRUDRepository, IReadonlyRepository};
+use crate::repository::{ICRUDRepository, IReadonlyRepository};
 use crate::result::Result;
 use crate::row::Row;
 use crate::value::Value;
@@ -54,7 +53,7 @@ pub(crate) trait AppliedRead<T: Entity>: Send + Sync {
 /// One `IN` read per chunk of names; the first row per name wins, as in a single-row lookup.
 /// A name the `IN` read does not return (for example a case-insensitive collation) falls back
 /// to the single-name read, so results match the per-name path.
-async fn lookup_batch_via<TRelated: Entity>(
+pub(crate) async fn lookup_batch_via<TRelated: Entity>(
     via: &Arc<dyn IReadonlyRepository<TRelated>>,
     property: &str,
     names: &[Value],
@@ -81,22 +80,19 @@ async fn lookup_batch_via<TRelated: Entity>(
     Ok(found)
 }
 
-struct AppliedReadImpl<T, TRelated> {
+struct ViaOnly<TRelated> {
     via: Arc<dyn IReadonlyRepository<TRelated>>,
-    strategy: Arc<dyn ReadonlyEnrichmentStrategy<T, TRelated>>,
 }
 
 #[async_trait]
-impl<T: Entity, TRelated: Entity> AppliedRead<T> for AppliedReadImpl<T, TRelated> {
+impl<T: Entity, TRelated: Entity> AppliedRead<T> for ViaOnly<TRelated> {
     async fn apply(
         &self,
-        enrichment: &Enrichment,
-        parents: &mut Vec<T>,
-        sources: Option<&[Option<Row>]>,
+        _enrichment: &Enrichment,
+        _parents: &mut Vec<T>,
+        _sources: Option<&[Option<Row>]>,
     ) -> Result<()> {
-        self.strategy
-            .apply(self.via.clone(), enrichment, parents, sources)
-            .await
+        Ok(())
     }
 
     async fn lookup(&self, property: &str, name: Value, key: &str) -> Result<Option<Value>> {
@@ -117,33 +113,22 @@ impl<T: Entity, TRelated: Entity> AppliedRead<T> for AppliedReadImpl<T, TRelated
     }
 }
 
-struct AppliedLinkedImpl<T, TRelated, TLink> {
+struct AppliedReadImpl<T, TRelated> {
     via: Arc<dyn IReadonlyRepository<TRelated>>,
-    link: Arc<dyn IReadonlyRepository<TLink>>,
     strategy: Arc<dyn ReadonlyEnrichmentStrategy<T, TRelated>>,
 }
 
 #[async_trait]
-impl<T: Entity, TRelated: Entity, TLink: Entity> AppliedRead<T>
-    for AppliedLinkedImpl<T, TRelated, TLink>
-{
+impl<T: Entity, TRelated: Entity> AppliedRead<T> for AppliedReadImpl<T, TRelated> {
     async fn apply(
         &self,
         enrichment: &Enrichment,
         parents: &mut Vec<T>,
         sources: Option<&[Option<Row>]>,
     ) -> Result<()> {
-        load_level_order_apply_linked(
-            self.via.clone(),
-            self.link.clone(),
-            enrichment,
-            parents,
-            sources,
-            self.strategy
-                .linked_batch_size()
-                .unwrap_or(DEFAULT_FILL_BATCH_SIZE),
-        )
-        .await
+        self.strategy
+            .apply(self.via.clone(), enrichment, parents, sources)
+            .await
     }
 
     async fn lookup(&self, property: &str, name: Value, key: &str) -> Result<Option<Value>> {
@@ -288,18 +273,11 @@ pub(crate) struct StoredEnrichment<T: Entity = Row> {
     pub read: Arc<dyn AppliedRead<T>>,
     pub persist: Option<Arc<dyn AppliedPersist<T>>>,
     pub link: Option<Arc<dyn AppliedPersist<T>>>,
+    /// Child rows were matched by the shared row code. `apply` must not fill them again.
+    pub shared: bool,
 }
 
 impl<T: Entity> StoredEnrichment<T> {
-    pub(crate) fn direct<TRelated: Entity>(
-        enrichment: Enrichment,
-        via: Arc<dyn IReadonlyRepository<TRelated>>,
-        persist: Option<Arc<dyn ICRUDRepository<TRelated>>>,
-        strategy: Arc<dyn ReadonlyEnrichmentStrategy<T, TRelated>>,
-    ) -> Self {
-        Self::direct_bulk(enrichment, via, persist, None, strategy)
-    }
-
     pub(crate) fn direct_bulk<TRelated: Entity>(
         enrichment: Enrichment,
         via: Arc<dyn IReadonlyRepository<TRelated>>,
@@ -319,27 +297,46 @@ impl<T: Entity> StoredEnrichment<T> {
             read: Arc::new(AppliedReadImpl { via, strategy }),
             persist,
             link: None,
+            shared: false,
         }
     }
 
-    pub(crate) fn linked<TRelated: Entity, TLink: Entity>(
+    pub(crate) fn shared_direct<TRelated: Entity>(
+        enrichment: Enrichment,
+        via: Arc<dyn IReadonlyRepository<TRelated>>,
+        persist: Option<Arc<dyn ICRUDRepository<TRelated>>>,
+        persist_bulk: Option<Arc<BulkCRUDRepository>>,
+    ) -> Self {
+        let persist = persist.map(|repository| {
+            Arc::new(AppliedPersistImpl {
+                repository,
+                persist_bulk,
+                entity: std::marker::PhantomData,
+            }) as Arc<dyn AppliedPersist<T>>
+        });
+        Self {
+            enrichment,
+            read: Arc::new(ViaOnly { via }),
+            persist,
+            link: None,
+            shared: true,
+        }
+    }
+
+    pub(crate) fn shared_linked<TRelated: Entity, TLink: Entity>(
         enrichment: Enrichment,
         via: Arc<dyn IReadonlyRepository<TRelated>>,
         link: Arc<dyn ICRUDRepository<TLink>>,
-        strategy: Arc<dyn ReadonlyEnrichmentStrategy<T, TRelated>>,
     ) -> Self {
         Self {
             enrichment,
-            read: Arc::new(AppliedLinkedImpl {
-                via,
-                link: as_readonly(link.clone()),
-                strategy,
-            }),
+            read: Arc::new(ViaOnly { via }),
             persist: None,
             link: Some(Arc::new(AppliedLinkPersist {
                 repository: link,
                 entity: std::marker::PhantomData,
             })),
+            shared: true,
         }
     }
 
@@ -355,7 +352,7 @@ impl<T: Entity> StoredEnrichment<T> {
         sources: Option<&[Option<Row>]>,
         selection: Option<&EnrichmentSelection>,
     ) -> Result<()> {
-        if !self.selected(selection) {
+        if self.shared || !self.selected(selection) {
             return Ok(());
         }
         self.read.apply(&self.enrichment, parents, sources).await
@@ -387,6 +384,7 @@ impl<T: Entity> Clone for StoredEnrichment<T> {
             read: self.read.clone(),
             persist: self.persist.clone(),
             link: self.link.clone(),
+            shared: self.shared,
         }
     }
 }

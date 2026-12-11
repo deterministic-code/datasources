@@ -303,22 +303,6 @@ impl<T: SchemaObject> Entity for T {
     }
 }
 
-pub fn assign_related<T: Entity, TRelated: Entity>(
-    parent: &mut T,
-    name: &str,
-    items: Vec<TRelated>,
-) -> Result<()> {
-    parent.set_related(name, items)
-}
-
-pub fn assign_one<T: Entity, TRelated: Entity>(
-    parent: &mut T,
-    name: &str,
-    item: TRelated,
-) -> Result<()> {
-    parent.set_one(name, item)
-}
-
 fn list_field<T: SchemaObject>(item: &T, name: &str) -> bool {
     Peek::new(item)
         .into_struct()

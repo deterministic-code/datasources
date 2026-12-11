@@ -75,6 +75,15 @@ impl MetaDataRowTypeConverter<Row> {
 }
 
 impl TypeConverter<Row, Row> for MetaDataRowTypeConverter<Row> {
+    fn convert_owned(&self, mut row: Row) -> Result<Row> {
+        for (key, cell) in row.iter_mut() {
+            if let Some(field) = self.fields.get(key) {
+                *cell = field.convert(cell)?;
+            }
+        }
+        Ok(row)
+    }
+
     fn convert(&self, from: &Row) -> Result<Row> {
         from.iter()
             .map(|(key, value)| Ok((key.clone(), self.converted(key, value.clone(), false)?)))

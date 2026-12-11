@@ -77,6 +77,11 @@ mod parameter_direction;
 mod parameters_to_map;
 mod reader;
 mod readonly_enrichment_strategy;
+mod row_source;
+mod row_children;
+mod row_read;
+mod row_persist;
+mod row_write;
 mod readonly_repository;
 pub(crate) use readonly_repository::push_middleware;
 mod readonly_repository_mapping_options;
@@ -259,7 +264,7 @@ pub use transaction::Transaction;
 pub use unit_of_work_transaction::UnitOfWorkTransaction;
 pub use update_enrichment_strategy::UpdateEnrichmentStrategy;
 pub use value::Value;
-pub use write_enrichment_strategy::WriteEnrichmentStrategy;
+pub use write_enrichment_strategy::{WriteEnrichmentStrategy, WriteKind};
 pub use write_mode::WriteMode;
 
 #[cfg(test)]

@@ -66,6 +66,15 @@ impl TypeConverter<Row, Row> for RowTypeConverter {
     fn reverse_convert(&self, to: &Row) -> Result<Row> {
         self.apply(to, true)
     }
+
+    fn convert_owned(&self, mut row: Row) -> Result<Row> {
+        for (key, cell) in row.iter_mut() {
+            if let Some(field) = self.fields.get(key) {
+                *cell = field.convert(cell)?;
+            }
+        }
+        Ok(row)
+    }
 }
 
 #[cfg(test)]

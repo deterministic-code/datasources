@@ -3,7 +3,9 @@ use crate::datasource_error::DatasourceError;
 use crate::default_write_enrichment_strategy::required;
 use crate::enrichment::Enrichment;
 use crate::entity::Entity;
-use crate::repository::ICRUDRepository;
+use crate::repository::{to_stored, ICRUDRepository};
+use crate::row_persist::tree_create;
+use crate::row_source::ViaWrite;
 use crate::result::Result;
 use crate::value::Value;
 use async_trait::async_trait;
@@ -91,7 +93,12 @@ impl<T: Entity> CreateEnrichmentStrategy<T> for TreeCreateEnrichmentStrategy {
         enrichment: &Enrichment,
         parent: &mut T,
     ) -> Result<()> {
-        self.create_typed(writer, enrichment, parent).await
+        let dest = &enrichment.destination_property;
+        let mut row = to_stored(parent)?;
+        row.set_payload(dest, parent.payload(dest))?;
+        tree_create(&ViaWrite { via: writer }, enrichment, &mut row).await?;
+        parent.set_payload(dest, row.payload(dest))?;
+        Ok(())
     }
 
     async fn create_linked(

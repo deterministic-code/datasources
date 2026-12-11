@@ -11,7 +11,7 @@ use crate::schema::Schema;
 use crate::statement::Statement;
 use async_trait::async_trait;
 use futures_core::Stream;
-use futures_util::StreamExt;
+use futures_util::{StreamExt, TryStreamExt};
 use std::any::TypeId;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -49,6 +49,20 @@ pub trait IReadonlyRepository<T: Entity = Row>: IRepository {
         clause: &'a dyn IWhere,
         options: Option<&'a crate::ReadonlyRepositoryMappingOptions>,
     ) -> Pin<Box<dyn Stream<Item = Result<T>> + Send + 'a>>;
+
+    async fn read_rows_where(&self, clause: &dyn IWhere) -> Result<Vec<Row>> {
+        let items = self.read_where(clause, None).try_collect::<Vec<_>>().await?;
+        items.iter().map(to_stored).collect()
+    }
+
+    async fn read_all_rows(&self) -> Result<Vec<Row>> {
+        let items = self.read(None, None).try_collect::<Vec<_>>().await?;
+        items.iter().map(to_stored).collect()
+    }
+
+    fn converted_properties(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 #[async_trait]
@@ -73,6 +87,28 @@ pub trait ICRUDRepository<T: Entity = Row>: IReadonlyRepository<T> {
     }
 
     fn add_middleware(&self, _middleware: Arc<dyn CommandMiddleware>) {}
+
+    async fn create_row(&self, item: Row) -> Result<Row> {
+        to_stored(&self.create(map_row(item)?).await?)
+    }
+
+    async fn update_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        self.update(map_row(item)?, by_where, options).await
+    }
+
+    async fn delete_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        self.delete(map_row(item)?, by_where, options).await
+    }
 }
 
 struct AsReadonly<T: Entity>(Arc<dyn ICRUDRepository<T>>);
@@ -119,6 +155,10 @@ impl<T: Entity> IReadonlyRepository<T> for AsReadonly<T> {
         options: Option<&'a crate::ReadonlyRepositoryMappingOptions>,
     ) -> Pin<Box<dyn Stream<Item = Result<T>> + Send + 'a>> {
         self.0.read_where(clause, options)
+    }
+
+    fn converted_properties(&self) -> Vec<String> {
+        self.0.converted_properties()
     }
 }
 
