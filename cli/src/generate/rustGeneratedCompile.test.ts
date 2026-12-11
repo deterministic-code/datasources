@@ -86,7 +86,7 @@ const writeCrate = (
   );
   writeFileSync(
     join(crateDir, "Cargo.toml"),
-    `[package]\nname = "generated_compile"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n\n[dependencies]\ndatasources = { path = "${datasourcesPath}" }\n\n[lints.rust]\nwarnings = "deny"\n`,
+    `[package]\nname = "generated_compile"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n\n[dependencies]\ndatasources = { path = "${datasourcesPath}" }\nfutures-util = { version = "0.3", default-features = false, features = ["std"] }\n\n[lints.rust]\nwarnings = "deny"\n`,
   );
   const texts: Record<string, string> = {};
   for (const entry of entries) {
@@ -479,6 +479,37 @@ async fn three_arg_dyn(
     );
     expect(textOf(texts, "contactsRepository.rs")).toContain("AddressesRepository::new");
     expect(textOf(texts, "contactsRepository.rs")).toContain("addressesRowRepository");
+  });
+
+  it("compiles a service bound to an already-plural type name", async () => {
+    const files = {
+      ...yaml(
+        entity(
+          "game_reviews",
+          `${idName()}\n${field("game_id", "type: biginteger")}`,
+        ),
+      ),
+      "services.yaml": `version: 1.0.0
+services:
+  - game_reviews:
+      tags: [crud_service]
+      types: [game_reviews]
+      methods:
+        - get_by_game_id:
+            input: biginteger
+            output: game_reviews[]
+`,
+    };
+    const crateDir = join(crateRoot, `${process.hrtime.bigint()}`);
+    const request = requestOf(files);
+    const types = await deterministic.generateTypes(request);
+    const repos = await deterministic.generateRepositories(request);
+    const services = await deterministic.generateServices(request);
+    const texts = writeCrate(crateDir, [...types, ...repos, ...services], false);
+    expect(textOf(texts, "gameReview.rs")).toContain("pub struct GameReview");
+    expect(textOf(texts, "gameReviewsService.rs")).toContain("use super::super::GameReview;");
+    expect(textOf(texts, "gameReviewsService.rs")).not.toContain("use super::super::GameReviews;");
+    cargoCheck(crateDir);
   });
 
   it("pluralizes registry methods and tables", async () => {

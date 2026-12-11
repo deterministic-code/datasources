@@ -952,4 +952,151 @@ services:
     if (modFile?.kind !== "content") throw new Error("missing rust mod");
     expect(modFile.contents).toContain("contacts-service.rs");
   });
+
+  it("selects repository read columns, not view extract fields", async () => {
+    const files = {
+      "types.yaml": `version: 1.0.0
+types:
+  - gender:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - name:
+            type: string
+  - contact_base:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - name:
+            type: string
+        - gender_type_id:
+            references: gender.id
+  - contact:
+      tags: [view_type]
+      inherits: contact_base
+      union:
+        - gender
+      extract:
+        - gender.name
+      mapping:
+        gender.name: gender_type_name
+      remove_fields:
+        - gender_type_id
+`,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`,
+      "services.yaml": `version: 1.0.0
+services:
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - get_by_name:
+            input: string
+            output: contact[]
+`,
+    };
+    const ts = await deterministic.generateServices(request(files));
+    const tsFile = ts.find((entry) => entry.filename.endsWith("contactsService.ts"));
+    expect(tsFile?.kind).toBe("content");
+    if (tsFile?.kind !== "content") throw new Error("missing typescript service");
+    expect(tsFile.contents).toContain("gender_type_id");
+    expect(tsFile.contents).not.toContain("gender_type_name");
+    const csharp = await deterministic.generateServices(request(files, "csharp"));
+    const cs = csharp.find((entry) => entry.filename.endsWith("ContactsService.cs"));
+    expect(cs?.kind).toBe("content");
+    if (cs?.kind !== "content") throw new Error("missing csharp service");
+    expect(cs.contents).toContain("GenderTypeId");
+    expect(cs.contents).not.toContain("GenderTypeName");
+    const rust = await deterministic.generateServices(request(files, "rust"));
+    const rs = rust.find((entry) => entry.filename.endsWith("contactsService.rs"));
+    expect(rs?.kind).toBe("content");
+    if (rs?.kind !== "content") throw new Error("missing rust service");
+    expect(rs.contents).toContain("gender_type_id");
+    expect(rs.contents).not.toContain("gender_type_name");
+  });
+
+  it("names the bound type the same way the type generator does", async () => {
+    const files = {
+      "types.yaml": `version: 1.0.0
+types:
+  - game_reviews:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - game_id:
+            type: biginteger
+  - contact:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+`,
+      "services.yaml": `version: 1.0.0
+services:
+  - game_reviews:
+      tags: [crud_service]
+      types: [game_reviews]
+      methods:
+        - get_by_game_id:
+            input: biginteger
+            output: game_reviews[]
+  - contacts:
+      tags: [crud_service]
+      types: [contact]
+      methods:
+        - get_by_email:
+            input: string
+            output: contact[]
+`,
+    };
+    const rust = await deterministic.generateServices(request(files, "rust"));
+    const rs = rust.find((entry) => entry.filename.endsWith("gameReviewsService.rs"));
+    expect(rs?.kind).toBe("content");
+    if (rs?.kind !== "content") throw new Error("missing rust service");
+    expect(rs.contents).toContain("use super::super::GameReview;");
+    expect(rs.contents).not.toContain("use super::super::GameReviews;");
+    expect(rs.contents).toContain("ICRUDRepository<GameReview>");
+    expect(rs.contents).toContain('table: "GameReview"');
+    const contactRs = rust.find((entry) => entry.filename.endsWith("contactsService.rs"));
+    expect(contactRs?.kind).toBe("content");
+    if (contactRs?.kind !== "content") throw new Error("missing rust contact service");
+    expect(contactRs.contents).toContain("use super::super::Contact;");
+    const csharp = await deterministic.generateServices(request(files, "csharp"));
+    const cs = csharp.find((entry) => entry.filename.endsWith("GameReviewsService.cs"));
+    expect(cs?.kind).toBe("content");
+    if (cs?.kind !== "content") throw new Error("missing csharp service");
+    expect(cs.contents).toContain("ICRUDRepository<GameReview>");
+    expect(cs.contents).toContain('Table = "GameReview"');
+    expect(cs.contents).not.toContain("ICRUDRepository<GameReviews>");
+    const contactCs = csharp.find((entry) => entry.filename.endsWith("ContactsService.cs"));
+    expect(contactCs?.kind).toBe("content");
+    if (contactCs?.kind !== "content") throw new Error("missing csharp contact service");
+    expect(contactCs.contents).toContain("ICRUDRepository<Contact>");
+    const ts = await deterministic.generateServices(request(files));
+    const tsFile = ts.find((entry) => entry.filename.endsWith("gameReviewsService.ts"));
+    expect(tsFile?.kind).toBe("content");
+    if (tsFile?.kind !== "content") throw new Error("missing typescript service");
+    expect(tsFile.contents).toContain("import { GameReview } from");
+    expect(tsFile.contents).toContain("gameReview");
+    expect(tsFile.contents).not.toContain("import { GameReviews }");
+    expect(tsFile.contents).toContain('table: "GameReview"');
+    const contactTs = ts.find((entry) => entry.filename.endsWith("contactsService.ts"));
+    expect(contactTs?.kind).toBe("content");
+    if (contactTs?.kind !== "content") throw new Error("missing typescript contact service");
+    expect(contactTs.contents).toContain("import { Contact } from");
+  });
 });
