@@ -2,7 +2,7 @@
 import { onMounted, ref } from "vue";
 
 const sql = ref("SELECT id FROM users WHERE name = $name");
-const kind = ref("");
+const statement = ref("");
 const rendered = ref("");
 const matches = ref(null);
 const error = ref("");
@@ -17,12 +17,12 @@ onMounted(async () => {
 
 const run = () => {
   error.value = "";
-  kind.value = "";
+  statement.value = "";
   rendered.value = "";
   matches.value = null;
   try {
     const check = validate(sql.value);
-    kind.value = check.kind;
+    statement.value = JSON.stringify(check.statement, null, 2);
     rendered.value = check.rendered;
     matches.value = check.matches;
   } catch (caught) {
@@ -45,9 +45,11 @@ const run = () => {
       Validate
     </button>
     <p v-if="error" class="docs-tool-error">{{ error }}</p>
-    <dl v-else-if="kind" class="docs-tool-result">
-      <dt>Kind</dt>
-      <dd>{{ kind }}</dd>
+    <dl v-else-if="statement" class="docs-tool-result">
+      <dt>Statement</dt>
+      <dd>
+        <pre>{{ statement }}</pre>
+      </dd>
       <dt>Rendered</dt>
       <dd>
         <pre>{{ rendered }}</pre>
