@@ -23,7 +23,7 @@
     "@deterministic-code/deterministic-generators-common": "github:deterministic-code/deterministic-generators-common#32c7609ac915c5d8c5550d7d84384b301c6b06a8",
     "@deterministic-code/generators-common": "github:deterministic-code/generators-common#ff8e789b9c08fc9a6e024bec6a91b5f41576712c",
     "@deterministic-code/rust-generators": "github:deterministic-code/generators-rust#df593e6759cdbb9d0239f8fe8a2e6439e657bc51",
-    "@deterministic-code/typescript-generators": "github:deterministic-code/generators-typescript#2d89ed133de3c9e46e7f4c1ec03accc5b2ead6e3",
+    "@deterministic-code/typescript-generators": "github:deterministic-code/generators-typescript#98368bf35030590377467717ee31420b2db9472a",
     "@inquirer/prompts": "^7.8.0",
     "tsx": "^4.20.5",
     "yaml": "^2.6.0"
