@@ -30,6 +30,7 @@ export const applyGenerate = async (command: GenerateCommand, flags: Flags, deps
     settings,
     env: await destEnv(deps.fs, flags.cwd),
     cwd: flags.cwd,
+    log: deps.log,
   };
   const entries = await {
     all: async () => [

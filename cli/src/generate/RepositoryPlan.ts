@@ -90,7 +90,9 @@ export const planRepositories = (
   dialect: Dialect,
   settings: Record<string, string>,
   typeOptions?: Map<string, TypeOptions>,
+  ignoredRepositories?: Set<string>,
 ): RepositoryModel[] => {
+  const ignored = ignoredRepositories ?? new Set<string>();
   const casing = createCasingStrategy(dialect, settings);
   const paths = new Paths();
   const naming = createCasing(settings);
@@ -161,7 +163,7 @@ export const planRepositories = (
     const authoredTypes = [
       ...overlayTypes.filter((type) => !treeGraphViews.includes(type)),
       ...treeGraphViews,
-    ];
+    ].filter((authored) => !ignored.has(authored.name));
     return authoredTypes.map((authored): RepositoryModel => {
     const shape = expanded.get(authored.name);
     if (shape === undefined) throw new Error(`${authored.name}: no expanded type`);
@@ -244,6 +246,7 @@ export const planRepositories = (
     if (usedMaps.has(dict.name)) return [];
     const key = dict.fields.find((field) => field.name === "key");
     const keyRef = referenceOf(key?.references);
+    if (ignored.has(dict.name) || (keyRef !== undefined && ignored.has(keyRef.type))) return [];
     if (keyRef === undefined) return [];
     const table = spec.datasource.find((item) => item.name === keyRef.type);
     if (table === undefined) throw new Error(`${dict.name}: no matching type in types.yaml`);
@@ -302,6 +305,11 @@ export const planRepositories = (
     ];
   });
   const models = [...tableModels, ...dictionaries];
+  for (const model of models) {
+    for (const child of childNames(model)) {
+      if (ignored.has(child)) throw new Error(`${model.specName} repository depends on ignored ${child}`);
+    }
+  }
   guardCycles(models);
   return models.sort((left, right) => left.specName.localeCompare(right.specName));
 };

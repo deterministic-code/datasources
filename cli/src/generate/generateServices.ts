@@ -17,6 +17,7 @@ import {
   tableOf,
 } from "./createInput.ts";
 import type { GenerateRequest } from "./GenerateRequest.ts";
+import { ignoreListOf } from "./ignoreList.ts";
 import { serviceTmpl as csharpServiceTmpl } from "./templates/csharp.ts";
 import { modTmpl, serviceTmpl as rustServiceTmpl } from "./templates/rust.ts";
 import { serviceTmpl as typescriptServiceTmpl } from "./templates/typescript.ts";
@@ -286,6 +287,7 @@ const createViewOf = (svc: AuthoredService, typesByName: Map<string, Type>, boun
 
 export const generateServices = async (request: GenerateRequest): Promise<GenerateEntry[]> => {
   const spec = await DeterministicParser(request.reader).parse(request.settings);
+  const ignore = await ignoreListOf(request.reader, spec);
   const listed = parseServicesYaml(await readOptional(request.reader, "services.yaml"));
   const typesByName = new Map(spec.expandedTypes.map((type) => [type.name, type]));
   const casing = createCasingStrategy(request.dialect, request.settings);
@@ -295,6 +297,10 @@ export const generateServices = async (request: GenerateRequest): Promise<Genera
     if (kindOf(svc) === "skip") continue;
     if (svc.types.length !== 1) throw new Error(`service '${svc.name}' needs exactly one bound type`);
     const boundName = svc.types[0]!;
+    if (ignore.services.has(boundName) || ignore.repositories.has(boundName)) {
+      request.log?.(`skipping service '${svc.name}' bound to ignored type '${boundName}'`);
+      continue;
+    }
     const bound = typesByName.get(boundName);
     if (bound === undefined) throw new Error(`service '${svc.name}': unknown type '${boundName}'`);
     const createView = createViewOf(svc, typesByName, bound, spec);

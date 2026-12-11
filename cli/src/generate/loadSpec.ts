@@ -6,7 +6,14 @@ import { resolveIncludes } from "./resolveIncludes.ts";
 
 export { defaultDatasourceYaml };
 
-const specFiles = ["types.yaml", "datasource.yaml", "datasource_seeds.yaml", "services.yaml", "routes.yaml"] as const;
+const specFiles = [
+  "types.yaml",
+  "datasource.yaml",
+  "datasource_seeds.yaml",
+  "services.yaml",
+  "routes.yaml",
+  "ignore.yaml",
+] as const;
 
 const readOptional = async (fs: Fs, path: string): Promise<string | undefined> => {
   try {

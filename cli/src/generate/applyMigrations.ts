@@ -6,6 +6,8 @@ import { DeterministicParser } from "@deterministic-code/deterministic-generator
 import type { Flags, MigrationsCreateCommand } from "../parse.ts";
 import type { Deps, Fs } from "../io.ts";
 import { destEnv } from "./destEnv.ts";
+import { ignoreListOf } from "./ignoreList.ts";
+import { withoutIgnored } from "./ignoreSpec.ts";
 import { loadSpec } from "./loadSpec.ts";
 import { providerByName } from "./providers.ts";
 import { requireKnownReferenceTypes } from "./requireKnownReferenceTypes.ts";
@@ -80,9 +82,12 @@ export const applyMigrations = async (
 ): Promise<void> => {
   providerByName(command.provider);
   const loaded = await loadSpec(deps.fs, at(flags.cwd, command.input));
-  const reader = memoryReader(loaded.files);
+  const loadedReader = memoryReader(loaded.files);
   const settings = overlaySqlFlags(withStoredProcedures(loaded.settings, command.storedProcedures), command);
-  requireKnownReferenceTypes(await DeterministicParser(reader).parse(settings));
+  const spec = await DeterministicParser(loadedReader).parse(settings);
+  requireKnownReferenceTypes(spec);
+  const ignore = await ignoreListOf(loadedReader, spec);
+  const reader = withoutIgnored(loadedReader, ignore.datasource, "datasource");
   const generated = await generateSql(
     {
       reader,

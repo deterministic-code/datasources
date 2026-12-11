@@ -11,6 +11,7 @@ export type GenerateRequest = {
   settings: Record<string, string>;
   env?: EnvMap;
   cwd?: string;
+  log?: (line: string) => void;
 };
 
 export const isDialect = (value: string): value is Dialect =>

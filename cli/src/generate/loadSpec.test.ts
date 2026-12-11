@@ -33,6 +33,18 @@ describe("loadSpec", () => {
     expect(loaded.settings["version.diffs"]).toBe(path);
   });
 
+  it("loads ignore.yaml when present", async () => {
+    const dir = "app";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "ignore.yaml"], {
+        [join(dir, "types.yaml")]: "types: []\n",
+        [join(dir, "ignore.yaml")]: "ignore-types:\n  - note: all\n",
+      }),
+      dir,
+    );
+    expect(loaded.files["ignore.yaml"]).toMatch(/note: all/);
+  });
+
   it("loads engine datasource files without copying sqlite onto datasource.yaml", async () => {
     const dir = "app";
     const sqlite = "version: 1.0.0\ntypes: []\n";

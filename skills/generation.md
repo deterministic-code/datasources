@@ -126,6 +126,32 @@ Author the same flags as `options` on the type body (a list of single-key boolea
 
 A `view_type` that does not inherit a base type (`inherits` is missing, or is `dictionary`) is not a table. Generate emits no SQL for it. A dictionary view always gets a type in `types/view/`. Generate emits a repository for an unused dictionary only when `key.references` names a table; without those references, generate emits the view type only. A host field `settings: game_settings_map{}` stays enrichment on the host repository. A view that inherits a datasource type overlays that parent table.
 
+#### Ignore
+
+Optional `ignore.yaml` lists types that generate skips. Missing the file leaves output unchanged. `datasources-cli version` does not snapshot it.
+
+```yaml
+ignore-types:
+  - application: [all]
+  - uri: services
+```
+
+Each entry is a type name (a `datasource_type`, or a `view_type` bound to one) and what to skip: one value or a list. Ignoring a table applies the same values to view types that inherit it.
+
+| Value | Not generated |
+| --- | --- |
+| `types` | the type struct/class |
+| `repositories` | the repository and its registry entry, including tree, graph, and dictionary repositories over it; its services |
+| `services` | `crud_service` entries bound to it |
+| `datasource` | its table, indexes, and seed rows in the SQL migrations |
+| `all` | all of the above |
+
+An unknown type or value, or a malformed file, fails generate. `types` without `repositories` for the same name fails. A kept type must not have a field of an ignored type, a kept repository must not embed a skipped repository, and a kept table must not have a foreign key to a skipped table. Those errors name both sides. A parent and child that are both ignored succeed.
+
+`services.yaml` stays whole. A `crud_service` bound to an ignored type is skipped and logged.
+
+`datasource` does not emit `DROP` for an ignored table. An existing database keeps the table. A new database does not get it. Un-ignoring a type does not write a version diff; generate then includes the historical `CREATE` again.
+
 ##### C#
 
 ```csharp
