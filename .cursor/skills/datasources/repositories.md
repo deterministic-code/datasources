@@ -695,7 +695,7 @@ loaded.insert(
 let version = loaded.get("Version").cloned().unwrap();
 loaded.insert("Version".into(), Value::Int(2));
 let by_version = Where::binary("Key", eq, key.clone()).and("Version", eq, version);
-let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
     .await
     .unwrap();
 let current = users_repo
@@ -703,7 +703,7 @@ let current = users_repo
     .await
     .unwrap()
     .unwrap();
-let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
     .await
     .unwrap();
 let removed = users_repo.delete(loaded, None).await.unwrap();
@@ -946,7 +946,7 @@ var parents = await parentsRepo.Read().ToListAsync();
 var children = await childrenRepo.Read().ToListAsync();
 ```
 
-#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/tests/enriched.rs#L1241-L1279)
+#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/tests/enriched.rs#L1462-L1500)
 
 ```rust
 let connection = setup(&mut []).await;

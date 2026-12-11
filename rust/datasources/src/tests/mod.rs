@@ -669,8 +669,8 @@ async fn stubs_throw() {
         .is_err());
     assert!(repo.read_where(&WhereText::new("1=1"), None).try_collect::<Vec<_>>().await.is_err());
     assert!(repo.create(empty.clone()).await.is_err());
-    assert!(repo.update(empty.clone(), None).await.is_err());
-    assert!(repo.delete(empty, None).await.is_err());
+    assert!(repo.update(empty.clone(), None, None).await.is_err());
+    assert!(repo.delete(empty, None, None).await.is_err());
     let readonly = ds.create_readonly_repository::<Row>(None, None);
     assert!(readonly.read_single(None, None).await.is_err());
     assert!(readonly.read(None, None).try_collect::<Vec<_>>().await.is_err());

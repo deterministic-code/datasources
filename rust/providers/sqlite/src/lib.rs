@@ -104,6 +104,9 @@ mod mapping_cell;
 #[cfg(test)]
 #[path = "../tests/game_dictionary_query_count.rs"]
 mod game_dictionary_query_count;
+#[cfg(test)]
+#[path = "../tests/generated_repo_write.rs"]
+mod generated_repo_write;
 
 #[cfg(test)]
 mod tests {

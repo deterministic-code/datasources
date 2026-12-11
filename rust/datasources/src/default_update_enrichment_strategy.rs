@@ -75,7 +75,7 @@ pub(crate) async fn update_children_with<T: Entity, TChild: Entity>(
             .map(|key| !keep.contains(&key))
             .unwrap_or(true)
     }) {
-        writer.delete(child.clone(), by_parent).await?;
+        writer.delete(child.clone(), by_parent, None).await?;
     }
     for child in &related {
         match child_key(child, &ids) {
@@ -84,7 +84,7 @@ pub(crate) async fn update_children_with<T: Entity, TChild: Entity>(
                     .iter()
                     .any(|stored| child_key(stored, &ids) == Some(key.clone())) =>
             {
-                writer.update(child.clone(), None).await?;
+                writer.update(child.clone(), None, None).await?;
             }
             _ => {
                 writer.create(child.clone()).await?;
@@ -143,7 +143,7 @@ pub(crate) async fn update_linked_with<T: Entity, TLink: Entity>(
         }
         let related = id.unwrap_or(Value::Null);
         let clause = link_where(association, &parent_key, &related);
-        writer.delete(row.clone(), Some(&clause)).await?;
+        writer.delete(row.clone(), Some(&clause), None).await?;
     }
     for id in wanted {
         if existing

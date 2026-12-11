@@ -72,7 +72,7 @@ pub(crate) async fn delete_existing<T: Entity, TChild: Entity>(
     let clause = children_where(writer, enrichment, parent);
     let by_parent = predicate(&clause);
     for child in existing {
-        writer.delete(child, by_parent).await?;
+        writer.delete(child, by_parent, None).await?;
     }
     Ok(())
 }
@@ -117,7 +117,7 @@ pub(crate) async fn delete_linked_with<T: Entity, TLink: Entity>(
     for row in existing {
         let related = row.cell(&association.related).unwrap_or(Value::Null);
         let clause = link_where(&association, &parent_key, &related);
-        writer.delete(row, Some(&clause)).await?;
+        writer.delete(row, Some(&clause), None).await?;
     }
     Ok(())
 }

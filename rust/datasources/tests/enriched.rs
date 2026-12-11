@@ -1220,6 +1220,227 @@ async fn deep_delete_cascades_children_then_parent() {
 }
 
 #[tokio::test]
+async fn require_one_row_update_does_not_write_children_when_the_parent_misses() {
+    let connection = setup(&mut []).await;
+    let mut parents = mapped_crud(connection.clone(), "Parent");
+    let children = Arc::new(mapped_crud(connection, "Child"));
+    let parent = parents
+        .create(record(&[("Label", Value::from("p"))]))
+        .await
+        .unwrap();
+    let parent_id = parent.get("Id").unwrap().clone();
+    children
+        .create(record(&[
+            ("ParentId", parent_id.clone()),
+            ("Label", Value::from("a")),
+        ]))
+        .await
+        .unwrap();
+    parents.add_enriched(
+        Enrichment::new("Children", "Id", "ParentId", None, datasources::EnrichmentPropertyType::List),
+        children.clone(),
+        None,
+    );
+    let miss = Where::binary("Id", eq, Value::Int(-1));
+    let payload = record(&[
+        ("Id", parent_id.clone()),
+        ("TypeName", Value::from("")),
+        (
+            "Children",
+            encode_rows(&[record(&[("Label", Value::from("stale"))])]),
+        ),
+    ]);
+    let error = ICRUDRepository::update(
+        &parents,
+        payload,
+        Some(&miss),
+        Some(&CRUDWriteOptions::require_one_row()),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("Update affected 0 rows"));
+    let stored = children.read(None, None).try_collect::<Vec<_>>().await.unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0]["Label"], Value::from("a"));
+}
+
+#[tokio::test]
+async fn require_one_row_update_still_replace_syncs_children_when_the_parent_matches() {
+    let connection = setup(&mut []).await;
+    let mut parents = mapped_crud(connection.clone(), "Parent");
+    let children = Arc::new(mapped_crud(connection, "Child"));
+    let parent = parents
+        .create(record(&[("Label", Value::from("p"))]))
+        .await
+        .unwrap();
+    let parent_id = parent.get("Id").unwrap().clone();
+    let kept = children
+        .create(record(&[
+            ("ParentId", parent_id.clone()),
+            ("Label", Value::from("a")),
+        ]))
+        .await
+        .unwrap();
+    parents.add_enriched(
+        Enrichment::new("Children", "Id", "ParentId", None, datasources::EnrichmentPropertyType::List),
+        children.clone(),
+        None,
+    );
+    let matched = Where::binary("Id", eq, parent_id.clone());
+    let payload = record(&[
+        ("Id", parent_id.clone()),
+        ("TypeName", Value::from("")),
+        (
+            "Children",
+            encode_rows(&[
+                record(&[
+                    ("Id", kept.get("Id").unwrap().clone()),
+                    ("Label", Value::from("aa")),
+                ]),
+                record(&[("Label", Value::from("c"))]),
+            ]),
+        ),
+    ]);
+    let updated = ICRUDRepository::update(
+        &parents,
+        payload,
+        Some(&matched),
+        Some(&CRUDWriteOptions::require_one_row()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(updated.rows_affected, 1);
+    let stored = children.read(None, None).try_collect::<Vec<_>>().await.unwrap();
+    assert_eq!(stored.len(), 2);
+    assert_eq!(
+        stored
+            .iter()
+            .find(|row| row.get("Id") == kept.get("Id"))
+            .unwrap()["Label"],
+        Value::from("aa")
+    );
+}
+
+#[tokio::test]
+async fn require_one_row_delete_rolls_back_children_when_the_parent_misses() {
+    let connection = setup(&mut []).await;
+    let mut parents = mapped_crud(connection.clone(), "Parent");
+    let children = Arc::new(mapped_crud(connection, "Child"));
+    let parent = parents
+        .create(record(&[("Label", Value::from("p"))]))
+        .await
+        .unwrap();
+    let parent_id = parent.get("Id").unwrap().clone();
+    children
+        .create(record(&[
+            ("ParentId", parent_id.clone()),
+            ("Label", Value::from("a")),
+        ]))
+        .await
+        .unwrap();
+    parents.add_enriched(
+        Enrichment::new("Children", "Id", "ParentId", None, datasources::EnrichmentPropertyType::List),
+        children.clone(),
+        None,
+    );
+    let miss = Where::binary("Id", eq, Value::Int(-1));
+    let error = ICRUDRepository::delete(
+        &parents,
+        record(&[("Id", parent_id.clone())]),
+        Some(&miss),
+        Some(&CRUDWriteOptions::require_one_row()),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("Delete affected 0 rows"));
+    assert_eq!(
+        parents.read(None, None).try_collect::<Vec<_>>().await.unwrap().len(),
+        1
+    );
+    assert_eq!(
+        children.read(None, None).try_collect::<Vec<_>>().await.unwrap()[0]["Label"],
+        Value::from("a")
+    );
+}
+
+#[tokio::test]
+async fn require_one_row_delete_removes_children_when_the_parent_matches() {
+    let connection = setup(&mut []).await;
+    let mut parents = mapped_crud(connection.clone(), "Parent");
+    let children = Arc::new(mapped_crud(connection, "Child"));
+    let parent = parents
+        .create(record(&[("Label", Value::from("p"))]))
+        .await
+        .unwrap();
+    let parent_id = parent.get("Id").unwrap().clone();
+    children
+        .create(record(&[
+            ("ParentId", parent_id.clone()),
+            ("Label", Value::from("a")),
+        ]))
+        .await
+        .unwrap();
+    parents.add_enriched(
+        Enrichment::new("Children", "Id", "ParentId", None, datasources::EnrichmentPropertyType::List),
+        children.clone(),
+        None,
+    );
+    let matched = Where::binary("Id", eq, parent_id.clone());
+    let removed = ICRUDRepository::delete(
+        &parents,
+        record(&[("Id", parent_id)]),
+        Some(&matched),
+        Some(&CRUDWriteOptions::require_one_row()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(removed.rows_affected, 1);
+    assert!(parents.read(None, None).try_collect::<Vec<_>>().await.unwrap().is_empty());
+    assert!(children.read(None, None).try_collect::<Vec<_>>().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn update_without_require_one_row_still_writes_children_when_the_parent_misses() {
+    let connection = setup(&mut []).await;
+    let mut parents = mapped_crud(connection.clone(), "Parent");
+    let children = Arc::new(mapped_crud(connection, "Child"));
+    let parent = parents
+        .create(record(&[("Label", Value::from("p"))]))
+        .await
+        .unwrap();
+    let parent_id = parent.get("Id").unwrap().clone();
+    children
+        .create(record(&[
+            ("ParentId", parent_id.clone()),
+            ("Label", Value::from("a")),
+        ]))
+        .await
+        .unwrap();
+    parents.add_enriched(
+        Enrichment::new("Children", "Id", "ParentId", None, datasources::EnrichmentPropertyType::List),
+        children.clone(),
+        None,
+    );
+    let miss = Where::binary("Id", eq, Value::Int(-1));
+    let payload = record(&[
+        ("Id", parent_id),
+        ("TypeName", Value::from("")),
+        (
+            "Children",
+            encode_rows(&[record(&[("Label", Value::from("stale"))])]),
+        ),
+    ]);
+    let updated = ICRUDRepository::update(&parents, payload, Some(&miss), None)
+        .await
+        .unwrap();
+    assert_eq!(updated.rows_affected, 0);
+    assert_eq!(
+        children.read(None, None).try_collect::<Vec<_>>().await.unwrap()[0]["Label"],
+        Value::from("stale")
+    );
+}
+
+#[tokio::test]
 async fn deep_many_readonly_via_throws() {
     let connection = setup(&mut []).await;
     let mut parents = mapped_crud(connection.clone(), "Parent");

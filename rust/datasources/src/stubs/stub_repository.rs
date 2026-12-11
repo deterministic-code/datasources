@@ -88,11 +88,21 @@ impl ICRUDRepository for StubRepository {
         Err(fail(&self.provider))
     }
 
-    async fn update(&self, _item: Row, _by_where: Option<&dyn crate::IWhere>) -> Result<Response> {
+    async fn update(
+        &self,
+        _item: Row,
+        _by_where: Option<&dyn crate::IWhere>,
+        _options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
         Err(fail(&self.provider))
     }
 
-    async fn delete(&self, _item: Row, _by_where: Option<&dyn crate::IWhere>) -> Result<Response> {
+    async fn delete(
+        &self,
+        _item: Row,
+        _by_where: Option<&dyn crate::IWhere>,
+        _options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
         Err(fail(&self.provider))
     }
 

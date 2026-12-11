@@ -21,8 +21,8 @@ interface ICRUDRepository<T = unknown> extends IReadonlyRepository<T>
 | Name | Description |
 | --- | --- |
 | [create(item)](#typescript-icrudrepository-create-item) | Inserts one item. |
-| [update(item, byWhere?)](#typescript-icrudrepository-update-item-bywhere) | Updates one item. Omitted `byWhere` uses id columns. |
-| [delete(item, byWhere?)](#typescript-icrudrepository-delete-item-bywhere) | Deletes one item. Omitted `byWhere` uses id columns. |
+| [update(item, byWhere?, options?)](#typescript-icrudrepository-update-item-bywhere-options) | Updates one item. Omitted `byWhere` uses id columns. |
+| [delete(item, byWhere?, options?)](#typescript-icrudrepository-delete-item-bywhere-options) | Deletes one item. Omitted `byWhere` uses id columns. |
 | [readSingleById(id)](#typescript-icrudrepository-readsinglebyid-id) | Returns the row for one id column, or for a composite key. A value requires exactly one configured id column. A row must include every configured id column. No match returns `undefined`. |
 
 ##### create(item) {#typescript-icrudrepository-create-item}
@@ -45,14 +45,14 @@ create(item: T): Promise<Response>
 
 `Promise<Response>`
 
-##### update(item, byWhere?) {#typescript-icrudrepository-update-item-bywhere}
+##### update(item, byWhere?, options?) {#typescript-icrudrepository-update-item-bywhere-options}
 
 Updates one item. Omitted `byWhere` uses id columns.
 
 **Definition**
 
 ```typescript
-update(item: T, byWhere?: IWhere): Promise<Response>
+update(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 **Parameters**
@@ -61,19 +61,20 @@ update(item: T, byWhere?: IWhere): Promise<Response>
 | --- | --- |
 | `item` | row to update |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#typescript-crudwriteoptions) |
 
 **Returns**
 
 `Promise<Response>`
 
-##### delete(item, byWhere?) {#typescript-icrudrepository-delete-item-bywhere}
+##### delete(item, byWhere?, options?) {#typescript-icrudrepository-delete-item-bywhere-options}
 
 Deletes one item. Omitted `byWhere` uses id columns.
 
 **Definition**
 
 ```typescript
-delete(item: T, byWhere?: IWhere): Promise<Response>
+delete(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 **Parameters**
@@ -82,6 +83,7 @@ delete(item: T, byWhere?: IWhere): Promise<Response>
 | --- | --- |
 | `item` | row to delete |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#typescript-crudwriteoptions) |
 
 **Returns**
 
@@ -134,8 +136,8 @@ class CRUDRepository<T = Cells> extends ReadonlyRepository<T> implements ICRUDRe
 | [addMiddleware(middleware)](#typescript-crudrepository-addmiddleware-middleware) | Adds command middleware. Returns this repository. |
 | [read(query?)](#typescript-crudrepository-read-query) | Reads rows. Convert the database row, then map it. |
 | [create(item)](#typescript-crudrepository-create-item) | Inserts one item. |
-| [update(item, byWhere?)](#typescript-crudrepository-update-item-bywhere) | Updates one item. |
-| [delete(item, byWhere?)](#typescript-crudrepository-delete-item-bywhere) | Deletes one item. |
+| [update(item, byWhere?, options?)](#typescript-crudrepository-update-item-bywhere-options) | Updates one item. |
+| [delete(item, byWhere?, options?)](#typescript-crudrepository-delete-item-bywhere-options) | Deletes one item. |
 | [readSingleById(id)](#typescript-crudrepository-readsinglebyid-id) | Returns the row for one id column, or for a composite key. |
 | [addEnriched(enrichment, via, strategy?)](#typescript-crudrepository-addenriched-enrichment-via-strategy) | Registers the same read fill as [ReadonlyRepository](readonly-repository.md#typescript-addenrichedenrichment-via-strategy). When `via` is a CRUD repository, `List` children are written with the parent. |
 | [addLinked(enrichment, via, link, strategy?)](#typescript-crudrepository-addlinked-enrichment-via-link-strategy) | Registers an association. `via` is read. `link` is the CRUD writer. |
@@ -251,14 +253,14 @@ create(item: T): Promise<Response>
 
 `Promise<Response>`
 
-##### update(item, byWhere?) {#typescript-crudrepository-update-item-bywhere}
+##### update(item, byWhere?, options?) {#typescript-crudrepository-update-item-bywhere-options}
 
 Updates one item.
 
 **Definition**
 
 ```typescript
-update(item: T, byWhere?: IWhere): Promise<Response>
+update(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 **Parameters**
@@ -267,19 +269,20 @@ update(item: T, byWhere?: IWhere): Promise<Response>
 | --- | --- |
 | `item` | row to update |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#typescript-crudwriteoptions) |
 
 **Returns**
 
 `Promise<Response>`
 
-##### delete(item, byWhere?) {#typescript-crudrepository-delete-item-bywhere}
+##### delete(item, byWhere?, options?) {#typescript-crudrepository-delete-item-bywhere-options}
 
 Deletes one item.
 
 **Definition**
 
 ```typescript
-delete(item: T, byWhere?: IWhere): Promise<Response>
+delete(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 **Parameters**
@@ -288,6 +291,7 @@ delete(item: T, byWhere?: IWhere): Promise<Response>
 | --- | --- |
 | `item` | row to delete |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#typescript-crudwriteoptions) |
 
 **Returns**
 
@@ -370,6 +374,19 @@ type CRUDRepositoryOptions<T = Cells> = ReadonlyRepositoryMappingOptions<T> & { 
 | --- | --- |
 | ids | Id column names. When omitted, `["id"]`, or `["Id"]` when `type` has that field and no `id`. |
 | write | Write enrichment strategy. Omitted uses the default strategy. |
+| requireOneRow | When true, every [update](#typescript-update) and [delete](#typescript-delete) requires `rowsAffected` of 1. Default `false`. |
+
+#### CRUDWriteOptions {#typescript-crudwriteoptions}
+
+```typescript
+type CRUDWriteOptions = { requireOneRow?: boolean }
+```
+
+**Properties**
+
+| Name | Description |
+| --- | --- |
+| requireOneRow | When true, the parent write must affect exactly one row. Default `false`. |
 
 #### BuiltRepository {#typescript-builtrepository}
 
@@ -403,8 +420,8 @@ public interface ICRUDRepository<T> : IReadonlyRepository<T>
 | Name | Description |
 | --- | --- |
 | [Create(item)](#csharp-icrudrepository-create-item) | Inserts one item. |
-| [Update(item, byWhere)](#csharp-icrudrepository-update-item-bywhere) | Updates one item. Omitted `byWhere` uses id columns. |
-| [Delete(item, byWhere)](#csharp-icrudrepository-delete-item-bywhere) | Deletes one item. Omitted `byWhere` uses id columns. |
+| [Update(item, byWhere, options)](#csharp-icrudrepository-update-item-bywhere-options) | Updates one item. Omitted `byWhere` uses id columns. |
+| [Delete(item, byWhere, options)](#csharp-icrudrepository-delete-item-bywhere-options) | Deletes one item. Omitted `byWhere` uses id columns. |
 | [ReadSingleById(id)](#csharp-icrudrepository-readsinglebyid-id) | Returns the row for the single configured id column. Zero id columns, or more than one, throw. |
 | [ReadSingleById(ids)](#csharp-icrudrepository-readsinglebyid-ids) | Returns the row whose configured id columns match `ids`. A missing id column throws. No match returns `null`. |
 
@@ -428,14 +445,14 @@ Task<Response> Create(T item)
 
 `Task<Response>`
 
-##### Update(item, byWhere) {#csharp-icrudrepository-update-item-bywhere}
+##### Update(item, byWhere, options) {#csharp-icrudrepository-update-item-bywhere-options}
 
 Updates one item. Omitted `byWhere` uses id columns.
 
 **Definition**
 
 ```csharp
-Task<Response> Update(T item, IWhere? byWhere = null)
+Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 **Parameters**
@@ -444,19 +461,20 @@ Task<Response> Update(T item, IWhere? byWhere = null)
 | --- | --- |
 | `item` | row to update |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#csharp-crudwriteoptions) |
 
 **Returns**
 
 `Task<Response>`
 
-##### Delete(item, byWhere) {#csharp-icrudrepository-delete-item-bywhere}
+##### Delete(item, byWhere, options) {#csharp-icrudrepository-delete-item-bywhere-options}
 
 Deletes one item. Omitted `byWhere` uses id columns.
 
 **Definition**
 
 ```csharp
-Task<Response> Delete(T item, IWhere? byWhere = null)
+Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 **Parameters**
@@ -465,6 +483,7 @@ Task<Response> Delete(T item, IWhere? byWhere = null)
 | --- | --- |
 | `item` | row to delete |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#csharp-crudwriteoptions) |
 
 **Returns**
 
@@ -537,8 +556,8 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T>, IEnr
 | [AddMiddleware(middleware)](#csharp-crudrepository-addmiddleware-middleware) | Adds command middleware. Returns this repository. |
 | [Read(query)](#csharp-crudrepository-read-query) | Reads rows. Convert the database row, then map it. |
 | [Create(item)](#csharp-crudrepository-create-item) | Inserts one item. |
-| [Update(item, byWhere)](#csharp-crudrepository-update-item-bywhere) | Updates one item. |
-| [Delete(item, byWhere)](#csharp-crudrepository-delete-item-bywhere) | Deletes one item. |
+| [Update(item, byWhere, options)](#csharp-crudrepository-update-item-bywhere-options) | Updates one item. |
+| [Delete(item, byWhere, options)](#csharp-crudrepository-delete-item-bywhere-options) | Deletes one item. |
 | [ReadSingleById(id)](#csharp-crudrepository-readsinglebyid-id) | Returns the row for the single configured id column. |
 | [ReadSingleById(ids)](#csharp-crudrepository-readsinglebyid-ids) | Returns the row whose configured id columns match `ids`. |
 | [AddEnriched(enrichment, via, strategy)](#csharp-crudrepository-addenriched-enrichment-via-strategy) | Registers the same read fill as [ReadonlyRepository](readonly-repository.md#csharp-addenrichedenrichment-via-strategy). When `via` is a CRUD repository, `List` children are written with the parent. |
@@ -654,14 +673,14 @@ public Task<Response> Create(T item)
 
 `Task<Response>`
 
-##### Update(item, byWhere) {#csharp-crudrepository-update-item-bywhere}
+##### Update(item, byWhere, options) {#csharp-crudrepository-update-item-bywhere-options}
 
 Updates one item.
 
 **Definition**
 
 ```csharp
-public Task<Response> Update(T item, IWhere? byWhere = null)
+public Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 **Parameters**
@@ -670,19 +689,20 @@ public Task<Response> Update(T item, IWhere? byWhere = null)
 | --- | --- |
 | `item` | row to update |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#csharp-crudwriteoptions) |
 
 **Returns**
 
 `Task<Response>`
 
-##### Delete(item, byWhere) {#csharp-crudrepository-delete-item-bywhere}
+##### Delete(item, byWhere, options) {#csharp-crudrepository-delete-item-bywhere-options}
 
 Deletes one item.
 
 **Definition**
 
 ```csharp
-public Task<Response> Delete(T item, IWhere? byWhere = null)
+public Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 **Parameters**
@@ -691,6 +711,7 @@ public Task<Response> Delete(T item, IWhere? byWhere = null)
 | --- | --- |
 | `item` | row to delete |
 | `byWhere` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#csharp-crudwriteoptions) |
 
 **Returns**
 
@@ -793,6 +814,19 @@ public sealed class CRUDRepositoryOptions<T> : ReadonlyRepositoryMappingOptions<
 | --- | --- |
 | Ids | Id column names. Default `["id"]`. |
 | Write | Write enrichment strategy. Omitted uses the default strategy. |
+| RequireOneRow | When true, every [Update](#csharp-update) and [Delete](#csharp-delete) requires `RowsAffected` of 1. Default `false`. |
+
+#### CRUDWriteOptions {#csharp-crudwriteoptions}
+
+```csharp
+public sealed record CRUDWriteOptions
+```
+
+**Properties**
+
+| Name | Description |
+| --- | --- |
+| RequireOneRow | When true, the parent write must affect exactly one row. Default `false`. |
 
 #### BuiltRepository {#csharp-builtrepository}
 
@@ -824,8 +858,8 @@ pub trait ICRUDRepository: IReadonlyRepository
 | Name | Description |
 | --- | --- |
 | [create(item)](#rust-icrudrepository-create-item) | Inserts one row. |
-| [update(item, by_where)](#rust-icrudrepository-update-item-by_where) | Updates one row. `None` `by_where` uses id columns. |
-| [delete(item, by_where)](#rust-icrudrepository-delete-item-by_where) | Deletes one row. `None` `by_where` uses id columns. |
+| [update(item, by_where, options)](#rust-icrudrepository-update-item-by_where-options) | Updates one row. `None` `by_where` uses id columns. |
+| [delete(item, by_where, options)](#rust-icrudrepository-delete-item-by_where-options) | Deletes one row. `None` `by_where` uses id columns. |
 | [read_single_by_id(id)](#rust-icrudrepository-read_single_by_id-id) | Returns the row for one id column, or for a composite key. A value requires exactly one configured id column. A row must include every configured id column. No match returns `None`. |
 
 ##### create(item) {#rust-icrudrepository-create-item}
@@ -848,14 +882,14 @@ async fn create(&self, item: &mut Row) -> Result<Response>
 
 `Result<Response>`
 
-##### update(item, by_where) {#rust-icrudrepository-update-item-by_where}
+##### update(item, by_where, options) {#rust-icrudrepository-update-item-by_where-options}
 
 Updates one row. `None` `by_where` uses id columns.
 
 **Definition**
 
 ```rust
-async fn update(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response>
+async fn update(&self, item: T, by_where: Option<&dyn IWhere>, options: Option<&CRUDWriteOptions>) -> Result<Response>
 ```
 
 **Parameters**
@@ -864,19 +898,20 @@ async fn update(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Resp
 | --- | --- |
 | `item` | row to update |
 | `by_where` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#rust-crudwriteoptions); `None` does not require one row |
 
 **Returns**
 
 `Result<Response>`
 
-##### delete(item, by_where) {#rust-icrudrepository-delete-item-by_where}
+##### delete(item, by_where, options) {#rust-icrudrepository-delete-item-by_where-options}
 
 Deletes one row. `None` `by_where` uses id columns.
 
 **Definition**
 
 ```rust
-async fn delete(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response>
+async fn delete(&self, item: T, by_where: Option<&dyn IWhere>, options: Option<&CRUDWriteOptions>) -> Result<Response>
 ```
 
 **Parameters**
@@ -885,6 +920,7 @@ async fn delete(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Resp
 | --- | --- |
 | `item` | row to delete |
 | `by_where` | optional predicate; omitted uses id values on `item` |
+| `options` | optional [CRUDWriteOptions](#rust-crudwriteoptions); `None` does not require one row |
 
 **Returns**
 
@@ -1087,7 +1123,20 @@ pub struct CRUDRepositoryOptions
 | --- | --- |
 | ids | Id column names. Default `["id"]`. |
 | write | Write enrichment strategy. `None` uses the default strategy. |
+| require_one_row | When true, every [update](#rust-update) and [delete](#rust-delete) requires `rows_affected` of 1. Default `false`. |
 | read | The embedded [ReadonlyRepositoryMappingOptions](readonly-repository.md#rust-readonlyrepositoryoptions). Field access goes through `Deref`. |
+
+#### CRUDWriteOptions {#rust-crudwriteoptions}
+
+```rust
+pub struct CRUDWriteOptions
+```
+
+**Properties**
+
+| Name | Description |
+| --- | --- |
+| require_one_row | When true, the parent write must affect exactly one row. Default `false`. |
 
 #### BuiltRepository {#rust-builtrepository}
 
@@ -1116,6 +1165,8 @@ Update requires at least one non-id field. Missing id values throw. Insert alway
 `ReadSingleById` / `readSingleById` / `read_single_by_id` takes a value when the repository has one id column, and a row keyed by each id column when the key is composite.
 
 [AddEnriched](enrichment.md) registers the same read fill as [ReadonlyRepository](readonly-repository.md). Lookups are filled on read and are not written. When `via` is a CRUD repository, `List` children are created, replace-synced, and deleted with the parent. `AddLinked` reads `via` and writes the association through `link`. Eager write replaces that junction set. A null or empty list clears the association and leaves the others. Related rows stay. [LazyWriteEnrichmentStrategy](docs/sections/lazy-write-enrichment-strategy.md) skips a null list on create and update. Delete still removes the junction rows. Passing `byWhere` to `Update` replaces the id predicate, so a version check includes both the id and the version.
+
+`CRUDWriteOptions` / `CRUDWriteOptions` / `CRUDWriteOptions` is the per-call argument on `Update` / `update` / `update` and `Delete` / `delete` / `delete`. `RequireOneRow` / `requireOneRow` / `require_one_row` (also on `CRUDRepositoryOptions` / `CRUDRepositoryOptions` / `CRUDRepositoryOptions`) requires `rowsAffected` of 1. A miss throws `Update affected {n} rows` or `Delete affected {n} rows` before writing children on update. On delete, child rows are removed first; a miss aborts that work when a transaction is open, including a filtered delete that starts one because the flag is on. A driver that counts changed rows can report 0 for a filter whose new values equal the stored values; the flag then skips child writes. Optimistic concurrency changes the version, so a real match still reports 1.
 
 [DefaultWriteEnrichmentStrategy](docs/sections/default-write-enrichment-strategy.md) takes `useTransaction`, off by default. When it is on, `Create`, `Update`, and `Delete` commit the parent write and nested persist together. A bulk list uses one transaction for the whole list. Nested writes join when they use the same connection.
 
@@ -2181,7 +2232,7 @@ loaded.insert(
 let version = loaded.get("Version").cloned().unwrap();
 loaded.insert("Version".into(), Value::Int(2));
 let by_version = Where::binary("Key", eq, key.clone()).and("Version", eq, version);
-let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
     .await
     .unwrap();
 let current = users_repo
@@ -2189,7 +2240,7 @@ let current = users_repo
     .await
     .unwrap()
     .unwrap();
-let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
     .await
     .unwrap();
 let removed = users_repo.delete(loaded, None).await.unwrap();

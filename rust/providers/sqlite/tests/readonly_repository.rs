@@ -668,13 +668,13 @@ mod user_crud {
             .try_collect::<Vec<_>>().await
             .unwrap();
         created.insert("Username".into(), Value::from("ada-v2"));
-        let updated = users_repo.update(created.clone(), None).await.unwrap();
+        let updated = users_repo.update(created.clone(), None, None).await.unwrap();
         let renamed = users_repo
             .read_single_by_id(created.get("Id").unwrap())
             .await
             .unwrap()
             .unwrap();
-        let removed = users_repo.delete(created.clone(), None).await.unwrap();
+        let removed = users_repo.delete(created.clone(), None, None).await.unwrap();
         let gone = users_repo
             .read_single_by_id(created.get("Id").unwrap())
             .await
@@ -841,7 +841,7 @@ mod user_crud {
         let version = loaded.get("Version").cloned().unwrap();
         loaded.insert("Version".into(), Value::Int(2));
         let by_version = Where::binary("Key", eq, key.clone()).and("Version", eq, version);
-        let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+        let updated = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
             .await
             .unwrap();
         let current = users_repo
@@ -849,7 +849,7 @@ mod user_crud {
             .await
             .unwrap()
             .unwrap();
-        let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version))
+        let stale = ICRUDRepository::update(&users_repo, loaded.clone(), Some(&by_version), None)
             .await
             .unwrap();
         let removed = users_repo.delete(loaded, None).await.unwrap();

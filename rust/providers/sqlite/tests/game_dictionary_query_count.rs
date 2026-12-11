@@ -156,12 +156,22 @@ impl<T: Entity> ICRUDRepository<T> for CountingCrud<T> {
         self.inner.create(item).await
     }
 
-    async fn update(&self, item: T, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        self.inner.update(item, by_where).await
+    async fn update(
+        &self,
+        item: T,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&datasources::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::update(self.inner.as_ref(), item, by_where, options).await
     }
 
-    async fn delete(&self, item: T, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        self.inner.delete(item, by_where).await
+    async fn delete(
+        &self,
+        item: T,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&datasources::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::delete(self.inner.as_ref(), item, by_where, options).await
     }
 
     async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<T>> {

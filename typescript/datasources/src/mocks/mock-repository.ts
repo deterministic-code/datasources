@@ -10,6 +10,7 @@ import { ReadonlyRepository, untyped } from "../ReadonlyRepository.ts";
 import type { ReadonlyRepositoryMappingOptions } from "../ReadonlyRepositoryMappingOptions.ts";
 import type { Response } from "../Response.ts";
 import type { IWhere } from "../statements/IWhere.ts";
+import type { CRUDWriteOptions } from "../CRUDWriteOptions.ts";
 
 export class MockRepository<T = Cells> extends ReadonlyRepository<T> implements ICRUDRepository<T> {
   readonly ids: readonly string[] = [];
@@ -71,19 +72,21 @@ export class MockRepository<T = Cells> extends ReadonlyRepository<T> implements 
     return item;
   }
 
-  async update(item: T, byWhere?: IWhere): Promise<Response> {
+  async update(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response> {
     this.updateCalls.push({ item, byWhere });
     if (this.updateError) {
       throw this.updateError;
     }
+    void options;
     return this.updateResponse;
   }
 
-  async delete(item: T, byWhere?: IWhere): Promise<Response> {
+  async delete(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response> {
     this.deleteCalls.push({ item, byWhere });
     if (this.deleteError) {
       throw this.deleteError;
     }
+    void options;
     return this.deleteResponse;
   }
 

@@ -11,6 +11,7 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T> where
     readonly IReadOnlyList<string>? updateProperties;
     readonly CRUDRepositoryStatements crudStatements;
     readonly IRepositoryTree tree;
+    readonly bool requireOneRow;
 
     public CRUDRepository(IConnection connection) :
         this(connection, CreateCRUDRepositoryOptions.FromType<T>()) { }
@@ -18,7 +19,7 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T> where
     public CRUDRepository(IConnection connection, CRUDRepositoryOptions<T> options) :
         this(Compose(connection, options)) { }
 
-    static (BuiltRepository<T> Built, CRUDRepositoryStatements Statements, IWriteEnrichmentStrategy<T>? Write, IReadOnlyList<string>? Create, IReadOnlyList<string>? Update) Compose(
+    static (BuiltRepository<T> Built, CRUDRepositoryStatements Statements, IWriteEnrichmentStrategy<T>? Write, IReadOnlyList<string>? Create, IReadOnlyList<string>? Update, bool RequireOneRow) Compose(
         IConnection connection,
         CRUDRepositoryOptions<T> options)
     {
@@ -28,10 +29,11 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T> where
             builder.CRUDStatements ?? throw new DatasourceException("Statements required"),
             options.Write,
             options.CreateProperties,
-            options.UpdateProperties);
+            options.UpdateProperties,
+            options.RequireOneRow);
     }
 
-    private CRUDRepository((BuiltRepository<T> Built, CRUDRepositoryStatements Statements, IWriteEnrichmentStrategy<T>? Write, IReadOnlyList<string>? Create, IReadOnlyList<string>? Update) composed) :
+    private CRUDRepository((BuiltRepository<T> Built, CRUDRepositoryStatements Statements, IWriteEnrichmentStrategy<T>? Write, IReadOnlyList<string>? Create, IReadOnlyList<string>? Update, bool RequireOneRow) composed) :
         base(composed.Built)
     {
         ids = composed.Built.Ids;
@@ -40,6 +42,7 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T> where
         crudStatements = composed.Statements;
         write = composed.Write ?? new DefaultWriteEnrichmentStrategy<T>();
         tree = new RepositoryTree(new RepositoryTreeNode(this, ""));
+        requireOneRow = composed.RequireOneRow;
     }
 
     public IReadOnlyList<string> Ids => ids;
@@ -83,11 +86,11 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T> where
 
     public Task<T> Create(T item) => InTransaction(() => CreateCore(item));
 
-    public Task<Response> Update(T item, IWhere? byWhere = null) =>
-        InTransaction(() => UpdateCore(item, byWhere));
+    public Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) =>
+        InTransaction(() => UpdateCore(item, byWhere, options));
 
-    public Task<Response> Delete(T item, IWhere? byWhere = null) =>
-        InTransaction(() => DeleteCore(item, byWhere));
+    public Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) =>
+        InTransaction(() => DeleteCore(item, byWhere, options), required: RequireOne(options) && Enriched);
 
     async Task EnsureOpen()
     {
@@ -95,10 +98,19 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T> where
         if (!connection.IsOpen) await connection.Open();
     }
 
-    async Task<TResult> InTransaction<TResult>(Func<Task<TResult>> write)
+    bool RequireOne(CRUDWriteOptions? options) =>
+        options?.RequireOneRow == true || requireOneRow;
+
+    static void EnsureOneRow(string verb, Response response)
+    {
+        if (response.RowsAffected != 1)
+            throw new DatasourceException($"{verb} affected {response.RowsAffected} rows");
+    }
+
+    async Task<TResult> InTransaction<TResult>(Func<Task<TResult>> write, bool required = false)
     {
         await EnsureOpen();
-        if (!UseTransaction) return await write();
+        if (!required && !UseTransaction) return await write();
         var work = new UnitOfWorkTransaction(Command().Connection);
         await work.Begin();
         try
@@ -124,19 +136,24 @@ public class CRUDRepository<T> : ReadonlyRepository<T>, ICRUDRepository<T> where
         return id is Value.Null ? item : await ReadSingleById(id) ?? item;
     }
 
-    async Task<Response> UpdateCore(T item, IWhere? byWhere = null)
+    async Task<Response> UpdateCore(T item, IWhere? byWhere, CRUDWriteOptions? options)
     {
         var response = await Save(item, byWhere);
+        if (RequireOne(options))
+            EnsureOneRow("Update", response);
         if (Enriched)
             await write.Persist(tree, [item!], WriteMode.Update);
         return response;
     }
 
-    async Task<Response> DeleteCore(T item, IWhere? byWhere = null)
+    async Task<Response> DeleteCore(T item, IWhere? byWhere, CRUDWriteOptions? options)
     {
         if (Enriched)
             await write.Persist(tree, [item!], WriteMode.Delete);
-        return await Remove(item, byWhere);
+        var response = await Remove(item, byWhere);
+        if (RequireOne(options))
+            EnsureOneRow("Delete", response);
+        return response;
     }
 
     public Task<T?> ReadSingleById(Value id) =>

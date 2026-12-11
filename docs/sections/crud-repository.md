@@ -28,29 +28,31 @@ create(item: T): Promise<Response>
 
 **Returns** `Promise<Response>`
 
-##### update(item, byWhere?)
+##### update(item, byWhere?, options?)
 
 Updates one item. Omitted `byWhere` uses id columns.
 
 ```typescript
-update(item: T, byWhere?: IWhere): Promise<Response>
+update(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 - `item` — row to update
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Promise<Response>`
 
-##### delete(item, byWhere?)
+##### delete(item, byWhere?, options?)
 
 Deletes one item. Omitted `byWhere` uses id columns.
 
 ```typescript
-delete(item: T, byWhere?: IWhere): Promise<Response>
+delete(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 - `item` — row to delete
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Promise<Response>`
 
@@ -155,29 +157,31 @@ create(item: T): Promise<Response>
 
 **Returns** `Promise<Response>`
 
-##### update(item, byWhere?)
+##### update(item, byWhere?, options?)
 
 Updates one item.
 
 ```typescript
-update(item: T, byWhere?: IWhere): Promise<Response>
+update(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 - `item` — row to update
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Promise<Response>`
 
-##### delete(item, byWhere?)
+##### delete(item, byWhere?, options?)
 
 Deletes one item.
 
 ```typescript
-delete(item: T, byWhere?: IWhere): Promise<Response>
+delete(item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response>
 ```
 
 - `item` — row to delete
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Promise<Response>`
 
@@ -246,6 +250,32 @@ Write enrichment strategy. Omitted uses the default strategy.
 
 ```typescript
 write?: IWriteEnrichmentStrategy<T>
+```
+
+##### requireOneRow
+
+When true, every [update](#update) and [delete](#delete) requires `rowsAffected` of 1. Default `false`.
+
+```typescript
+requireOneRow?: boolean
+```
+
+#### CRUDWriteOptions
+
+```typescript
+type CRUDWriteOptions = { requireOneRow?: boolean }
+```
+
+Per-call options for [update](#update) and [delete](#delete).
+
+**Properties**
+
+##### requireOneRow
+
+When true, the parent write must affect exactly one row. Default `false`.
+
+```typescript
+requireOneRow?: boolean
 ```
 
 #### BuiltRepository
@@ -343,29 +373,31 @@ Task<Response> Create(T item)
 
 **Returns** `Task<Response>`
 
-##### Update(item, byWhere)
+##### Update(item, byWhere, options)
 
 Updates one item. Omitted `byWhere` uses id columns.
 
 ```csharp
-Task<Response> Update(T item, IWhere? byWhere = null)
+Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 - `item` — row to update
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Task<Response>`
 
-##### Delete(item, byWhere)
+##### Delete(item, byWhere, options)
 
 Deletes one item. Omitted `byWhere` uses id columns.
 
 ```csharp
-Task<Response> Delete(T item, IWhere? byWhere = null)
+Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 - `item` — row to delete
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Task<Response>`
 
@@ -481,29 +513,31 @@ public Task<Response> Create(T item)
 
 **Returns** `Task<Response>`
 
-##### Update(item, byWhere)
+##### Update(item, byWhere, options)
 
 Updates one item.
 
 ```csharp
-public Task<Response> Update(T item, IWhere? byWhere = null)
+public Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 - `item` — row to update
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Task<Response>`
 
-##### Delete(item, byWhere)
+##### Delete(item, byWhere, options)
 
 Deletes one item.
 
 ```csharp
-public Task<Response> Delete(T item, IWhere? byWhere = null)
+public Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null)
 ```
 
 - `item` — row to delete
 - `byWhere` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions)
 
 **Returns** `Task<Response>`
 
@@ -586,6 +620,32 @@ Write enrichment strategy. Omitted uses the default strategy.
 IWriteEnrichmentStrategy<T>? Write { get; init; }
 ```
 
+##### RequireOneRow
+
+When true, every [Update](#update) and [Delete](#delete) requires `RowsAffected` of 1. Default `false`.
+
+```csharp
+bool RequireOneRow { get; init; }
+```
+
+#### CRUDWriteOptions
+
+```csharp
+public sealed record CRUDWriteOptions
+```
+
+Per-call options for [Update](#update) and [Delete](#delete).
+
+**Properties**
+
+##### RequireOneRow
+
+When true, the parent write must affect exactly one row. Default `false`.
+
+```csharp
+bool RequireOneRow { get; init; }
+```
+
 #### BuiltRepository
 
 ```csharp
@@ -665,29 +725,31 @@ async fn create(&self, item: &mut Row) -> Result<Response>
 
 **Returns** `Result<Response>`
 
-##### update(item, by_where)
+##### update(item, by_where, options)
 
 Updates one row. `None` `by_where` uses id columns.
 
 ```rust
-async fn update(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response>
+async fn update(&self, item: T, by_where: Option<&dyn IWhere>, options: Option<&CRUDWriteOptions>) -> Result<Response>
 ```
 
 - `item` — row to update
 - `by_where` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions); `None` does not require one row
 
 **Returns** `Result<Response>`
 
-##### delete(item, by_where)
+##### delete(item, by_where, options)
 
 Deletes one row. `None` `by_where` uses id columns.
 
 ```rust
-async fn delete(&self, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response>
+async fn delete(&self, item: T, by_where: Option<&dyn IWhere>, options: Option<&CRUDWriteOptions>) -> Result<Response>
 ```
 
 - `item` — row to delete
 - `by_where` — optional predicate; omitted uses id values on `item`
+- `options` — optional [CRUDWriteOptions](#crudwriteoptions); `None` does not require one row
 
 **Returns** `Result<Response>`
 
@@ -827,12 +889,38 @@ Write enrichment strategy. `None` uses the default strategy.
 pub write: Option<Arc<dyn WriteEnrichmentStrategy>>
 ```
 
+##### require_one_row
+
+When true, every [update](#update) and [delete](#delete) requires `rows_affected` of 1. Default `false`.
+
+```rust
+pub require_one_row: bool
+```
+
 ##### read
 
 The embedded [ReadonlyRepositoryMappingOptions](./readonly-repository.md#readonlyrepositoryoptions). Field access goes through `Deref`.
 
 ```rust
 pub read: ReadonlyRepositoryMappingOptions
+```
+
+#### CRUDWriteOptions
+
+```rust
+pub struct CRUDWriteOptions
+```
+
+Per-call options for [update](#update) and [delete](#delete). The inherent `update` / `delete` methods on [CRUDRepository](#crudrepository) omit this argument and pass `None`.
+
+**Properties**
+
+##### require_one_row
+
+When true, the parent write must affect exactly one row. Default `false`.
+
+```rust
+pub require_one_row: bool
 ```
 
 #### BuiltRepository
@@ -911,6 +999,8 @@ Update requires at least one non-id field. Missing id values throw. Insert alway
 {{ReadSingleById|readSingleById|read_single_by_id}} takes a value when the repository has one id column, and a row keyed by each id column when the key is composite.
 
 [AddEnriched](./i-enriched.md) registers the same read fill as [ReadonlyRepository](./readonly-repository.md). Lookups are filled on read and are not written. When `via` is a CRUD repository, `List` children are created, replace-synced, and deleted with the parent. `AddLinked` reads `via` and writes the association through `link`. Eager write replaces that junction set. A null or empty list clears the association and leaves the others. Related rows stay. [LazyWriteEnrichmentStrategy](./lazy-write-enrichment-strategy.md) skips a null list on create and update. Delete still removes the junction rows. Passing `byWhere` to `Update` replaces the id predicate, so a version check includes both the id and the version.
+
+{{CRUDWriteOptions|CRUDWriteOptions|CRUDWriteOptions}} is the per-call argument on {{Update|update|update}} and {{Delete|delete|delete}}. {{RequireOneRow|requireOneRow|require_one_row}} (also on {{CRUDRepositoryOptions|CRUDRepositoryOptions|CRUDRepositoryOptions}}) requires `rowsAffected` of 1. A miss throws `Update affected {n} rows` or `Delete affected {n} rows` before writing children on update. On delete, child rows are removed first; a miss aborts that work when a transaction is open, including a filtered delete that starts one because the flag is on. A driver that counts changed rows can report 0 for a filter whose new values equal the stored values; the flag then skips child writes. Optimistic concurrency changes the version, so a real match still reports 1.
 
 [DefaultWriteEnrichmentStrategy](./default-write-enrichment-strategy.md) takes `useTransaction`, off by default. When it is on, `Create`, `Update`, and `Delete` commit the parent write and nested persist together. A bulk list uses one transaction for the whole list. Nested writes join when they use the same connection.
 

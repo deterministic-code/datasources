@@ -3,6 +3,7 @@ use crate::command_middleware::CommandMiddleware;
 use crate::connection::Connection;
 use crate::crud_repository_builder::{write_statements, CRUDRepositoryBuilder};
 use crate::crud_repository_options::CRUDRepositoryOptions;
+use crate::crud_write_options::CRUDWriteOptions;
 use crate::crud_repository_statements::CRUDRepositoryStatements;
 use crate::datasource_error::DatasourceError;
 use crate::entity::Entity;
@@ -49,6 +50,7 @@ pub struct CRUDRepository<T: Entity = Row> {
     crud_statements: CRUDRepositoryStatements,
     pub(crate) tree: RepositoryTree<T>,
     pub(crate) write: Arc<dyn WriteEnrichmentStrategy<T>>,
+    require_one_row: bool,
     entity: PhantomData<T>,
 }
 
@@ -81,9 +83,16 @@ impl<T: Entity> CRUDRepository<T> {
     fn from_options(connection: Arc<dyn Connection>, options: CRUDRepositoryOptions) -> Result<Self> {
         let create_properties = options.create_properties.clone();
         let update_properties = options.update_properties.clone();
+        let require_one_row = options.require_one_row;
         let built = CRUDRepositoryBuilder::parts(connection, options)?;
         let crud_statements = write_statements(&built.statements);
-        Self::from_built(built, crud_statements, create_properties, update_properties)
+        Self::from_built(
+            built,
+            crud_statements,
+            create_properties,
+            update_properties,
+            require_one_row,
+        )
     }
 
     fn from_built(
@@ -91,6 +100,7 @@ impl<T: Entity> CRUDRepository<T> {
         crud_statements: CRUDRepositoryStatements,
         create_properties: Option<Vec<String>>,
         update_properties: Option<Vec<String>>,
+        require_one_row: bool,
     ) -> Result<Self> {
         let id = if built.ids.is_empty() {
             crate::identity::ids_from_schema(&built.schema)
@@ -107,6 +117,7 @@ impl<T: Entity> CRUDRepository<T> {
             update_properties,
             tree,
             write: Arc::new(DefaultWriteEnrichmentStrategy::<T>::default()),
+            require_one_row,
             entity: PhantomData,
         })
     }
@@ -129,6 +140,7 @@ impl<T: Entity> CRUDRepository<T> {
             update_properties: None,
             tree,
             write: write.unwrap_or_else(|| Arc::new(DefaultWriteEnrichmentStrategy::<T>::default())),
+            require_one_row: false,
             entity: PhantomData,
         }
     }
@@ -181,6 +193,21 @@ impl<T: Entity> CRUDRepository<T> {
 
     fn use_transaction(&self) -> bool {
         self.write.use_transaction()
+    }
+
+    fn require_one(&self, options: Option<&CRUDWriteOptions>) -> bool {
+        options.map(|opts| opts.require_one_row).unwrap_or(false) || self.require_one_row
+    }
+
+    fn ensure_one_row(verb: &str, response: &Response) -> Result<()> {
+        if response.rows_affected == 1 {
+            Ok(())
+        } else {
+            Err(DatasourceError::message(format!(
+                "{verb} affected {} rows",
+                response.rows_affected
+            )))
+        }
     }
 
     async fn in_transaction<R, F, Fut>(
@@ -513,11 +540,11 @@ impl<T: Entity> CRUDRepository<T> {
     }
 
     pub async fn update(&self, item: T, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self, item, by_where).await
+        ICRUDRepository::update(self, item, by_where, None).await
     }
 
     pub async fn delete(&self, item: T, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self, item, by_where).await
+        ICRUDRepository::delete(self, item, by_where, None).await
     }
 
     pub async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<T>> {
@@ -639,7 +666,13 @@ impl<T: Entity> ICRUDRepository<T> for CRUDRepository<T> {
         .await
     }
 
-    async fn update(&self, item: T, by_where: Option<&dyn IWhere>) -> Result<Response> {
+    async fn update(
+        &self,
+        item: T,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        let require_one = self.require_one(options);
         Self::in_transaction(
             self.use_transaction(),
             Arc::clone(&self.readonly.connection),
@@ -660,6 +693,9 @@ impl<T: Entity> ICRUDRepository<T> for CRUDRepository<T> {
                     )
                     .await?;
                 let response = self.save(&row, by_where).await?;
+                if require_one {
+                    Self::ensure_one_row("Update", &response)?;
+                }
                 if self.enriched() {
                     self.write
                         .persist(&self.tree, std::slice::from_mut(&mut *item), WriteMode::Update)
@@ -671,9 +707,15 @@ impl<T: Entity> ICRUDRepository<T> for CRUDRepository<T> {
         .await
     }
 
-    async fn delete(&self, mut item: T, by_where: Option<&dyn IWhere>) -> Result<Response> {
+    async fn delete(
+        &self,
+        mut item: T,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response> {
+        let require_one = self.require_one(options);
         Self::in_transaction(
-            self.use_transaction(),
+            self.use_transaction() || (require_one && self.enriched()),
             Arc::clone(&self.readonly.connection),
             || async {
                 if self.enriched() {
@@ -681,7 +723,11 @@ impl<T: Entity> ICRUDRepository<T> for CRUDRepository<T> {
                         .persist(&self.tree, std::slice::from_mut(&mut item), WriteMode::Delete)
                         .await?;
                 }
-                self.remove(&self.reverse_convert(&item)?, by_where).await
+                let response = self.remove(&self.reverse_convert(&item)?, by_where).await?;
+                if require_one {
+                    Self::ensure_one_row("Delete", &response)?;
+                }
+                Ok(response)
             },
         )
         .await

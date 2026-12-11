@@ -220,8 +220,8 @@ public class LoadLevelOrderReadonlyEnrichmentStrategyTests
 
         public IReadOnlyList<string> Ids => crud.Ids;
         public Task<T> Create(T item) => crud.Create(item);
-        public Task<Response> Update(T item, IWhere? byWhere = null) => crud.Update(item, byWhere);
-        public Task<Response> Delete(T item, IWhere? byWhere = null) => crud.Delete(item, byWhere);
+        public Task<Response> Update(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) => crud.Update(item, byWhere, options);
+        public Task<Response> Delete(T item, IWhere? byWhere = null, CRUDWriteOptions? options = null) => crud.Delete(item, byWhere, options);
         public Task<T?> ReadSingleById(Value id)
         {
             counted.Add();

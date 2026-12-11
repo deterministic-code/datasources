@@ -36,6 +36,7 @@ class AccountsService {
     const response = await this.repository.update(
       item,
       new Where("Id", eq, item.Id).and("Version", eq, expected),
+      { requireOneRow: true },
     );
     if (response.rowsAffected !== 1) throw new DatasourceError(`Update affected ${response.rowsAffected} rows`);
     return response;
@@ -45,6 +46,7 @@ class AccountsService {
     const response = await this.repository.delete(
       item,
       new Where("Id", eq, item.Id).and("Version", eq, item.Version),
+      { requireOneRow: true },
     );
     if (response.rowsAffected !== 1) throw new DatasourceError(`Delete affected ${response.rowsAffected} rows`);
     return response;
@@ -59,6 +61,7 @@ class StampsService {
     const response = await this.repository.update(
       item,
       new Where("Id", eq, item.Id).and("Version", eq, expected),
+      { requireOneRow: true },
     );
     if (response.rowsAffected !== 1) throw new DatasourceError(`Update affected ${response.rowsAffected} rows`);
     return response;
@@ -244,5 +247,16 @@ describe("optimistic concurrency service", () => {
     expect(updated.rowsAffected).toBe(1);
     expect(loaded?.Version).toBe(9);
     expect(loaded?.Name).toBe("ada-direct");
+  });
+
+  it("two-argument update on ICRUDRepository still writes", async () => {
+    const { repo } = await open();
+    const crud: ICRUDRepository<Account> = repo;
+    const created = await crud.create(Object.assign(new Account(), { Name: "ada", Version: 1 }));
+    created.Name = "ada-v2";
+    const updated = await crud.update(created);
+    const loaded = await crud.readSingleById(created.Id);
+    expect(updated.rowsAffected).toBe(1);
+    expect(loaded?.Name).toBe("ada-v2");
   });
 });

@@ -10,6 +10,7 @@ import { DefaultStatementTextRenderer, InsertStatement, Operator, Where } from "
 import type { Value, Cells } from "./converters/Value.ts";
 import type { Constructable } from "./converters/Constructable.ts";
 import type { CRUDRepositoryOptions } from "./CRUDRepositoryOptions.ts";
+import type { CRUDWriteOptions } from "./CRUDWriteOptions.ts";
 import { repositoryParts } from "./CRUDRepositoryBuilder.ts";
 import type { CRUDRepositoryStatements } from "./CRUDRepositoryStatements.ts";
 import { MetaDataRowTypeConverter } from "./converters/MetaDataRowTypeConverter.ts";
@@ -89,6 +90,7 @@ export class CRUDRepository<T = Cells>
   private readonly crudStatements: CRUDRepositoryStatements;
   readonly tree: IRepositoryTree;
   readonly write: IWriteEnrichmentStrategy<T>;
+  private readonly requireOneRow: boolean;
   private get useTransaction(): boolean {
     return this.write.useTransaction;
   }
@@ -108,6 +110,7 @@ export class CRUDRepository<T = Cells>
     this.crudStatements = opened.statements;
     this.tree = new RepositoryTree(new RepositoryTreeNode(this, ""));
     this.write = (options as CRUDRepositoryOptions<T>).write ?? new DefaultWriteEnrichmentStrategy<T>();
+    this.requireOneRow = (options as CRUDRepositoryOptions<T>).requireOneRow === true;
   }
 
   override addEnriched<TRelated extends object>(
@@ -140,16 +143,23 @@ export class CRUDRepository<T = Cells>
 
   create = (item: T): Promise<T> => this.inTransaction(() => this.createCore(item));
 
-  update = (item: T, byWhere?: IWhere): Promise<Response> =>
-    this.inTransaction(() => this.updateCore(item, byWhere));
+  update = (item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response> =>
+    this.inTransaction(() => this.updateCore(item, byWhere, options));
 
-  delete = (item: T, byWhere?: IWhere): Promise<Response> =>
-    this.inTransaction(() => this.deleteCore(item, byWhere));
+  delete = (item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response> =>
+    this.inTransaction(() => this.deleteCore(item, byWhere, options), this.requireOne(options) && this.enriched);
 
-  private inTransaction = async <TResult>(write: () => Promise<TResult>): Promise<TResult> => {
+  private requireOne = (options?: CRUDWriteOptions): boolean =>
+    options?.requireOneRow === true || this.requireOneRow;
+
+  private ensureOneRow = (verb: string, response: Response): void => {
+    if (response.rowsAffected !== 1) throw new DatasourceError(`${verb} affected ${response.rowsAffected} rows`);
+  };
+
+  private inTransaction = async <TResult>(write: () => Promise<TResult>, required = false): Promise<TResult> => {
     const connection = this.command().connection;
     if (!connection.isOpen) await connection.open();
-    if (!this.useTransaction) return write();
+    if (!required && !this.useTransaction) return write();
     const work = new UnitOfWorkTransaction(connection);
     await work.begin();
     try {
@@ -172,15 +182,18 @@ export class CRUDRepository<T = Cells>
     return (await this.readSingleById(id!)) ?? item;
   };
 
-  private updateCore = async (item: T, byWhere?: IWhere): Promise<Response> => {
+  private updateCore = async (item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response> => {
     const response = await this.save(item, byWhere);
+    if (this.requireOne(options)) this.ensureOneRow("Update", response);
     if (this.enriched) await this.write.persist(this.tree, [item], "update");
     return response;
   };
 
-  private deleteCore = async (item: T, byWhere?: IWhere): Promise<Response> => {
+  private deleteCore = async (item: T, byWhere?: IWhere, options?: CRUDWriteOptions): Promise<Response> => {
     if (this.enriched) await this.write.persist(this.tree, [item], "delete");
-    return this.remove(item, byWhere);
+    const response = await this.remove(item, byWhere);
+    if (this.requireOne(options)) this.ensureOneRow("Delete", response);
+    return response;
   };
 
   readSingleById = async (id: Scalar | Cells): Promise<T | undefined> =>

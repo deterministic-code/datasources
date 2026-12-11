@@ -7,4 +7,5 @@ export type CRUDRepositoryOptions<T = Cells> = ReadonlyRepositoryMappingOptions<
   createProperties?: string[];
   updateProperties?: string[];
   write?: IWriteEnrichmentStrategy<T>;
+  requireOneRow?: boolean;
 };

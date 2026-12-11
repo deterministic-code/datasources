@@ -59,11 +59,11 @@ impl MockRepository {
     }
 
     pub async fn update(&self, item: Row, by_where: Option<&dyn crate::IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self, item, by_where).await
+        ICRUDRepository::update(self, item, by_where, None).await
     }
 
     pub async fn delete(&self, item: Row, by_where: Option<&dyn crate::IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self, item, by_where).await
+        ICRUDRepository::delete(self, item, by_where, None).await
     }
 }
 
@@ -130,14 +130,24 @@ impl ICRUDRepository for MockRepository {
         Ok(item)
     }
 
-    async fn update(&self, _item: Row, _by_where: Option<&dyn crate::IWhere>) -> Result<Response> {
+    async fn update(
+        &self,
+        _item: Row,
+        _by_where: Option<&dyn crate::IWhere>,
+        _options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
         if let Some(error) = &*self.update_error.lock().expect("mock") {
             return Err(DatasourceError::message(error.clone()));
         }
         Ok(Response::new(Value::Null, 1, None))
     }
 
-    async fn delete(&self, _item: Row, _by_where: Option<&dyn crate::IWhere>) -> Result<Response> {
+    async fn delete(
+        &self,
+        _item: Row,
+        _by_where: Option<&dyn crate::IWhere>,
+        _options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
         if let Some(error) = &*self.delete_error.lock().expect("mock") {
             return Err(DatasourceError::message(error.clone()));
         }

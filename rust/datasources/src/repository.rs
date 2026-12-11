@@ -1,4 +1,5 @@
 use crate::command_middleware::CommandMiddleware;
+use crate::crud_write_options::CRUDWriteOptions;
 use crate::entity::Entity;
 use crate::i_repository::IRepository;
 use crate::IWhere;
@@ -53,8 +54,18 @@ pub trait IReadonlyRepository<T: Entity = Row>: IRepository {
 #[async_trait]
 pub trait ICRUDRepository<T: Entity = Row>: IReadonlyRepository<T> {
     async fn create(&self, item: T) -> Result<T>;
-    async fn update(&self, item: T, by_where: Option<&dyn IWhere>) -> Result<Response>;
-    async fn delete(&self, item: T, by_where: Option<&dyn IWhere>) -> Result<Response>;
+    async fn update(
+        &self,
+        item: T,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response>;
+    async fn delete(
+        &self,
+        item: T,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&CRUDWriteOptions>,
+    ) -> Result<Response>;
     async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<T>>;
 
     fn id_names(&self) -> Vec<String> {

@@ -113,6 +113,7 @@ export { createCRUDRepositoryOptions } from "./createCRUDRepositoryOptions.ts";
 export { createReadonlyRepositoryMappingOptions } from "./createReadonlyRepositoryMappingOptions.ts";
 export type { ReadonlyRepositoryMappingOptions } from "./ReadonlyRepositoryMappingOptions.ts";
 export type { CRUDRepositoryOptions } from "./CRUDRepositoryOptions.ts";
+export type { CRUDWriteOptions } from "./CRUDWriteOptions.ts";
 export { Response } from "./Response.ts";
 export type { ITransaction } from "./ITransaction.ts";
 export type { IUnitOfWork } from "./IUnitOfWork.ts";
