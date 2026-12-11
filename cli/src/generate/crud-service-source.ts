@@ -33,6 +33,7 @@ export type CrudSourceOptions = {
   createTypeName?: string;
   createFields?: string[];
   optimisticConcurrency?: OptimisticConcurrency;
+  readColumns?: string[];
 };
 
 const cmp: Record<CmpName, { cs: string; ts: string; rs: string }> = {
@@ -154,10 +155,23 @@ const whereRs = (options: CrudSourceOptions, predicate: CrudAtom[]): string => {
   return `Where::new(${expr})`;
 };
 
-const selectFieldsSrc = (options: CrudSourceOptions): string =>
-  selectFieldsOf(options.parsed, options.bound)
+const columnSrc = (options: CrudSourceOptions, name: string): string =>
+  options.lang === "rust" ? `"${name}".to_string()` : `"${name}"`;
+
+const selectFieldsSrc = (options: CrudSourceOptions): string => {
+  const { parsed, readColumns } = options;
+  if (
+    parsed.verb === "get" &&
+    parsed.aggregate === undefined &&
+    parsed.projection === undefined &&
+    readColumns !== undefined
+  ) {
+    return readColumns.map((name) => columnSrc(options, name)).join(", ");
+  }
+  return selectFieldsOf(parsed, options.bound)
     .map((field) => fieldExpr(options, field))
     .join(", ");
+};
 
 const orderSrc = (options: CrudSourceOptions): string => {
   const { parsed, lang } = options;

@@ -17,6 +17,7 @@ import {
   tableOf,
 } from "./createInput.ts";
 import type { GenerateRequest } from "./GenerateRequest.ts";
+import { planRepositories } from "./RepositoryPlan.ts";
 import { serviceTmpl as csharpServiceTmpl } from "./templates/csharp.ts";
 import { modTmpl, serviceTmpl as rustServiceTmpl } from "./templates/rust.ts";
 import { serviceTmpl as typescriptServiceTmpl } from "./templates/typescript.ts";
@@ -183,11 +184,14 @@ const emit = (
   casing: ICasingStrategy,
   settings: Record<string, string>,
   table: DatasourceTable | undefined,
+  readColumns: string[] | undefined,
 ): GenerateEntry => {
-  const typeName = casing.convertTypes(bound.name);
+  const paths = new Paths();
+  const typeName = casing.convertTypes(paths.typeStem(bound.name));
   const className = casing.convertTypes(`${svc.name}_service`);
   const procedures = storedProceduresEnabled(settings);
-  const createTypeName = createView === undefined ? undefined : casing.convertTypes(createView.name);
+  const createTypeName =
+    createView === undefined ? undefined : casing.convertTypes(paths.typeStem(createView.name));
   const createType = createView === undefined ? undefined : {};
   const convertFields = (name: string) => casing.convertFields(name);
   const methods = svc.methods.map((method) => {
@@ -208,11 +212,11 @@ const emit = (
         createTypeName,
         createFields,
         optimisticConcurrency: token,
+        readColumns,
       }),
     };
   });
   const stem = casing.convertFileName(`${svc.name}_service`);
-  const paths = new Paths();
   const createImport =
     createView === undefined
       ? undefined
@@ -289,6 +293,9 @@ export const generateServices = async (request: GenerateRequest): Promise<Genera
   const listed = parseServicesYaml(await readOptional(request.reader, "services.yaml"));
   const typesByName = new Map(spec.expandedTypes.map((type) => [type.name, type]));
   const casing = createCasingStrategy(request.dialect, request.settings);
+  const readBySpec = new Map(
+    planRepositories(spec, request.dialect, request.settings).map((model) => [model.specName, model.readProperties]),
+  );
   const entries: GenerateEntry[] = [];
   const rustMods: Record<string, unknown>[] = [];
   for (const svc of listed) {
@@ -308,7 +315,19 @@ export const generateServices = async (request: GenerateRequest): Promise<Genera
     if (createView !== undefined) {
       await requireEngineCreateDefaults(request.reader, request.settings, bound, createView);
     }
-    entries.push(emit(request.dialect, svc, bound, createView, createFields, casing, request.settings, tableOf(spec, bound)));
+    entries.push(
+      emit(
+        request.dialect,
+        svc,
+        bound,
+        createView,
+        createFields,
+        casing,
+        request.settings,
+        tableOf(spec, bound),
+        readBySpec.get(bound.name),
+      ),
+    );
     rustMods.push(mod(casing.convertFileName(`${svc.name}_service`)));
   }
   if (request.dialect === "rust") {
