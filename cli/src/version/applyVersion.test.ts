@@ -105,6 +105,23 @@ describe("applyVersion", () => {
     expect(files[join(root, "version-20261016T083400Z-003", "diff.yaml")]).toBeUndefined();
   });
 
+  it("does not snapshot ignore.yaml", async () => {
+    const root = join("app", "deterministic");
+    const { files, fs } = tree({ [join(root, "types.yaml")]: types });
+    const io = deps(fs);
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    const command = { kind: "version" as const, input: "deterministic" };
+    const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
+    await applyVersion(command, flags, io, now);
+    files[join(root, "ignore.yaml")] = "ignore-types:\n  - user: all\n";
+    io.logs.length = 0;
+    await applyVersion(command, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+    expect(Object.keys(files).some((path) => path.includes("version-") && files[path]?.includes("ignore.yaml"))).toBe(
+      false,
+    );
+  });
+
   it("snapshots a change in an included services file", async () => {
     const root = join("app", "deterministic");
     const services = `version: 1.0.0

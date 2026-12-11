@@ -265,6 +265,16 @@ types: []
     expect(textOf(texts, "repositoryRegistry.rs")).toContain("fn contacts(");
   });
 
+  it("omits an ignored type from the crate", async () => {
+    const texts = await generate({
+      ...yaml(entity("contact", idName()) + entity("unused_note", idName())),
+      "ignore.yaml": "ignore-types:\n  - unused_note: all\n",
+    });
+    expect(Object.keys(texts).some((name) => /unused_?note/i.test(name))).toBe(false);
+    expect(textOf(texts, "contactsRepository.rs")).toContain("pub struct ContactsRepository");
+    expect(textOf(texts, "repositoryRegistry.rs")).not.toContain("unused_note");
+  });
+
   it("two-argument update and delete compile when ICRUDRepository is in scope", async () => {
     const { texts, crateDir } = await generateCrate(yaml(entity("contact", idName())));
     expect(textOf(texts, "contactsRepository.rs")).toContain(

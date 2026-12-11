@@ -29,8 +29,8 @@ export const applyVersion = async (
     )
   ).filter((diff) => diff !== undefined);
   const before = VersionSnapshot.combine(diffs).documents as { [path: string]: Json };
-  const current = names.filter((name) => name.endsWith(".yaml")).sort();
-  const paths = [...new Set([...Object.keys(before), ...current])];
+  const current = names.filter((name) => name.endsWith(".yaml") && name !== "ignore.yaml").sort();
+  const paths = [...new Set([...Object.keys(before), ...current])].filter((path) => path !== "ignore.yaml");
   const yaml = render(
     await Promise.all(
       paths.map(async (path) => ({

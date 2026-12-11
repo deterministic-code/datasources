@@ -11,6 +11,8 @@ import type { RepositoryModel } from "./RepositoryModel.ts";
 import { languageOf } from "./RepositoryGenerator.ts";
 import { planRepositories } from "./RepositoryPlan.ts";
 import { typeOptionsOf } from "./typeOptions.ts";
+import { ignoreListOf } from "./ignoreList.ts";
+import { withoutIgnored } from "./ignoreSpec.ts";
 import { generateServices } from "./generateServices.ts";
 import { datasourceEnginesOf, engineDatasourceOf, overlayDatasource } from "./datasourceYaml.ts";
 import { sqlDialectsFromEnv } from "./sqlDialects.ts";
@@ -29,6 +31,7 @@ const withProviderWrites = async (
   request: GenerateRequest,
   models: RepositoryModel[],
   typeOptions: Awaited<ReturnType<typeof typeOptionsOf>>,
+  ignoredRepositories: Set<string>,
 ): Promise<RepositoryModel[]> => {
   const byProvider: Record<string, RepositoryModel[]> = {};
   for (const engine of await datasourceEnginesOf(request.reader, request.settings)) {
@@ -39,6 +42,7 @@ const withProviderWrites = async (
       request.dialect,
       request.settings,
       typeOptions,
+      ignoredRepositories,
     );
   }
   return Object.keys(byProvider).length === 0
@@ -58,7 +62,9 @@ export const deterministic: CodeGenerationProvider = {
   name: "deterministic",
   generateTypes: async (request) => {
     const language = await languageOf(request.dialect);
-    const ctx = context(request);
+    const spec = await DeterministicParser(request.reader).parse(request.settings);
+    const ignore = await ignoreListOf(request.reader, spec);
+    const ctx = { ...context(request), reader: withoutIgnored(request.reader, ignore.types, "types") };
     const casing = createCasingStrategy(request.dialect, request.settings);
     return remap(
       [
@@ -73,13 +79,23 @@ export const deterministic: CodeGenerationProvider = {
     const language = await languageOf(request.dialect);
     const spec = await DeterministicParser(request.reader).parse(request.settings);
     const typeOptions = await typeOptionsOf(request.reader);
-    const models = planRepositories(spec, request.dialect, request.settings, typeOptions);
+    const ignore = await ignoreListOf(request.reader, spec);
+    const models = planRepositories(spec, request.dialect, request.settings, typeOptions, ignore.repositories);
     const casing = createCasingStrategy(request.dialect, request.settings);
     const paths = new Paths();
+    const generatedSpec = {
+      ...spec,
+      types: spec.types.filter((type) => !ignore.types.has(type.name)),
+      expandedTypes: spec.expandedTypes.filter((type) => !ignore.types.has(type.name)),
+    };
     return remap(
       place(
         caseDirectories(paths.repositoriesDir(), casing),
-        language.generate(await withProviderWrites(request, models, typeOptions), request.settings, spec),
+        language.generate(
+          await withProviderWrites(request, models, typeOptions, ignore.repositories),
+          request.settings,
+          generatedSpec,
+        ),
       ),
       request.settings,
       request.dialect,
@@ -93,6 +109,16 @@ export const deterministic: CodeGenerationProvider = {
       request.dialect,
     );
   },
-  generateDatasource: async (request) =>
-    place("sql", await generateSql(context(request), sqlDialectsFromEnv(request.env ?? {}), request.cwd)),
+  generateDatasource: async (request) => {
+    const spec = await DeterministicParser(request.reader).parse(request.settings);
+    const ignore = await ignoreListOf(request.reader, spec);
+    return place(
+      "sql",
+      await generateSql(
+        { ...context(request), reader: withoutIgnored(request.reader, ignore.datasource, "datasource") },
+        sqlDialectsFromEnv(request.env ?? {}),
+        request.cwd,
+      ),
+    );
+  },
 };
