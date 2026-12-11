@@ -1,10 +1,7 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, GraphCreateEnrichmentStrategy, GraphReadonlyEnrichmentStrategy, EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, CommandMiddleware, IdKey, Response, Stream};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, GraphCreateEnrichmentStrategy, GraphReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
 use super::super::NodeGraph;
 use super::nodeEdgesRepository::NodeEdgesRepository;
-use std::any::TypeId;
 use std::collections::HashMap;
-use std::ops::Deref;
-use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct NodeGraphsRepository {
@@ -57,103 +54,16 @@ impl NodeGraphsRepository {
     }
 }
 
-impl Deref for NodeGraphsRepository {
-    type Target = CRUDRepository<NodeGraph>;
-    fn deref(&self) -> &Self::Target {
-        self.inner.as_ref()
+impl Clone for NodeGraphsRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            node_edge: self.node_edge.clone(),
+        }
     }
 }
 
-impl EnrichmentVia<NodeGraph> for &NodeGraphsRepository {
-    fn into_repos(
-        self,
-    ) -> (
-        Arc<dyn IReadonlyRepository<NodeGraph>>,
-        Option<Arc<dyn ICRUDRepository<NodeGraph>>>,
-    ) {
-        (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<NodeGraph>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<NodeGraph>>),
-        )
-    }
-}
-
-impl IRepository for NodeGraphsRepository {
-    fn entity_type(&self) -> TypeId {
-        IRepository::entity_type(self.inner.as_ref())
-    }
-
-    fn schema(&self) -> &Schema {
-        self.inner.schema()
-    }
-}
-
-#[async_trait]
-impl IReadonlyRepository<NodeGraph> for NodeGraphsRepository {
-    fn to_crud(self: Arc<Self>) -> Option<Arc<dyn ICRUDRepository<NodeGraph>>> {
-        Some(self)
-    }
-
-    async fn read_single(
-        &self,
-        query: Option<&dyn Statement>,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<NodeGraph>> {
-        self.inner.as_ref().read_single(query, options).await
-    }
-
-    fn read<'a>(
-        &'a self,
-        query: Option<&'a dyn Statement>,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<NodeGraph>> + Send + 'a>> {
-        IReadonlyRepository::read(self.inner.as_ref(), query, options)
-    }
-
-    async fn read_single_where(
-        &self,
-        clause: &dyn IWhere,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<NodeGraph>> {
-        self.inner.as_ref().read_single_where(clause, options).await
-    }
-
-    fn read_where<'a>(
-        &'a self,
-        clause: &'a dyn IWhere,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<NodeGraph>> + Send + 'a>> {
-        IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
-    }
-}
-
-#[async_trait]
-impl ICRUDRepository<NodeGraph> for NodeGraphsRepository {
-    async fn create(&self, item: NodeGraph) -> Result<NodeGraph> {
-        self.inner.create(item).await
-    }
-
-    async fn update(&self, item: NodeGraph, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn delete(&self, item: NodeGraph, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<NodeGraph>> {
-        self.inner.read_single_by_id(id).await
-    }
-
-    fn id_names(&self) -> Vec<String> {
-        self.inner.id_names()
-    }
-
-    fn add_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
-        self.inner.add_middleware(middleware)
-    }
-}
-
+datasources::forward_repository!(crud NodeGraphsRepository, NodeGraph);
 pub fn node_graphs_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let node_edge = Arc::new(super::nodeEdgesRepository::node_edges_row_repository(Arc::clone(&connection))?);
         let options = NodeGraphsRepository::options()?;

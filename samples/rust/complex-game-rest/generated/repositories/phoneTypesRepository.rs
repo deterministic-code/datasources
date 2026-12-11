@@ -1,9 +1,6 @@
-use datasources::{Connection, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, Stream, Entity, ExpressionEvaluator, Value};
+use datasources::{Connection, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
 use super::super::PhoneType;
-use std::any::TypeId;
 use std::collections::HashMap;
-use std::ops::Deref;
-use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct PhoneTypesRepository {
@@ -67,68 +64,6 @@ impl PhoneTypesRepository {
         ]
     }
 
-    fn cache_matches_where(clause: &dyn IWhere, item: &PhoneType) -> bool {
-        let mut row = datasources::Row::new();
-        if let Some(value) = Entity::cell(item, "id") {
-            row.insert("id".into(), value);
-        }
-        if let Some(value) = Entity::cell(item, "uuid") {
-            row.insert("uuid".into(), value);
-        }
-        if let Some(value) = Entity::cell(item, "name") {
-            row.insert("name".into(), value);
-        }
-        let evaluator = ExpressionEvaluator;
-        matches!(evaluator.evaluate_where(clause, &row), Value::Bool(true))
-    }
-
-    fn cache_read(items: Vec<PhoneType>) -> Pin<Box<dyn Stream<Item = Result<PhoneType>> + Send>> {
-        Box::pin(CacheRead {
-            items: items.into_iter(),
-        })
-    }
-
-    fn cache_items(query: Option<&dyn Statement>) -> Vec<PhoneType> {
-        match query.and_then(|q| q.predicate()) {
-            Some(clause) => Self::cached()
-                .into_iter()
-                .filter(|item| Self::cache_matches_where(clause, item))
-                .collect(),
-            None => Self::cached(),
-        }
-    }
-
-    pub fn read<'a>(
-        &'a self,
-        query: Option<&'a dyn Statement>,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<PhoneType>> + Send + 'a>> {
-        IReadonlyRepository::read(self, query, options)
-    }
-
-    pub async fn read_single(
-        &self,
-        query: Option<&dyn Statement>,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<PhoneType>> {
-        IReadonlyRepository::read_single(self, query, options).await
-    }
-
-    pub fn read_where<'a>(
-        &'a self,
-        clause: &'a dyn IWhere,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<PhoneType>> + Send + 'a>> {
-        IReadonlyRepository::read_where(self, clause, options)
-    }
-
-    pub async fn read_single_where(
-        &self,
-        clause: &dyn IWhere,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<PhoneType>> {
-        IReadonlyRepository::read_single_where(self, clause, options).await
-    }
 
     pub fn create_readonly(connection: Arc<dyn Connection>) -> Result<ReadonlyRepository<PhoneType>> {
         let mut options = ReadonlyRepositoryMappingOptions::default();
@@ -159,98 +94,7 @@ impl Clone for PhoneTypesRepository {
     }
 }
 
-impl Deref for PhoneTypesRepository {
-    type Target = ReadonlyRepository<PhoneType>;
-    fn deref(&self) -> &Self::Target {
-        self.inner.as_ref()
-    }
-}
-
-impl EnrichmentVia<PhoneType> for &PhoneTypesRepository {
-    fn into_repos(
-        self,
-    ) -> (
-        Arc<dyn IReadonlyRepository<PhoneType>>,
-        Option<Arc<dyn ICRUDRepository<PhoneType>>>,
-    ) {
-        (
-            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<PhoneType>>,
-            None,
-        )
-    }
-}
-
-impl IRepository for PhoneTypesRepository {
-    fn entity_type(&self) -> TypeId {
-        IRepository::entity_type(self.inner.as_ref())
-    }
-
-    fn schema(&self) -> &Schema {
-        self.inner.schema()
-    }
-}
-
-#[async_trait]
-impl IReadonlyRepository<PhoneType> for PhoneTypesRepository {
-    fn to_crud(self: Arc<Self>) -> Option<Arc<dyn ICRUDRepository<PhoneType>>> {
-        None
-    }
-
-    async fn read_single(
-        &self,
-        query: Option<&dyn Statement>,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<PhoneType>> {
-        let _ = options;
-        Ok(Self::cache_items(query).into_iter().next())
-    }
-
-    fn read<'a>(
-        &'a self,
-        query: Option<&'a dyn Statement>,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<PhoneType>> + Send + 'a>> {
-        let _ = options;
-        Self::cache_read(Self::cache_items(query))
-    }
-
-    async fn read_single_where(
-        &self,
-        clause: &dyn IWhere,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<PhoneType>> {
-        let _ = options;
-        Ok(Self::cached().into_iter().find(|item| Self::cache_matches_where(clause, item)))
-    }
-
-    fn read_where<'a>(
-        &'a self,
-        clause: &'a dyn IWhere,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<PhoneType>> + Send + 'a>> {
-        let _ = options;
-        Self::cache_read(
-            Self::cached()
-                .into_iter()
-                .filter(|item| Self::cache_matches_where(clause, item))
-                .collect(),
-        )
-    }
-}
-
-struct CacheRead<T> {
-    items: std::vec::IntoIter<T>,
-}
-
-impl<T: Send + Unpin> Stream for CacheRead<T> {
-    type Item = Result<T>;
-
-    fn poll_next(self: Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
-        std::task::Poll::Ready(self.get_mut().items.next().map(Ok))
-    }
-}
-
-
+datasources::forward_repository!(cache PhoneTypesRepository, PhoneType);
 pub fn phone_types_row_repository(connection: Arc<dyn Connection>) -> Result<ReadonlyRepository<datasources::Row>> {
         let options = PhoneTypesRepository::options(Arc::clone(&connection))?;
     ReadonlyRepository::<datasources::Row>::new(connection, options)

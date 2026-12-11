@@ -1,9 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, CommandMiddleware, IdKey, Response, Stream};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
 use super::super::Role;
-use std::any::TypeId;
 use std::collections::HashMap;
-use std::ops::Deref;
-use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct RolesRepository {
@@ -98,104 +95,7 @@ impl Clone for RolesRepository {
     }
 }
 
-impl Deref for RolesRepository {
-    type Target = CRUDRepository<Role>;
-    fn deref(&self) -> &Self::Target {
-        self.inner.as_ref()
-    }
-}
-
-impl EnrichmentVia<Role> for &RolesRepository {
-    fn into_repos(
-        self,
-    ) -> (
-        Arc<dyn IReadonlyRepository<Role>>,
-        Option<Arc<dyn ICRUDRepository<Role>>>,
-    ) {
-        (
-            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<Role>>,
-            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<Role>>),
-        )
-    }
-}
-
-impl IRepository for RolesRepository {
-    fn entity_type(&self) -> TypeId {
-        IRepository::entity_type(self.inner.as_ref())
-    }
-
-    fn schema(&self) -> &Schema {
-        self.inner.schema()
-    }
-}
-
-#[async_trait]
-impl IReadonlyRepository<Role> for RolesRepository {
-    fn to_crud(self: Arc<Self>) -> Option<Arc<dyn ICRUDRepository<Role>>> {
-        Some(self)
-    }
-
-    async fn read_single(
-        &self,
-        query: Option<&dyn Statement>,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<Role>> {
-        self.inner.as_ref().read_single(query, options).await
-    }
-
-    fn read<'a>(
-        &'a self,
-        query: Option<&'a dyn Statement>,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<Role>> + Send + 'a>> {
-        IReadonlyRepository::read(self.inner.as_ref(), query, options)
-    }
-
-    async fn read_single_where(
-        &self,
-        clause: &dyn IWhere,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<Role>> {
-        self.inner.as_ref().read_single_where(clause, options).await
-    }
-
-    fn read_where<'a>(
-        &'a self,
-        clause: &'a dyn IWhere,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<Role>> + Send + 'a>> {
-        IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
-    }
-}
-
-
-#[async_trait]
-impl ICRUDRepository<Role> for RolesRepository {
-    async fn create(&self, item: Role) -> Result<Role> {
-        self.inner.create(item).await
-    }
-
-    async fn update(&self, item: Role, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn delete(&self, item: Role, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<Role>> {
-        self.inner.read_single_by_id(id).await
-    }
-
-    fn id_names(&self) -> Vec<String> {
-        self.inner.id_names()
-    }
-
-    fn add_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
-        self.inner.add_middleware(middleware)
-    }
-}
-
+datasources::forward_repository!(crud RolesRepository, Role);
 pub fn roles_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = RolesRepository::options(Arc::clone(&connection))?;
     CRUDRepository::<datasources::Row>::new(connection, options)

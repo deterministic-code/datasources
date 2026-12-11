@@ -1,4 +1,4 @@
-use datasources::{Datasource, ICRUDRepository, IReadonlyRepository, RepositoryFactory};
+use datasources::{Datasource, DatasourceError, ICRUDRepository, IReadonlyRepository, RepositoryFactory};
 use super::super::Address;
 use super::super::AddressAttribute;
 use super::super::AddressLabel;
@@ -22,103 +22,103 @@ pub fn register(factory: &RepositoryFactory) {
     factory.register_named(
         "Address",
         "addresses",
-        |connection| Arc::new(super::addressesRepository::AddressesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Address>>,
+        |connection| Ok(Arc::new(super::addressesRepository::AddressesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Address>>),
         |connection| Arc::new(super::addressesRepository::AddressesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Address>>,
     );
     factory.register_named(
         "AddressAttribute",
         "address_attributes",
-        |connection| Arc::new(super::addressAttributesRepository::AddressAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<AddressAttribute>>,
+        |connection| Ok(Arc::new(super::addressAttributesRepository::AddressAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<AddressAttribute>>),
         |connection| Arc::new(super::addressAttributesRepository::AddressAttributesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<AddressAttribute>>,
     );
     factory.register_named(
         "AddressLabel",
         "address_labels",
-        |connection| Arc::new(super::addressLabelsRepository::AddressLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<AddressLabel>>,
+        |connection| Ok(Arc::new(super::addressLabelsRepository::AddressLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<AddressLabel>>),
         |connection| Arc::new(super::addressLabelsRepository::AddressLabelsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<AddressLabel>>,
     );
     factory.register_named(
         "AddressType",
         "address_types",
-        |connection| Arc::new(super::addressTypesRepository::AddressTypesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<AddressType>>,
+        |_connection| Err(DatasourceError::message("AddressType is a readonly lookup")),
         |connection| Arc::new(super::addressTypesRepository::AddressTypesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<AddressType>>,
     );
     factory.register_named(
         "Contact",
         "contacts",
-        |connection| Arc::new(super::contactsRepository::ContactsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Contact>>,
+        |connection| Ok(Arc::new(super::contactsRepository::ContactsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Contact>>),
         |connection| Arc::new(super::contactsRepository::ContactsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Contact>>,
     );
     factory.register_named(
         "ContactAttribute",
         "contact_attributes",
-        |connection| Arc::new(super::contactAttributesRepository::ContactAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<ContactAttribute>>,
+        |connection| Ok(Arc::new(super::contactAttributesRepository::ContactAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<ContactAttribute>>),
         |connection| Arc::new(super::contactAttributesRepository::ContactAttributesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<ContactAttribute>>,
     );
     factory.register_named(
         "ContactLabel",
         "contact_labels",
-        |connection| Arc::new(super::contactLabelsRepository::ContactLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<ContactLabel>>,
+        |connection| Ok(Arc::new(super::contactLabelsRepository::ContactLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<ContactLabel>>),
         |connection| Arc::new(super::contactLabelsRepository::ContactLabelsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<ContactLabel>>,
     );
     factory.register_named(
         "Email",
         "emails",
-        |connection| Arc::new(super::emailsRepository::EmailsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Email>>,
+        |connection| Ok(Arc::new(super::emailsRepository::EmailsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Email>>),
         |connection| Arc::new(super::emailsRepository::EmailsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Email>>,
     );
     factory.register_named(
         "EmailAttribute",
         "email_attributes",
-        |connection| Arc::new(super::emailAttributesRepository::EmailAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<EmailAttribute>>,
+        |connection| Ok(Arc::new(super::emailAttributesRepository::EmailAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<EmailAttribute>>),
         |connection| Arc::new(super::emailAttributesRepository::EmailAttributesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<EmailAttribute>>,
     );
     factory.register_named(
         "EmailLabel",
         "email_labels",
-        |connection| Arc::new(super::emailLabelsRepository::EmailLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<EmailLabel>>,
+        |connection| Ok(Arc::new(super::emailLabelsRepository::EmailLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<EmailLabel>>),
         |connection| Arc::new(super::emailLabelsRepository::EmailLabelsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<EmailLabel>>,
     );
     factory.register_named(
         "EmailType",
         "email_types",
-        |connection| Arc::new(super::emailTypesRepository::EmailTypesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<EmailType>>,
+        |_connection| Err(DatasourceError::message("EmailType is a readonly lookup")),
         |connection| Arc::new(super::emailTypesRepository::EmailTypesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<EmailType>>,
     );
     factory.register_named(
         "Gender",
         "genders",
-        |connection| Arc::new(super::gendersRepository::GendersRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Gender>>,
+        |_connection| Err(DatasourceError::message("Gender is a readonly lookup")),
         |connection| Arc::new(super::gendersRepository::GendersRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Gender>>,
     );
     factory.register_named(
         "Label",
         "labels",
-        |connection| Arc::new(super::labelsRepository::LabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Label>>,
+        |connection| Ok(Arc::new(super::labelsRepository::LabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Label>>),
         |connection| Arc::new(super::labelsRepository::LabelsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Label>>,
     );
     factory.register_named(
         "Phone",
         "phones",
-        |connection| Arc::new(super::phonesRepository::PhonesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Phone>>,
+        |connection| Ok(Arc::new(super::phonesRepository::PhonesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<Phone>>),
         |connection| Arc::new(super::phonesRepository::PhonesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<Phone>>,
     );
     factory.register_named(
         "PhoneAttribute",
         "phone_attributes",
-        |connection| Arc::new(super::phoneAttributesRepository::PhoneAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<PhoneAttribute>>,
+        |connection| Ok(Arc::new(super::phoneAttributesRepository::PhoneAttributesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<PhoneAttribute>>),
         |connection| Arc::new(super::phoneAttributesRepository::PhoneAttributesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<PhoneAttribute>>,
     );
     factory.register_named(
         "PhoneLabel",
         "phone_labels",
-        |connection| Arc::new(super::phoneLabelsRepository::PhoneLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<PhoneLabel>>,
+        |connection| Ok(Arc::new(super::phoneLabelsRepository::PhoneLabelsRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<PhoneLabel>>),
         |connection| Arc::new(super::phoneLabelsRepository::PhoneLabelsRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<PhoneLabel>>,
     );
     factory.register_named(
         "PhoneType",
         "phone_types",
-        |connection| Arc::new(super::phoneTypesRepository::PhoneTypesRepository::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<PhoneType>>,
+        |_connection| Err(DatasourceError::message("PhoneType is a readonly lookup")),
         |connection| Arc::new(super::phoneTypesRepository::PhoneTypesRepository::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<PhoneType>>,
     );
 }

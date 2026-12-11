@@ -1,9 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, CommandMiddleware, IdKey, Response, Stream};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
 use super::super::BadgeAlias;
-use std::any::TypeId;
 use std::collections::HashMap;
-use std::ops::Deref;
-use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct BadgeAliasesRepository {
@@ -55,103 +52,15 @@ impl BadgeAliasesRepository {
     }
 }
 
-impl Deref for BadgeAliasesRepository {
-    type Target = CRUDRepository<BadgeAlias>;
-    fn deref(&self) -> &Self::Target {
-        self.inner.as_ref()
+impl Clone for BadgeAliasesRepository {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
     }
 }
 
-impl EnrichmentVia<BadgeAlias> for &BadgeAliasesRepository {
-    fn into_repos(
-        self,
-    ) -> (
-        Arc<dyn IReadonlyRepository<BadgeAlias>>,
-        Option<Arc<dyn ICRUDRepository<BadgeAlias>>>,
-    ) {
-        (
-            Arc::clone(&self.inner) as Arc<dyn IReadonlyRepository<BadgeAlias>>,
-            Some(Arc::clone(&self.inner) as Arc<dyn ICRUDRepository<BadgeAlias>>),
-        )
-    }
-}
-
-impl IRepository for BadgeAliasesRepository {
-    fn entity_type(&self) -> TypeId {
-        IRepository::entity_type(self.inner.as_ref())
-    }
-
-    fn schema(&self) -> &Schema {
-        self.inner.schema()
-    }
-}
-
-#[async_trait]
-impl IReadonlyRepository<BadgeAlias> for BadgeAliasesRepository {
-    fn to_crud(self: Arc<Self>) -> Option<Arc<dyn ICRUDRepository<BadgeAlias>>> {
-        Some(self)
-    }
-
-    async fn read_single(
-        &self,
-        query: Option<&dyn Statement>,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<BadgeAlias>> {
-        self.inner.as_ref().read_single(query, options).await
-    }
-
-    fn read<'a>(
-        &'a self,
-        query: Option<&'a dyn Statement>,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<BadgeAlias>> + Send + 'a>> {
-        IReadonlyRepository::read(self.inner.as_ref(), query, options)
-    }
-
-    async fn read_single_where(
-        &self,
-        clause: &dyn IWhere,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<BadgeAlias>> {
-        self.inner.as_ref().read_single_where(clause, options).await
-    }
-
-    fn read_where<'a>(
-        &'a self,
-        clause: &'a dyn IWhere,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<BadgeAlias>> + Send + 'a>> {
-        IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
-    }
-}
-
-#[async_trait]
-impl ICRUDRepository<BadgeAlias> for BadgeAliasesRepository {
-    async fn create(&self, item: BadgeAlias) -> Result<BadgeAlias> {
-        self.inner.create(item).await
-    }
-
-    async fn update(&self, item: BadgeAlias, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn delete(&self, item: BadgeAlias, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<BadgeAlias>> {
-        self.inner.read_single_by_id(id).await
-    }
-
-    fn id_names(&self) -> Vec<String> {
-        self.inner.id_names()
-    }
-
-    fn add_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
-        self.inner.add_middleware(middleware)
-    }
-}
-
+datasources::forward_repository!(crud BadgeAliasesRepository, BadgeAlias);
 pub fn badge_aliases_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = BadgeAliasesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

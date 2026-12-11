@@ -1,11 +1,8 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, EnrichmentVia, ICRUDRepository, IReadonlyRepository, IRepository, IWhere, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Statement, Result, async_trait, CommandMiddleware, IdKey, Response, Stream};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
 use super::super::ContactGroup;
 use super::contactsRepository::ContactsRepository;
 use super::contactGroupMembersRepository::ContactGroupMembersRepository;
-use std::any::TypeId;
 use std::collections::HashMap;
-use std::ops::Deref;
-use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct ContactGroupsRepository {
@@ -148,104 +145,7 @@ impl Clone for ContactGroupsRepository {
     }
 }
 
-impl Deref for ContactGroupsRepository {
-    type Target = CRUDRepository<ContactGroup>;
-    fn deref(&self) -> &Self::Target {
-        self.inner.as_ref()
-    }
-}
-
-impl EnrichmentVia<ContactGroup> for &ContactGroupsRepository {
-    fn into_repos(
-        self,
-    ) -> (
-        Arc<dyn IReadonlyRepository<ContactGroup>>,
-        Option<Arc<dyn ICRUDRepository<ContactGroup>>>,
-    ) {
-        (
-            Arc::new(self.clone()) as Arc<dyn IReadonlyRepository<ContactGroup>>,
-            Some(Arc::new(self.clone()) as Arc<dyn ICRUDRepository<ContactGroup>>),
-        )
-    }
-}
-
-impl IRepository for ContactGroupsRepository {
-    fn entity_type(&self) -> TypeId {
-        IRepository::entity_type(self.inner.as_ref())
-    }
-
-    fn schema(&self) -> &Schema {
-        self.inner.schema()
-    }
-}
-
-#[async_trait]
-impl IReadonlyRepository<ContactGroup> for ContactGroupsRepository {
-    fn to_crud(self: Arc<Self>) -> Option<Arc<dyn ICRUDRepository<ContactGroup>>> {
-        Some(self)
-    }
-
-    async fn read_single(
-        &self,
-        query: Option<&dyn Statement>,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<ContactGroup>> {
-        self.inner.as_ref().read_single(query, options).await
-    }
-
-    fn read<'a>(
-        &'a self,
-        query: Option<&'a dyn Statement>,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<ContactGroup>> + Send + 'a>> {
-        IReadonlyRepository::read(self.inner.as_ref(), query, options)
-    }
-
-    async fn read_single_where(
-        &self,
-        clause: &dyn IWhere,
-        options: Option<&ReadonlyRepositoryMappingOptions>,
-    ) -> Result<Option<ContactGroup>> {
-        self.inner.as_ref().read_single_where(clause, options).await
-    }
-
-    fn read_where<'a>(
-        &'a self,
-        clause: &'a dyn IWhere,
-        options: Option<&'a ReadonlyRepositoryMappingOptions>,
-    ) -> Pin<Box<dyn Stream<Item = Result<ContactGroup>> + Send + 'a>> {
-        IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
-    }
-}
-
-
-#[async_trait]
-impl ICRUDRepository<ContactGroup> for ContactGroupsRepository {
-    async fn create(&self, item: ContactGroup) -> Result<ContactGroup> {
-        self.inner.create(item).await
-    }
-
-    async fn update(&self, item: ContactGroup, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::update(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn delete(&self, item: ContactGroup, by_where: Option<&dyn IWhere>) -> Result<Response> {
-        ICRUDRepository::delete(self.inner.as_ref(), item, by_where).await
-    }
-
-    async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<ContactGroup>> {
-        self.inner.read_single_by_id(id).await
-    }
-
-    fn id_names(&self) -> Vec<String> {
-        self.inner.id_names()
-    }
-
-    fn add_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
-        self.inner.add_middleware(middleware)
-    }
-}
-
+datasources::forward_repository!(crud ContactGroupsRepository, ContactGroup);
 pub fn contact_groups_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let contact = Arc::new(super::contactsRepository::contacts_row_repository(Arc::clone(&connection))?);
         let contact_group_member = Arc::new(super::contactGroupMembersRepository::contact_group_members_row_repository(Arc::clone(&connection))?);

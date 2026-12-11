@@ -236,9 +236,9 @@ types:
     );
     expect(rust).toContain('name: String::from("Male")');
     expect(rust).toContain("fn cached()");
-    expect(rust).toContain("fn cache_items");
-    expect(rust).toContain("q.predicate()");
-    expect(rust).toContain("Arc::new(self.clone()) as Arc<dyn IReadonlyRepository");
+    expect(rust).toContain("datasources::forward_repository!(cache GendersRepository, Gender);");
+    expect(rust).not.toContain("fn cache_items");
+    expect(rust).not.toContain("struct CacheRead");
     expect(rust).not.toContain("create_command");
   });
 
