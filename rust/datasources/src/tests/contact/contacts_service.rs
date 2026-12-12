@@ -178,4 +178,26 @@ impl ICRUDRepository for ContactsService {
     fn add_middleware(&self, middleware: Arc<dyn crate::CommandMiddleware>) {
         self.contacts.add_middleware(middleware);
     }
+
+    async fn create_row(&self, item: Row) -> Result<Row> {
+        ICRUDRepository::create_row(&self.contacts, item).await
+    }
+
+    async fn update_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn crate::IWhere>,
+        options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::update_row(&self.contacts, item, by_where, options).await
+    }
+
+    async fn delete_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn crate::IWhere>,
+        options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::delete_row(&self.contacts, item, by_where, options).await
+    }
 }

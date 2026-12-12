@@ -289,4 +289,26 @@ impl ICRUDRepository for BulkCRUDRepository {
     async fn read_single_by_id(&self, id: &dyn IdKey) -> Result<Option<Row>> {
         self.crud.read_single_by_id(id).await
     }
+
+    async fn create_row(&self, item: Row) -> Result<Row> {
+        ICRUDRepository::create_row(&*self.crud, item).await
+    }
+
+    async fn update_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::update_row(&*self.crud, item, by_where, options).await
+    }
+
+    async fn delete_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::delete_row(&*self.crud, item, by_where, options).await
+    }
 }

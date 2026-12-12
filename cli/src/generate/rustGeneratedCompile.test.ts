@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ const repoRoot = join(here, "../../..");
 const crateRoot = join(tmpdir(), "datasources-rust-generated-compile");
 const targetDir = join(crateRoot, "target");
 const datasourcesPath = join(repoRoot, "rust/datasources").replaceAll("\\", "/");
+const sqlitePath = join(repoRoot, "rust/providers/sqlite").replaceAll("\\", "/");
 const restDir = join(repoRoot, "samples/contacts-crud-enriched-medium-rest-shared/deterministic");
 const qsDir = join(repoRoot, "quick_starts/contacts_cli/shared/deterministic");
 
@@ -109,16 +110,30 @@ const writeCrate = (
   return texts;
 };
 
-const cargoCheck = (crateDir: string): void => {
-  const result = spawnSync("cargo", ["check"], {
-    cwd: crateDir,
-    encoding: "utf8",
-    env: { ...process.env, CARGO_TARGET_DIR: targetDir },
+const cargo = (args: string[], crateDir: string): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const child = spawn("cargo", args, {
+      cwd: crateDir,
+      env: { ...process.env, CARGO_TARGET_DIR: targetDir },
+    });
+    let text = "";
+    child.stdout?.on("data", (chunk: Buffer) => {
+      text += chunk.toString();
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      text += chunk.toString();
+    });
+    child.on("error", reject);
+    child.on("close", (status) => {
+      if (status === 0) resolve();
+      else reject(new Error(text || `cargo exited ${status}`));
+    });
   });
-  if (result.status !== 0) {
-    throw new Error(result.stderr || result.stdout || `cargo check exited ${result.status}`);
-  }
-};
+
+const cargoCheck = (crateDir: string): Promise<void> => cargo(["check"], crateDir);
+
+const cargoTest = (crateDir: string, testName: string): Promise<void> =>
+  cargo(["test", "--test", testName, "--", "--exact", testName], crateDir);
 
 const generateCrate = async (
   files: Record<string, string>,
@@ -130,7 +145,7 @@ const generateCrate = async (
   const types = await deterministic.generateTypes(request);
   const repos = typesOnly ? [] : await deterministic.generateRepositories(request);
   const texts = writeCrate(crateDir, [...types, ...repos], typesOnly);
-  cargoCheck(crateDir);
+  await cargoCheck(crateDir);
   return { texts, crateDir };
 };
 
@@ -196,7 +211,7 @@ types:
 `,
 };
 
-describe("generated rust compiles", () => {
+describe("generated rust compiles", { timeout: 120_000 }, () => {
   it(
     "types",
     async () => {
@@ -278,7 +293,7 @@ types: []
   it("two-argument update and delete compile when ICRUDRepository is in scope", async () => {
     const { texts, crateDir } = await generateCrate(yaml(entity("contact", idName())));
     expect(textOf(texts, "contactsRepository.rs")).toContain(
-      "datasources::forward_repository!(crud ContactsRepository, Contact);",
+      'datasources::forward_repository!(crud ContactsRepository, Contact, "Contact");',
     );
     writeFileSync(
       join(crateDir, "src/lib.rs"),
@@ -304,7 +319,7 @@ async fn three_arg_dyn(
 }
 `,
     );
-    cargoCheck(crateDir);
+    await cargoCheck(crateDir);
   });
 
   it("list", async () => {
@@ -322,7 +337,7 @@ async fn three_arg_dyn(
     );
     expect(textOf(texts, "contactsRepository.rs")).toContain("pub struct ContactsRepository");
     expect(textOf(texts, "contactsRepository.rs")).toContain(
-      "datasources::forward_repository!(crud ContactsRepository, Contact);",
+      'datasources::forward_repository!(crud ContactsRepository, Contact, "Contact");',
     );
     expect(textOf(texts, "contactsRepository.rs")).not.toContain("ReadInput");
     expect(textOf(texts, "contactsRepository.rs")).toContain("pub address: AddressesRepository");
@@ -530,17 +545,130 @@ async fn three_arg_dyn(
     expect(textOf(texts, "notificationTypesRepository.rs")).toContain('"notification_type"');
   });
 
-  it("REST contacts", async () => {
-    const texts = await generate(restFiles(), { "languages.typescript.casing.fields": "camel" });
-    expect(textOf(texts, "contactsRepository.rs")).toContain(
-      "Ok(Self { inner: Arc::new(repo), address, phone, contact_settings, contact_preferences, contact_source })",
-    );
-    expect(textOf(texts, "repositoryRegistry.rs")).toContain("fn contacts(");
-  });
+  it(
+    "REST contacts",
+    async () => {
+      const texts = await generate(restFiles(), { "languages.typescript.casing.fields": "camel" });
+      expect(textOf(texts, "contactsRepository.rs")).toContain(
+        "Ok(Self { inner: Arc::new(repo), address, phone, contact_settings, contact_preferences, contact_source })",
+      );
+      expect(textOf(texts, "repositoryRegistry.rs")).toContain("fn contacts(");
+    },
+    60_000,
+  );
 
-  it("QS contacts", async () => {
-    const texts = await generate(qsFiles());
-    expect(textOf(texts, "repositoryRegistry.rs")).toContain("fn contacts(");
-    expect(textOf(texts, "contactsRepository.rs")).toMatch(/Ok\(Self \{ inner: Arc::new\(repo\), /);
-  });
+  it(
+    "QS contacts",
+    async () => {
+      const texts = await generate(qsFiles());
+      expect(textOf(texts, "repositoryRegistry.rs")).toContain("fn contacts(");
+      expect(textOf(texts, "contactsRepository.rs")).toMatch(/Ok\(Self \{ inner: Arc::new\(repo\), /);
+    },
+    60_000,
+  );
+
+  it(
+    "dictionary children persist database uuid defaults",
+    async () => {
+    const { texts, crateDir } = await generateCrate(
+      yaml(
+        entity(
+          "contact",
+          `${idName()}\n${field("settings", "type: setting_map{}\n            references: setting.contact_id")}`,
+        ) +
+          entity(
+            "setting",
+            `${idName("key")}\n${field("uuid", "type: uuid\n            default_value: NewId")}\n${field("created", "type: datetime\n            default_value: UtcNow")}\n${field("version", "type: binary\n            default_value: Hex('00')")}\n${field("contact_id", "references: contact.id")}\n${field("value")}`,
+          ) +
+          `  - setting_map:
+      tags: [view_type]
+      inherits: dictionary
+      fields:
+        - key:
+            type: string
+            references: setting.key
+        - value:
+            type: string
+`,
+      ),
+    );
+    expect(textOf(texts, "settingsRepository.rs")).toContain(
+      'datasources::forward_repository!(crud SettingsRepository, Setting, "Setting");',
+    );
+    writeFileSync(
+      join(crateDir, "Cargo.toml"),
+      `[package]
+name = "generated_compile"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+datasources = { path = "${datasourcesPath}" }
+datasources-sqlite = { path = "${sqlitePath}" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints.rust]
+warnings = "deny"
+`,
+    );
+    mkdirSync(join(crateDir, "tests"), { recursive: true });
+    writeFileSync(
+      join(crateDir, "tests/dictionary_uuid.rs"),
+      `use datasources::{BuiltDatasource, Datasource, ICRUDRepository, IReadonlyRepository, Native, Operator, Row, Value, Where};
+use datasources_sqlite::SqliteDriver;
+use generated_compile::repositories::contactsRepository::ContactsRepository;
+use generated_compile::repositories::settingsRepository::SettingsRepository;
+use generated_compile::Contact;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+fn cells(pairs: &[(&str, Value)]) -> Row {
+    pairs.iter().map(|(key, value)| ((*key).to_string(), value.clone())).collect()
+}
+
+#[tokio::test]
+async fn dictionary_uuid() {
+    let datasource = BuiltDatasource::new(
+        "sqlite",
+        Arc::new(SqliteDriver),
+        Some(HashMap::from([(
+            "DATASOURCE_URL".into(),
+            "sqlite:///:memory:".into(),
+        )])),
+    );
+    let connection = datasource.create_connection().await.unwrap();
+    connection.open().await.unwrap();
+    let uuid_default = "(lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))))";
+    for sql in [
+        "CREATE TABLE contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
+        &format!("CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT NOT NULL UNIQUE DEFAULT {uuid_default}, created TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), version BLOB NOT NULL DEFAULT X'00', contact_id INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL)"),
+    ] {
+        connection
+            .create_command()
+            .execute_native(&Native::new(sql), None)
+            .await
+            .unwrap();
+    }
+    let contacts = ContactsRepository::new(Arc::clone(&connection)).unwrap();
+    let saved = contacts.create(Contact { name: "Ada".into(), ..Default::default() }).await.unwrap();
+    let settings = SettingsRepository::new(connection).unwrap();
+    let parent = Value::Int(saved.id as i64);
+    ICRUDRepository::create_row(&settings, cells(&[("contact_id", parent.clone()), ("key", Value::from("a")), ("value", Value::from("1"))])).await.unwrap();
+    ICRUDRepository::create_row(&settings, cells(&[("contact_id", parent), ("key", Value::from("b")), ("value", Value::from("2"))])).await.unwrap();
+    let first = IReadonlyRepository::read_single_where(&settings, &Where::new(Operator::equals("key", "a")), None).await.unwrap().expect("a");
+    let second = IReadonlyRepository::read_single_where(&settings, &Where::new(Operator::equals("key", "b")), None).await.unwrap().expect("b");
+    assert_ne!(first.uuid, datasources::uuid::Uuid::nil());
+    assert_ne!(second.uuid, datasources::uuid::Uuid::nil());
+    assert_ne!(first.uuid, second.uuid);
+    assert!(first.created.timestamp() > 0);
+    assert!(second.created.timestamp() > 0);
+}
+`,
+    );
+    await cargoTest(crateDir, "dictionary_uuid");
+    },
+    120_000,
+  );
+
 });

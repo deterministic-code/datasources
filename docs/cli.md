@@ -102,6 +102,8 @@ When `datasource.yaml` is omitted, generate includes every `datasource_type` and
 
 `generate` writes types, repositories, and services under `--output` (default `./generated`). The app imports that registry. C# `RepositoryRegistry` uses `[ModuleInitializer]`. TypeScript imports the generated `repositoryRegistry`. Rust generate writes `src/generated.rs` so the crate can `mod generated;` and `use generated::…`. Generate does not rewrite `Cargo.toml`, `.csproj`, or `main`.
 
+Rust wrappers generated before CLI 0.1.89 must be regenerated before crate 0.1.87 (and later crates that require `create_row` / `update_row` / `delete_row`). Those wrappers did not forward row writes, so dictionary children received zero `uuid` / `created` / `version` instead of database defaults.
+
 ## Migrations
 
 `generate all` writes these files and runs migrate-up. `migrations create` writes the same SQL and leaves the database unchanged. Dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`). Without `version-*/diff.yaml`, the files are `0001_initial_up.sql` and `0001_initial_down.sql`. Version snapshots write `0001_up.sql`, `0002_up.sql`, and so on.

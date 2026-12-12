@@ -236,7 +236,7 @@ types:
     );
     expect(rust).toContain('name: String::from("Male")');
     expect(rust).toContain("fn cached()");
-    expect(rust).toContain("datasources::forward_repository!(cache GendersRepository, Gender);");
+    expect(rust).toContain('datasources::forward_repository!(cache GendersRepository, Gender, "Gender");');
     expect(rust).not.toContain("fn cache_items");
     expect(rust).not.toContain("struct CacheRead");
     expect(rust).not.toContain("create_command");
