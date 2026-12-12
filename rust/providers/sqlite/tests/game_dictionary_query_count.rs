@@ -178,6 +178,28 @@ impl<T: Entity> ICRUDRepository<T> for CountingCrud<T> {
         *self.reads.lock().unwrap() += 1;
         self.inner.read_single_by_id(id).await
     }
+
+    async fn create_row(&self, item: Row) -> Result<Row> {
+        ICRUDRepository::create_row(self.inner.as_ref(), item).await
+    }
+
+    async fn update_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&datasources::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::update_row(self.inner.as_ref(), item, by_where, options).await
+    }
+
+    async fn delete_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn IWhere>,
+        options: Option<&datasources::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::delete_row(self.inner.as_ref(), item, by_where, options).await
+    }
 }
 
 async fn open() -> Arc<SqliteConnection> {

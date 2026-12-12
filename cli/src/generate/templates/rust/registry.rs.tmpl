@@ -1,15 +1,9 @@
-use datasources::{Datasource, DatasourceError, ICRUDRepository, IReadonlyRepository, RepositoryFactory};
-{{#imports}}use super::super::{{typeName}};
-{{/imports}}use std::sync::Arc;
+use datasources::{Datasource, RepositoryFactory};
+use std::sync::Arc;
 
 pub fn register(factory: &RepositoryFactory) {
 {{#models}}
-    factory.register_named(
-        "{{typeName}}",
-        "{{plural}}",
-        |{{#readonly}}_connection{{/readonly}}{{^readonly}}connection{{/readonly}}| {{#readonly}}Err(DatasourceError::message("{{typeName}} is a readonly lookup")){{/readonly}}{{^readonly}}Ok(Arc::new(super::{{module}}::{{className}}::new(connection).expect("repository")) as Arc<dyn ICRUDRepository<{{entityType}}>>){{/readonly}},
-        |connection| Arc::new(super::{{module}}::{{className}}::create_readonly(connection).expect("repository")) as Arc<dyn IReadonlyRepository<{{entityType}}>>,
-    );
+    factory.register_generated::<super::{{module}}::{{className}}>("{{typeName}}", "{{plural}}");
 {{/models}}
 }
 
@@ -23,8 +17,6 @@ pub trait Repositories {
 
 impl Repositories for Arc<dyn Datasource> {
 {{#models}}
-    fn {{plural}}(&self) -> Arc<super::{{module}}::{{className}}> {
-        Arc::new(super::{{module}}::{{className}}::new(self.bind_connection(None)).expect("{{plural}}"))
-    }
+    datasources::repository_getter!({{plural}}, {{module}}::{{className}});
 {{/models}}
 }

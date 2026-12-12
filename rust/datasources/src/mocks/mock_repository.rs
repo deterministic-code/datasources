@@ -157,4 +157,26 @@ impl ICRUDRepository for MockRepository {
     async fn read_single_by_id(&self, _id: &dyn IdKey) -> Result<Option<Row>> {
         self.read_single(None, None).await
     }
+
+    async fn create_row(&self, item: Row) -> Result<Row> {
+        self.create(item).await
+    }
+
+    async fn update_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn crate::IWhere>,
+        options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::update(self, item, by_where, options).await
+    }
+
+    async fn delete_row(
+        &self,
+        item: Row,
+        by_where: Option<&dyn crate::IWhere>,
+        options: Option<&crate::CRUDWriteOptions>,
+    ) -> Result<Response> {
+        ICRUDRepository::delete(self, item, by_where, options).await
+    }
 }

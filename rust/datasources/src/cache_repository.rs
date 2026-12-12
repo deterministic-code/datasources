@@ -1,5 +1,6 @@
 use crate::entity::Entity;
 use crate::result::Result;
+use crate::row::Row;
 use crate::statements::{ExpressionEvaluator, IWhere};
 use crate::value::Value;
 use futures_core::Stream;
@@ -35,6 +36,15 @@ pub fn cache_items<T: Entity>(items: Vec<T>, clause: Option<&dyn IWhere>) -> Res
         }
     }
     Ok(kept)
+}
+
+/// Rows from `items` that match `clause`. `None` keeps every row.
+#[doc(hidden)]
+pub fn cache_rows<T: Entity>(items: Vec<T>, clause: Option<&dyn IWhere>) -> Result<Vec<Row>> {
+    cache_items(items, clause)?
+        .iter()
+        .map(|item| T::object_converter().reverse_convert(item))
+        .collect()
 }
 
 /// A stream of `items`, or one error when the filter failed.

@@ -3,6 +3,18 @@
 /// `cache` serves reads from `$repo::cached()` instead of `inner`.
 #[macro_export]
 macro_rules! forward_repository {
+    (crud $repo:ident, $entity:ty, $type_name:literal) => {
+        $crate::forward_repository!(crud $repo, $entity);
+        $crate::bind_generated!(crud $repo, $entity);
+    };
+    (readonly $repo:ident, $entity:ty, $type_name:literal) => {
+        $crate::forward_repository!(readonly $repo, $entity);
+        $crate::bind_generated!(readonly $repo, $entity, $type_name);
+    };
+    (cache $repo:ident, $entity:ty, $type_name:literal) => {
+        $crate::forward_repository!(cache $repo, $entity);
+        $crate::bind_generated!(readonly $repo, $entity, $type_name);
+    };
     (crud $repo:ident, $entity:ty) => {
         impl std::ops::Deref for $repo {
             type Target = $crate::CRUDRepository<$entity>;
@@ -75,6 +87,14 @@ macro_rules! forward_repository {
 
             fn converted_properties(&self) -> Vec<String> {
                 $crate::IReadonlyRepository::converted_properties(self.inner.as_ref())
+            }
+
+            async fn read_rows_where(&self, clause: &dyn $crate::IWhere) -> $crate::Result<Vec<$crate::Row>> {
+                $crate::IReadonlyRepository::read_rows_where(self.inner.as_ref(), clause).await
+            }
+
+            async fn read_all_rows(&self) -> $crate::Result<Vec<$crate::Row>> {
+                $crate::IReadonlyRepository::read_all_rows(self.inner.as_ref()).await
             }
         }
 
@@ -234,6 +254,14 @@ macro_rules! forward_repository {
             fn converted_properties(&self) -> Vec<String> {
                 $crate::IReadonlyRepository::converted_properties(self.inner.as_ref())
             }
+
+            async fn read_rows_where(&self, clause: &dyn $crate::IWhere) -> $crate::Result<Vec<$crate::Row>> {
+                $crate::forward_repository!(@read_rows_where $mode, $repo, $entity, self, clause)
+            }
+
+            async fn read_all_rows(&self) -> $crate::Result<Vec<$crate::Row>> {
+                $crate::forward_repository!(@read_all_rows $mode, $repo, $entity, self)
+            }
         }
 
         $crate::forward_repository!(@cache_methods $mode, $repo, $entity);
@@ -274,6 +302,18 @@ macro_rules! forward_repository {
         let _ = $options;
         $crate::cache_stream($crate::cache_items($repo::cached(), Some($clause)))
     }};
+    (@read_rows_where forward, $repo:ident, $entity:ty, $self:ident, $clause:ident) => {
+        $crate::IReadonlyRepository::read_rows_where($self.inner.as_ref(), $clause).await
+    };
+    (@read_rows_where cache, $repo:ident, $entity:ty, $self:ident, $clause:ident) => {
+        $crate::cache_rows($repo::cached(), Some($clause))
+    };
+    (@read_all_rows forward, $repo:ident, $entity:ty, $self:ident) => {
+        $crate::IReadonlyRepository::read_all_rows($self.inner.as_ref()).await
+    };
+    (@read_all_rows cache, $repo:ident, $entity:ty, $self:ident) => {
+        $crate::cache_rows($repo::cached(), None)
+    };
     (@cache_methods forward, $repo:ident, $entity:ty) => {};
     (@cache_methods cache, $repo:ident, $entity:ty) => {
         impl $repo {
@@ -421,6 +461,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(work.len(), 1);
+        let rows = IReadonlyRepository::read_all_rows(&repo).await.unwrap();
+        assert_eq!(rows.len(), 2);
         assert!(IReadonlyRepository::to_crud(Arc::new(repo)).is_none());
     }
 

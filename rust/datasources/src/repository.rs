@@ -88,27 +88,19 @@ pub trait ICRUDRepository<T: Entity = Row>: IReadonlyRepository<T> {
 
     fn add_middleware(&self, _middleware: Arc<dyn CommandMiddleware>) {}
 
-    async fn create_row(&self, item: Row) -> Result<Row> {
-        to_stored(&self.create(map_row(item)?).await?)
-    }
-
+    async fn create_row(&self, item: Row) -> Result<Row>;
     async fn update_row(
         &self,
         item: Row,
         by_where: Option<&dyn IWhere>,
         options: Option<&CRUDWriteOptions>,
-    ) -> Result<Response> {
-        self.update(map_row(item)?, by_where, options).await
-    }
-
+    ) -> Result<Response>;
     async fn delete_row(
         &self,
         item: Row,
         by_where: Option<&dyn IWhere>,
         options: Option<&CRUDWriteOptions>,
-    ) -> Result<Response> {
-        self.delete(map_row(item)?, by_where, options).await
-    }
+    ) -> Result<Response>;
 }
 
 struct AsReadonly<T: Entity>(Arc<dyn ICRUDRepository<T>>);
@@ -155,6 +147,14 @@ impl<T: Entity> IReadonlyRepository<T> for AsReadonly<T> {
         options: Option<&'a crate::ReadonlyRepositoryMappingOptions>,
     ) -> Pin<Box<dyn Stream<Item = Result<T>> + Send + 'a>> {
         self.0.read_where(clause, options)
+    }
+
+    async fn read_rows_where(&self, clause: &dyn IWhere) -> Result<Vec<Row>> {
+        self.0.read_rows_where(clause).await
+    }
+
+    async fn read_all_rows(&self) -> Result<Vec<Row>> {
+        self.0.read_all_rows().await
     }
 
     fn converted_properties(&self) -> Vec<String> {
