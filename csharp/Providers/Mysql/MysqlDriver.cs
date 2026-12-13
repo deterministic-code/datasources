@@ -5,7 +5,7 @@ namespace Datasources.Mysql;
 
 public sealed class MysqlDriver : IDriver
 {
-    static readonly StatementTextRenderer Statements =
+    internal static readonly StatementTextRenderer Statements =
         new(t => new MysqlStatementRenderer(t), expressions: t => new MysqlExpressionRenderer(t), applyKeywords: ApplyKeywords);
     static readonly TypeMap Types = new(
         new Dictionary<string, string>

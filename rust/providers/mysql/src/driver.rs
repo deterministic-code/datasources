@@ -1,5 +1,6 @@
 use crate::connection::MysqlConnection;
 use crate::converters;
+use crate::dml_renderers::mysql_condition_renderer;
 use crate::sql_generate;
 use crate::statement_renderer::MysqlStatementRenderer;
 use crate::transaction::MysqlTransaction;
@@ -125,8 +126,11 @@ impl MysqlDriver {
 }
 
 static STATEMENTS: LazyLock<StatementTextRenderer> = LazyLock::new(|| {
-    StatementTextRenderer::new(Some(Box::new(MysqlStatementRenderer)), None)
-        .with_keyword_apply(sql_generate::apply_keywords)
+    StatementTextRenderer::new(
+        Some(Box::new(MysqlStatementRenderer)),
+        Some(mysql_condition_renderer()),
+    )
+    .with_keyword_apply(sql_generate::apply_keywords)
 });
 
 static INFORMATION: LazyLock<Information> = LazyLock::new(|| {

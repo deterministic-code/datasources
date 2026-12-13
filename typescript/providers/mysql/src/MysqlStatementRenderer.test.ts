@@ -129,6 +129,20 @@ describe("MysqlStatementRenderer", () => {
       { fields: [{ name: "label", value: "a" }], ids: [{ name: "id", value: 1 }] },
     ]);
     expect(renderer.render(mixed)).toContain("UPDATE `OldParents` JOIN");
+    const keyed = new BulkUpdateStatement("contact_settings", ["value"], ["key"], [
+      { fields: [{ name: "value", value: "v" }], ids: [{ name: "key", value: "k0" }] },
+    ]);
+    expect(renderer.render(keyed)).toContain("AS `key`");
+    expect(renderer.render(keyed)).toContain(".`key` = data.`key`");
+  });
+
+  it("quotes reserved key in update where", () => {
+    const dialect = new MysqlDriver().statementRenderer;
+    expect(
+      dialect.render(
+        new UpdateStatement("contact_settings", [{ name: "value", value: "v" }], new Where("key", eq, "k0")),
+      ),
+    ).toContain("`key` =");
   });
 
   it("renders alter, trigger, and drop statements", () => {

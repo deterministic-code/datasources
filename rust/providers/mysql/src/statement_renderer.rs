@@ -1,4 +1,5 @@
 use crate::alter_table_statement_renderer::MysqlAlterTableStatementRenderer;
+use crate::bulk_update_statement_text_renderer::MysqlBulkUpdateStatementTextRenderer;
 use crate::stored_procedure_statement_renderer::MysqlStoredProcedureStatementRenderer;
 use crate::create_table_statement_renderer::MysqlCreateTableStatementRenderer;
 use crate::create_trigger_statement_renderer::MysqlCreateTriggerStatementRenderer;
@@ -10,7 +11,7 @@ use crate::MysqlDriver;
 use datasources::{
     AlterTableStatement, BulkDeleteStatement, BulkDeleteStatementTextRenderer, BulkInsertStatement,
     BulkInsertStatementTextRenderer, BulkUpdateStatement,
-    BulkUpdateStatementTextRenderer, CreateBulkCreateStoredProcedureStatement,
+    CreateBulkCreateStoredProcedureStatement,
     DeleteStatement, DeleteStatementTextRenderer, InsertStatement, InsertStatementTextRenderer,
     SelectStatement, SelectStatementTextRenderer, UpdateStatement, UpdateStatementTextRenderer,
     CreateBulkDeleteStoredProcedureStatement, CreateBulkUpdateStoredProcedureStatement,
@@ -153,7 +154,7 @@ impl StatementVisitor for MysqlStatementRenderer {
         statement: &BulkUpdateStatement,
         _text: &StatementTextRenderer,
     ) -> String {
-        BulkUpdateStatementTextRenderer.render_join(statement)
+        MysqlBulkUpdateStatementTextRenderer::render(statement)
     }
 
     fn visit_create_create_stored_procedure(
@@ -384,6 +385,30 @@ mod tests {
             renderer().render(&update),
             "UPDATE parents JOIN (SELECT $label__0 AS label, $id__0 AS id UNION ALL SELECT $label__1 AS label, $id__1 AS id) AS data ON parents.id = data.id SET parents.label = data.label"
         );
+        let keyed = BulkUpdateStatement::new(
+            "contact_settings",
+            &["value".into()],
+            &["key".into()],
+            vec![BulkUpdateRow {
+                fields: vec![Parameter::new("value", "v")],
+                ids: vec![Parameter::new("key", "k0")],
+            }],
+        );
+        let sql = renderer().render(&keyed);
+        assert!(sql.contains("AS `key`"), "{sql}");
+        assert!(sql.contains(".`key` = data.`key`"), "{sql}");
+    }
+
+    #[test]
+    fn quotes_reserved_key_in_update_where() {
+        use crate::MysqlDriver;
+        use datasources::{eq, UpdateStatement, Where};
+        let sql = MysqlDriver::statement_text_renderer().render(&UpdateStatement::new(
+            "contact_settings",
+            &[Parameter::new("value", "v")],
+            Some(&Where::binary("key", eq, "k0")),
+        ));
+        assert!(sql.contains("`key` ="), "{sql}");
     }
 
     #[test]

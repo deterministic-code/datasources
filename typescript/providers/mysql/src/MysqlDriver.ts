@@ -25,7 +25,13 @@ import { DefaultValueConverter, sqlStringLiteral } from "./DefaultValueConverter
 
 export { columnTypes };
 
-const statements = new StatementTextRenderer(t => new MysqlStatementRenderer(t), undefined, t => new MysqlExpressionRenderer(t), undefined, applyKeywords);
+export const mysqlStatements = new StatementTextRenderer(
+  t => new MysqlStatementRenderer(t),
+  undefined,
+  t => new MysqlExpressionRenderer(t),
+  undefined,
+  applyKeywords,
+);
 const types = new TypeMap({
   string: "TEXT",
   character: "CHAR(1)",
@@ -79,7 +85,7 @@ export class MysqlDriver implements IDriver {
         ? types.convertField(parameter.field)
         : types.dictionary[parameter.type] ?? parameter.type;
 
-  readonly statementRenderer = statements;
+  readonly statementRenderer = mysqlStatements;
   readonly information: Information = {
     descriptions: [
       "MySQL / MariaDB server driver.",
@@ -112,7 +118,7 @@ export class MysqlDriver implements IDriver {
   connection = (options?: DatasourceOptions): IConnection =>
     MysqlConnection.from(options);
   command = (connection: IConnection): ICommand =>
-    new MysqlCommand(connection as MysqlConnection, statements);
+    new MysqlCommand(connection as MysqlConnection, mysqlStatements);
   transaction = (
     connection: IConnection,
     isolation: IsolationLevel = "readCommitted",
