@@ -55,7 +55,7 @@ internal sealed class SqliteRebuildTableStatementRenderer
             $"ALTER TABLE {tmpName} RENAME TO {to}",
         ];
         parts.AddRange(statement.Recreate.Select(Recreate).Where(sql => sql != ""));
-        return string.Join(";\n", parts.Where(sql => sql != ""));
+        return string.Join("\nGO\n", parts.Where(sql => sql != ""));
     }
 
     static string Select(RebuildColumn column) =>

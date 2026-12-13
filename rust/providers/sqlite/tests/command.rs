@@ -316,7 +316,7 @@ async fn rebuilds_a_table_and_keeps_indexes_triggers_and_views() {
     command
         .execute_native(
             &Native::new(
-                "PRAGMA foreign_keys = ON;\nCREATE TABLE items (id INTEGER PRIMARY KEY, n TEXT);\nCREATE INDEX ix_items_n ON items(n);\nCREATE TRIGGER trg_items AFTER UPDATE ON items BEGIN SELECT 1; END;\nINSERT INTO items (id, n) VALUES (1, '2');",
+                "PRAGMA foreign_keys = ON\nGO\nCREATE TABLE items (id INTEGER PRIMARY KEY, n TEXT)\nGO\nCREATE INDEX ix_items_n ON items(n)\nGO\nCREATE TRIGGER trg_items AFTER UPDATE ON items BEGIN SELECT 1; END\nGO\nINSERT INTO items (id, n) VALUES (1, '2')",
             ),
             None,
         )
@@ -355,7 +355,7 @@ async fn rolls_back_a_rebuild_when_foreign_keys_fail() {
     command
         .execute_native(
             &Native::new(
-                "CREATE TABLE parents (id INTEGER PRIMARY KEY);\nCREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER);\nINSERT INTO children (id, parent_id) VALUES (1, 99);",
+                "CREATE TABLE parents (id INTEGER PRIMARY KEY)\nGO\nCREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER)\nGO\nINSERT INTO children (id, parent_id) VALUES (1, 99)",
             ),
             None,
         )
@@ -579,7 +579,7 @@ async fn read_multiple_results() {
     let ds = default().unwrap();
     let command = ds.create_command(None).await.unwrap();
     let reader = command
-        .execute_reader_native(&Native::new("SELECT 1 AS id; SELECT 2 AS id"), None)
+        .execute_reader_native(&Native::new("SELECT 1 AS id\nGO\nSELECT 2 AS id"), None)
         .await
         .unwrap();
     let mut first = Vec::new();

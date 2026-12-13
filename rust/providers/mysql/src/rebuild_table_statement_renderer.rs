@@ -49,7 +49,7 @@ impl MysqlRebuildTableStatementRenderer {
         parts.push(format!("RENAME TABLE {from} TO {old_name}, {tmp_name} TO {to}"));
         parts.push(format!("DROP TABLE IF EXISTS {old_name}"));
         parts.push("SET FOREIGN_KEY_CHECKS = 1".into());
-        parts.into_iter().filter(|sql| !sql.is_empty()).collect::<Vec<_>>().join(";\n")
+        parts.into_iter().filter(|sql| !sql.is_empty()).collect::<Vec<_>>().join("\nGO\n")
     }
 }
 

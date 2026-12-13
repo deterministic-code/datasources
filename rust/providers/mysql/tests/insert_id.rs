@@ -14,7 +14,7 @@ async fn execute_reader_enumerates_result_sets() {
     conn.open().await.unwrap();
     let command = MysqlCommand::new(conn.clone());
     let reader = command
-        .execute_reader_native(&Native::new("SELECT 1 AS id; SELECT 2 AS id"), None)
+        .execute_reader_native(&Native::new("SELECT 1 AS id\nGO\nSELECT 2 AS id"), None)
         .await
         .unwrap();
     let mut first = Vec::new();
@@ -96,7 +96,7 @@ async fn create_then_child_insert_uses_the_parent_id() {
     command
         .execute_native(
             &Native::new(
-                "CREATE TABLE contacts (id INTEGER PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL); CREATE TABLE addresses (id INTEGER PRIMARY KEY AUTO_INCREMENT, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)",
+                "CREATE TABLE contacts (id INTEGER PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL)\nGO\nCREATE TABLE addresses (id INTEGER PRIMARY KEY AUTO_INCREMENT, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)",
             ),
             None,
         )

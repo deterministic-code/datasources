@@ -72,7 +72,7 @@ export class SqliteRebuildTableStatementRenderer {
       ...statement.recreate.map((item) => recreate(item)),
     ]
       .filter((sql) => sql !== "")
-      .join(";\n");
+      .join("\nGO\n");
   }
 }
 

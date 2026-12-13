@@ -1,6 +1,6 @@
 var ds = Datasource.Default;
 var command = await ds.CreateCommand();
-await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id; SELECT 2 AS id"));
+await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
 var first = new List<Row>();
 while (await reader.Next())
     first.Add(reader.Current!);

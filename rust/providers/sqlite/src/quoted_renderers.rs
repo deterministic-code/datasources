@@ -105,7 +105,7 @@ impl SqliteRebuildTableStatementRenderer {
         ];
         parts.extend(statement.indexes().iter().map(|index| SqliteCreateIndexStatementRenderer.render(index)));
         parts.extend(statement.triggers().iter().map(|trigger| SqliteCreateTriggerStatementRenderer.render(trigger)));
-        parts.into_iter().filter(|sql| !sql.is_empty()).collect::<Vec<_>>().join(";\n")
+        parts.into_iter().filter(|sql| !sql.is_empty()).collect::<Vec<_>>().join("\nGO\n")
     }
 }
 

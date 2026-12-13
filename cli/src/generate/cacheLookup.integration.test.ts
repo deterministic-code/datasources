@@ -136,7 +136,7 @@ describe("cache_lookup sqlite", () => {
       const sql = [
         'CREATE TABLE "lookups" (id INTEGER PRIMARY KEY, name TEXT NOT NULL)',
         'CREATE TABLE "item_bases" (id INTEGER PRIMARY KEY, lookup_id INTEGER NOT NULL, title TEXT NOT NULL)',
-      ].join(";\n");
+      ].join("\nGO\n");
 
       const tsRoot = mkdtempSync(join(tmpdir(), "cache-lookup-ts-"));
       const generated = join(tsRoot, "generated");

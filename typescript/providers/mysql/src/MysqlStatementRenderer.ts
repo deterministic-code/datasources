@@ -94,7 +94,7 @@ export class MysqlStatementRenderer extends StatementRenderer {
     const selects = insert.rows.map((_, index) =>
       index === 0 ? `SELECT LAST_INSERT_ID() AS ${column}` : `SELECT LAST_INSERT_ID() + ${index} AS ${column}`,
     );
-    return `${sql}; ${selects.join(" UNION ALL ")}`;
+    return `${sql}\nGO\n${selects.join(" UNION ALL ")}`;
   }
 
   protected override visitBulkDelete(del: BulkDeleteStatement): string {

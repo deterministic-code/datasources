@@ -73,7 +73,7 @@ public class MysqlCommandIntegrationTests
             await conn.Open();
             var command = new MysqlCommand(conn);
             await command.Execute(Native.N(
-                "CREATE TABLE contacts (id INTEGER PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL); CREATE TABLE addresses (id INTEGER PRIMARY KEY AUTO_INCREMENT, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)"));
+                "CREATE TABLE contacts (id INTEGER PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL)\nGO\nCREATE TABLE addresses (id INTEGER PRIMARY KEY AUTO_INCREMENT, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)"));
             var contacts = new CRUDRepository<ContactRow>(conn, new CRUDRepositoryOptions<ContactRow>
             {
                 Ids = ["id"],
@@ -110,7 +110,7 @@ public class MysqlCommandIntegrationTests
             var conn = new MysqlConnection(new MysqlConnectionOptions { Url = isolated.Url });
             await conn.Open();
             var command = new MysqlCommand(conn);
-            await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id; SELECT 2 AS id"));
+            await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
             var first = new List<Row>();
             while (await reader.Next())
                 first.Add(reader.Current!);

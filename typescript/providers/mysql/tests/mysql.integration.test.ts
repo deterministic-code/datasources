@@ -129,7 +129,7 @@ describe("execute reader", () => {
       const connection = MysqlConnection.from({ DATASOURCE_URL: isolated.url });
       await connection.open();
       const command = new MysqlCommand(connection);
-      await using reader = await command.executeReaderNative(new Native("SELECT 1 AS id; SELECT 2 AS id"));
+      await using reader = await command.executeReaderNative(new Native("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
       const first: { id: number }[] = [];
       while (await reader.next()) first.push(reader.current as { id: number });
       const moved = await reader.nextResult();
@@ -197,7 +197,7 @@ describe("insert returning", () => {
       const command = new MysqlCommand(connection);
       await command.executeNative(
         new Native(
-          "CREATE TABLE contacts (id INTEGER PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL); CREATE TABLE addresses (id INTEGER PRIMARY KEY AUTO_INCREMENT, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)",
+          "CREATE TABLE contacts (id INTEGER PRIMARY KEY AUTO_INCREMENT, name TEXT NOT NULL)\nGO\nCREATE TABLE addresses (id INTEGER PRIMARY KEY AUTO_INCREMENT, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)",
         ),
       );
       const contacts = new CRUDRepository(connection, {

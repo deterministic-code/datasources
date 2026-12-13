@@ -33,7 +33,7 @@ impl StatementVisitor for MysqlStatementRenderer {
     fn visit_insert(&self, statement: &InsertStatement, _text: &StatementTextRenderer) -> String {
         let sql = InsertStatementTextRenderer::render_with(statement, MysqlDriver::quote, MysqlDriver::parameter);
         match statement.returning_column() {
-            Some(column) => format!("{sql}; SELECT LAST_INSERT_ID() AS {column}"),
+            Some(column) => format!("{sql}\nGO\nSELECT LAST_INSERT_ID() AS {column}"),
             None => sql,
         }
     }
@@ -78,7 +78,7 @@ impl StatementVisitor for MysqlStatementRenderer {
             })
             .collect::<Vec<_>>()
             .join(" UNION ALL ");
-        format!("{sql}; {selects}")
+        format!("{sql}\nGO\n{selects}")
     }
 
     fn visit_bulk_delete(&self, statement: &BulkDeleteStatement, _text: &StatementTextRenderer) -> String {
@@ -295,7 +295,7 @@ mod tests {
         let insert = InsertStatement::new("users", &[Parameter::new("name", "ada")]).returning("id");
         assert_eq!(
             renderer().render(&insert),
-            "INSERT INTO users (name) VALUES (:name); SELECT LAST_INSERT_ID() AS id"
+            "INSERT INTO users (name) VALUES (:name)\nGO\nSELECT LAST_INSERT_ID() AS id"
         );
         let bulk = BulkInsertStatement::new(
             "users",
@@ -308,7 +308,7 @@ mod tests {
         .returning("id");
         assert_eq!(
             renderer().render(&bulk),
-            "INSERT INTO users (name) VALUES (:name__0), (:name__1); SELECT LAST_INSERT_ID() AS id UNION ALL SELECT LAST_INSERT_ID() + 1 AS id"
+            "INSERT INTO users (name) VALUES (:name__0), (:name__1)\nGO\nSELECT LAST_INSERT_ID() AS id UNION ALL SELECT LAST_INSERT_ID() + 1 AS id"
         );
         let create = CreateTableStatement::new(
             "orders",

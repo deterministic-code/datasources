@@ -7,7 +7,7 @@ internal sealed class MysqlInsertStatementTextRenderer : InsertStatementTextRend
     public override string Render(InsertStatement statement)
     {
         var sql = base.Render(statement);
-        return string.IsNullOrEmpty(statement.Returning) ? sql : $"{sql}; SELECT LAST_INSERT_ID() AS {statement.Returning}";
+        return string.IsNullOrEmpty(statement.Returning) ? sql : $"{sql}\nGO\nSELECT LAST_INSERT_ID() AS {statement.Returning}";
     }
 
     protected override string Quote(string name) => MysqlDriver.Quote(name);
