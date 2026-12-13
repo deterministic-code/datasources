@@ -102,6 +102,12 @@ await esbuild.build({
     fs: join(root, "scripts/docs-fs-shim.mjs"),
     "node:fs/promises": join(root, "scripts/docs-fs-shim.mjs"),
     "node:module": join(root, "scripts/docs-module-shim.mjs"),
+    "node:util": join(root, "scripts/docs-util-shim.mjs"),
+    util: join(root, "scripts/docs-util-shim.mjs"),
+    "node:crypto": join(root, "scripts/docs-crypto-shim.mjs"),
+    crypto: join(root, "scripts/docs-crypto-shim.mjs"),
+    "node:url": join(root, "scripts/docs-url-shim.mjs"),
+    url: join(root, "scripts/docs-url-shim.mjs"),
   },
   plugins: [inlineTemplates, stubSqlRoot],
 });
