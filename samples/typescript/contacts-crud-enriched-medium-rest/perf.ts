@@ -12,9 +12,16 @@ import {
   StoredProcedureBulkWriteStrategy,
   WhereText,
   collectAsync,
+  CreateBulkCreateStoredProcedureStatement,
+  CreateBulkDeleteStoredProcedureStatement,
+  CreateBulkUpdateStoredProcedureStatement,
+  CreateTableStatement,
   DatasourceFactory,
+  PrimaryKey,
+  type Column,
   type IBulkWriteStrategy,
   type IConnection,
+  type RoutineParameter,
   type IWhere,
   type TypeMap,
 } from "@deterministic-code/datasources";
@@ -113,6 +120,102 @@ const each = async <T>(items: T[], write: (batch: T[]) => Promise<unknown>) => {
   for (let at = 0; at < items.length; at += chunk) await write(items.slice(at, at + chunk));
 };
 
+const column = (name: string, type: string, identity = false): Column => ({ name, type, identity });
+
+const schema = async (connection: IConnection) => {
+  const command = connection.createCommand();
+  if (command.executeStatement === undefined) throw new Error("schema");
+  const table = (name: string, columns: Column[], constraints: PrimaryKey[] = []) =>
+    command.executeStatement!(new CreateTableStatement(name, columns, constraints));
+  await table("contacts", [
+    column("id", "int", true),
+    column("uuid", "string"),
+    column("created", "datetime"),
+    column("updated", "datetime"),
+    column("version", "binary"),
+    column("contact_source_id", "int"),
+    column("first_name", "string"),
+    column("last_name", "string"),
+    column("email", "string"),
+    column("notes", "string"),
+  ], [new PrimaryKey("contacts_pk", ["id"])]);
+  await table("addresses", [
+    column("id", "int", true),
+    column("uuid", "string"),
+    column("created", "datetime"),
+    column("updated", "datetime"),
+    column("version", "binary"),
+    column("contact_id", "int"),
+    column("address_type_id", "int"),
+    column("line1", "string"),
+    column("city", "string"),
+  ], [new PrimaryKey("addresses_pk", ["id"])]);
+  await table("phones", [
+    column("id", "int", true),
+    column("uuid", "string"),
+    column("created", "datetime"),
+    column("updated", "datetime"),
+    column("version", "binary"),
+    column("contact_id", "int"),
+    column("phone_type_id", "int"),
+    column("number", "string"),
+    column("label", "string"),
+  ], [new PrimaryKey("phones_pk", ["id"])]);
+  await table("contact_settings", [
+    column("contact_id", "int"),
+    { name: "key", type: "string", field: { type: "string", size: 64 } },
+    column("value", "string"),
+  ], [new PrimaryKey("contact_settings_pk", ["contact_id", "key"])]);
+};
+
+const field = (name: string, type: string): RoutineParameter => ({ name, type });
+
+const bulk = async (
+  connection: IConnection,
+  stem: string,
+  table: string,
+  create: RoutineParameter[],
+  update: RoutineParameter[],
+  key: string,
+  keyType: string,
+  returnsIds = true,
+  match: readonly string[] = [],
+) => {
+  const command = connection.createCommand();
+  if (command.executeStatement === undefined) throw new Error("procedures");
+  const payload = field("payload", "payload");
+  const keys = match.length > 0 ? match : [key];
+  const remove = keys.map((name) => {
+    const column = update.find((item) => item.name === name);
+    if (column === undefined) throw new Error(name);
+    return column;
+  });
+  await command.executeStatement(new CreateBulkCreateStoredProcedureStatement(`bulk_create_${stem}`, table, create, payload, key, keyType, returnsIds));
+  await command.executeStatement(new CreateBulkUpdateStoredProcedureStatement(`bulk_update_${stem}`, table, update, payload, key, keyType, match));
+  await command.executeStatement(new CreateBulkDeleteStoredProcedureStatement(`bulk_delete_${stem}`, table, remove, payload, key, keyType, match));
+};
+
+const procedures = async (connection: IConnection) => {
+  const contact = [
+    field("uuid", "string"), field("created", "datetime"), field("updated", "datetime"), field("version", "binary"),
+    field("contact_source_id", "int"), field("first_name", "string"), field("last_name", "string"), field("email", "string"), field("notes", "string"),
+  ];
+  const address = [
+    field("uuid", "string"), field("created", "datetime"), field("updated", "datetime"), field("version", "binary"),
+    field("contact_id", "int"), field("address_type_id", "int"), field("line1", "string"), field("city", "string"),
+  ];
+  const phone = [
+    field("uuid", "string"), field("created", "datetime"), field("updated", "datetime"), field("version", "binary"),
+    field("contact_id", "int"), field("phone_type_id", "int"), field("number", "string"), field("label", "string"),
+  ];
+  const settings = [field("contact_id", "int"), field("key", "string"), field("value", "string")];
+  const id = field("id", "int");
+  await bulk(connection, "contact", "contacts", contact, [id, ...contact], "id", "int");
+  await bulk(connection, "address", "addresses", address, [id, ...address], "id", "int");
+  await bulk(connection, "phone", "phones", phone, [id, ...phone], "id", "int");
+  await bulk(connection, "setting", "contact_settings", settings, settings, "contact_id", "int", false, ["contact_id", "key"]);
+};
+
 const count = async (connection: IConnection, table: string) => {
   const reader = await connection.createCommand().executeReaderNative(new Native(`SELECT COUNT(*) AS n FROM ${table}`));
   await reader.next();
@@ -127,6 +230,10 @@ const ds = DatasourceFactory.create({ PROVIDER: provider, DATASOURCE_URL: url })
 const connection = await ds.createConnection();
 await connection.open();
 try {
+  if (!reading) {
+    await schema(connection);
+    if (strategyName === "procedure" && provider !== "sqlite") await procedures(connection);
+  }
   const settingsRepo = new BulkCRUDRepository(connection, {
     type: Setting,
     entity: "ContactSettings",
@@ -152,6 +259,9 @@ try {
       ["phoneTypeId", "phone_type_id"],
     ]),
   }, of<Phone>("bulk_create_phone", "bulk_update_phone", "bulk_delete_phone"));
+  const contactColumns = [
+    "id", "uuid", "created", "updated", "version", "contactSourceId", "firstName", "lastName", "email", "notes",
+  ];
   const contactsRepo = new BulkCRUDRepository(connection, {
     type: Contact,
     entity: "Contact",
@@ -161,6 +271,7 @@ try {
       ["firstName", "first_name"],
       ["lastName", "last_name"],
     ]),
+    readProperties: contactColumns,
   }, of<Contact>("bulk_create_contact", "bulk_update_contact", "bulk_delete_contact"));
   contactsRepo.addEnriched({ destinationProperty: "addresses", sourceProperty: "id", relatedKey: "contactId", type: "list" }, addressesRepo);
   contactsRepo.addEnriched({ destinationProperty: "phones", sourceProperty: "id", relatedKey: "contactId", type: "list" }, phonesRepo);
@@ -242,6 +353,7 @@ try {
       ["firstName", "first_name"],
       ["lastName", "last_name"],
     ]),
+    readProperties: contactColumns,
   });
   const hashset = new HashsetOptimizedReadonlyEnrichmentStrategy<Contact>();
   hashsetRepo.addEnriched({ destinationProperty: "addresses", sourceProperty: "id", relatedKey: "contactId", type: "list" }, addressesRepo, hashset);

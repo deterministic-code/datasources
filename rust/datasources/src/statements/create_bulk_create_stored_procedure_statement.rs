@@ -9,6 +9,7 @@ pub struct CreateBulkCreateStoredProcedureStatement {
     payload: RoutineParameter,
     key: String,
     key_type: String,
+    returns_ids: bool,
 }
 
 impl CreateBulkCreateStoredProcedureStatement {
@@ -27,7 +28,13 @@ impl CreateBulkCreateStoredProcedureStatement {
             payload,
             key: key.as_ref().to_string(),
             key_type: key_type.as_ref().to_string(),
+            returns_ids: true,
         }
+    }
+
+    pub fn with_returns_ids(mut self, returns_ids: bool) -> Self {
+        self.returns_ids = returns_ids;
+        self
     }
 
     pub fn name(&self) -> &str {
@@ -52,6 +59,10 @@ impl CreateBulkCreateStoredProcedureStatement {
 
     pub fn key_type(&self) -> &str {
         &self.key_type
+    }
+
+    pub fn returns_ids(&self) -> bool {
+        self.returns_ids
     }
 }
 

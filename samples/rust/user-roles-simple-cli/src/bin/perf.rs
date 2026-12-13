@@ -1,7 +1,9 @@
 use chrono::{DateTime, TimeZone, Utc};
 use datasources::{
     BatchCommandIBulkWriteStrategy, BulkCRUDRepository, BulkWriteStrategy, CRUDRepositoryOptions,
-    Native, Row, RowTypeConverter, StoredProcedureBulkWriteStrategy, Value,
+    CreateBulkCreateStoredProcedureStatement, CreateBulkDeleteStoredProcedureStatement,
+    CreateBulkUpdateStoredProcedureStatement, Native, RoutineParameter, Row, RowTypeConverter,
+    StoredProcedureBulkWriteStrategy, Value,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,6 +39,10 @@ async fn run() -> datasources::Result<()> {
     let ds = datasources::create(Some(&options))?;
     let connection = ds.create_connection().await?;
     connection.open().await?;
+    schema(connection.create_command().as_ref()).await?;
+    if strategy_name == "procedure" && provider != "sqlite" {
+        procedures(connection.create_command().as_ref()).await?;
+    }
     let result = work(
         Arc::clone(&connection),
         &provider,
@@ -70,14 +76,15 @@ async fn work(
     };
     let mut options = CRUDRepositoryOptions::default();
     options.entity = "users".into();
-    options.row_converter = Some(RowTypeConverter::new(vec![
+    options.read_properties = vec![
         "id".into(),
         "username".into(),
         "password".into(),
         "is_enabled".into(),
         "created".into(),
         "updated".into(),
-    ]));
+    ];
+    options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
     let users_repo = BulkCRUDRepository::with_strategy(Arc::clone(&connection), options, strategy)?;
     let mut users = load_users(rows)?;
     let create_started = Instant::now();
@@ -160,6 +167,102 @@ fn user_from_json(item: &serde_json::Value) -> datasources::Result<Row> {
         ("created", created.into()),
         ("updated", Value::from(updated)),
     ]))
+}
+
+async fn schema(command: &dyn datasources::Command) -> datasources::Result<()> {
+    let columns = [
+        datasources::Column::new("id", "int").identity(),
+        datasources::Column::new("username", "string"),
+        datasources::Column::new("password", "string"),
+        datasources::Column::new("is_enabled", "bool"),
+        datasources::Column::new("created", "datetime"),
+        datasources::Column::new("updated", "binary"),
+    ];
+    let key = [datasources::PrimaryKey::new("users_pk", &["id"])];
+    command
+        .execute_statement(
+            &datasources::CreateTableStatement::new("users", &columns, &key),
+            None,
+        )
+        .await?;
+    Ok(())
+}
+
+async fn procedures(command: &dyn datasources::Command) -> datasources::Result<()> {
+    let columns = vec![
+        RoutineParameter::new("username", "string"),
+        RoutineParameter::new("password", "string"),
+        RoutineParameter::new("is_enabled", "bool"),
+        RoutineParameter::new("created", "datetime"),
+        RoutineParameter::new("updated", "binary"),
+    ];
+    let mut update = vec![RoutineParameter::new("id", "int")];
+    update.extend(columns.iter().cloned());
+    bulk(command, "user", "users", columns, update, "id", "int", true, &[]).await
+}
+
+async fn bulk(
+    command: &dyn datasources::Command,
+    stem: &str,
+    table: &str,
+    create: Vec<RoutineParameter>,
+    update: Vec<RoutineParameter>,
+    key: &str,
+    key_type: &str,
+    returns_ids: bool,
+    match_keys: &[&str],
+) -> datasources::Result<()> {
+    let payload = RoutineParameter::new("payload", "payload");
+    let keys: Vec<&str> = if match_keys.is_empty() { vec![key] } else { match_keys.to_vec() };
+    let remove = keys
+        .iter()
+        .map(|name| {
+            update
+                .iter()
+                .find(|column| column.name == *name)
+                .cloned()
+                .unwrap_or_else(|| panic!("{name}"))
+        })
+        .collect();
+    command
+        .execute_statement(
+            &CreateBulkCreateStoredProcedureStatement::new(
+                format!("bulk_create_{stem}"),
+                table,
+                create,
+                payload.clone(),
+                key,
+                key_type,
+            )
+            .with_returns_ids(returns_ids),
+            None,
+        )
+        .await?;
+    let mut update_statement = CreateBulkUpdateStoredProcedureStatement::new(
+        format!("bulk_update_{stem}"),
+        table,
+        update,
+        payload.clone(),
+        key,
+        key_type,
+    );
+    if !match_keys.is_empty() {
+        update_statement = update_statement.with_match(match_keys);
+    }
+    command.execute_statement(&update_statement, None).await?;
+    let mut delete_statement = CreateBulkDeleteStoredProcedureStatement::new(
+        format!("bulk_delete_{stem}"),
+        table,
+        remove,
+        payload,
+        key,
+        key_type,
+    );
+    if !match_keys.is_empty() {
+        delete_statement = delete_statement.with_match(match_keys);
+    }
+    command.execute_statement(&delete_statement, None).await?;
+    Ok(())
 }
 
 fn batched(provider: &str, strategy_name: &str) -> bool {

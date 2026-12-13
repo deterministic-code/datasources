@@ -41,6 +41,18 @@ describe("splitStatements", () => {
       "CREATE PROCEDURE p()\nBEGIN\n  BEGIN\n    INSERT INTO t VALUES (1);\n  END;\n  INSERT INTO t VALUES (2);\nEND";
     expect(splitStatements(nested)).toEqual([nested]);
     expect(splitStatements("SELECT $id; SELECT 2")).toEqual(["SELECT $id", "SELECT 2"]);
+    expect(splitStatements("DROP PROCEDURE IF EXISTS bulk_create_user;\nGO\nCREATE PROCEDURE bulk_create_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND;")).toEqual([
+      "DROP PROCEDURE IF EXISTS bulk_create_user",
+      "CREATE PROCEDURE bulk_create_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND",
+    ]);
+    expect(splitStatements("SELECT 'GO' AS id; SELECT 2")).toEqual(["SELECT 'GO' AS id", "SELECT 2"]);
+    expect(splitStatements("SELECT 1\nGO\nSELECT 2")).toEqual(["SELECT 1", "SELECT 2"]);
+    expect(splitStatements("GO\nSELECT 1")).toEqual(["SELECT 1"]);
+    expect(splitStatements("SELECT 1;\ngo\nSELECT 2")).toEqual(["SELECT 1", "SELECT 2"]);
+    expect(splitStatements("SELECT 1;\nGO \t\r")).toEqual(["SELECT 1"]);
+    expect(splitStatements("SELECT 1;\nG")).toEqual(["SELECT 1", "G"]);
+    expect(splitStatements("SELECT 1;\nGOING")).toEqual(["SELECT 1", "GOING"]);
+    expect(splitStatements("SELECT 1;\nGO SELECT 2")).toEqual(["SELECT 1", "GO SELECT 2"]);
   });
 
   it("matches a parameter token at a word boundary", () => {

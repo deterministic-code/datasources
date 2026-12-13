@@ -23,12 +23,71 @@ fn type_of(parameters: &[RoutineParameter], name: &str) -> String {
         .unwrap_or_else(|| panic!("missing parameter \"{name}\""))
 }
 
+fn binary(parameter: &RoutineParameter) -> bool {
+    parameter.r#type.eq_ignore_ascii_case("binary")
+}
+
+fn json_type(parameter: &RoutineParameter) -> String {
+    if binary(parameter) {
+        return "text".to_string();
+    }
+    crate::driver::column_sql(&parameter.r#type)
+        .map(str::to_string)
+        .unwrap_or_else(|| parameter.r#type.clone())
+}
+
+fn quote(name: &str) -> String {
+    crate::PostgresDriver::quote(name)
+}
+
+fn match_of(columns: &[String], key: &str) -> Vec<String> {
+    if columns.is_empty() {
+        vec![key.to_string()]
+    } else {
+        columns.to_vec()
+    }
+}
+
 fn recordset(columns: &[RoutineParameter]) -> String {
     columns
         .iter()
-        .map(|c| format!("{} {}", c.name, c.r#type))
+        .map(|c| format!("{} {}", quote(&c.name), json_type(c)))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn insert_columns(columns: &[RoutineParameter]) -> String {
+    columns
+        .iter()
+        .map(|c| quote(&c.name))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn select_list(columns: &[RoutineParameter]) -> String {
+    columns
+        .iter()
+        .map(|c| {
+            if binary(c) {
+                format!("decode({}, 'base64')", quote(&c.name))
+            } else {
+                quote(&c.name)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn assign(column: &RoutineParameter) -> String {
+    if binary(column) {
+        format!(
+            "{} = decode(x.{}, 'base64')",
+            quote(&column.name),
+            quote(&column.name)
+        )
+    } else {
+        format!("{} = x.{}", quote(&column.name), quote(&column.name))
+    }
 }
 
 impl PostgresStoredProcedureStatementRenderer {
@@ -147,50 +206,78 @@ impl PostgresStoredProcedureStatementRenderer {
     }
 
     pub fn render_bulk_create(&self, statement: &CreateBulkCreateStoredProcedureStatement) -> String {
-        let cols = statement.columns().iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
-        format!(
-            "CREATE OR REPLACE PROCEDURE {}({} jsonb, INOUT ids jsonb DEFAULT NULL)\nLANGUAGE plpgsql AS $$\nBEGIN\n  WITH inserted AS (\n    INSERT INTO {} ({cols})\n    SELECT {cols}\n    FROM jsonb_to_recordset({}) AS x({})\n    RETURNING {}\n  )\n  SELECT COALESCE(jsonb_agg({}), '[]'::jsonb) INTO ids FROM inserted;\nEND;\n$$",
-            statement.name(),
-            statement.payload().name,
+        let insert = format!(
+            "  INSERT INTO {} ({})\n    SELECT {}\n    FROM jsonb_to_recordset({}) AS x({})",
             crate::PostgresDriver::quote(statement.table()),
+            insert_columns(statement.columns()),
+            select_list(statement.columns()),
             statement.payload().name,
             recordset(statement.columns()),
-            statement.key(),
-            statement.key(),
+        );
+        if !statement.returns_ids() {
+            return format!(
+                "CREATE OR REPLACE PROCEDURE {}({} jsonb)\nLANGUAGE plpgsql AS $$\nBEGIN\n{insert};\nEND;\n$$",
+                statement.name(),
+                statement.payload().name,
+            );
+        }
+        let key = quote(statement.key());
+        format!(
+            "CREATE OR REPLACE PROCEDURE {}({} jsonb, INOUT ids jsonb DEFAULT NULL)\nLANGUAGE plpgsql AS $$\nBEGIN\n  WITH inserted AS (\n{insert}\n    RETURNING {key}\n  )\n  SELECT COALESCE(jsonb_agg({key}), '[]'::jsonb) INTO ids FROM inserted;\nEND;\n$$",
+            statement.name(),
+            statement.payload().name,
         )
     }
 
     pub fn render_bulk_update(&self, statement: &CreateBulkUpdateStoredProcedureStatement) -> String {
+        let matched = match_of(statement.match_columns(), statement.key());
         let sets = statement
             .columns()
             .iter()
-            .filter(|c| c.name != statement.key())
-            .map(|c| format!("{} = x.{}", c.name, c.name))
+            .filter(|c| !matched.iter().any(|name| name == &c.name))
+            .map(assign)
             .collect::<Vec<_>>()
             .join(", ");
+        let where_sql = matched
+            .iter()
+            .map(|name| format!("t.{} = x.{}", quote(name), quote(name)))
+            .collect::<Vec<_>>()
+            .join(" AND ");
         format!(
-            "CREATE OR REPLACE PROCEDURE {}({} jsonb)\nLANGUAGE plpgsql AS $$\nBEGIN\n  UPDATE {} t SET\n    {sets}\n  FROM jsonb_to_recordset({}) AS x({})\n  WHERE t.{} = x.{};\nEND;\n$$",
+            "CREATE OR REPLACE PROCEDURE {}({} jsonb)\nLANGUAGE plpgsql AS $$\nBEGIN\n  UPDATE {} t SET\n    {sets}\n  FROM jsonb_to_recordset({}) AS x({})\n  WHERE {where_sql};\nEND;\n$$",
             statement.name(),
             statement.payload().name,
             crate::PostgresDriver::quote(statement.table()),
             statement.payload().name,
             recordset(statement.columns()),
-            statement.key(),
-            statement.key(),
         )
     }
 
     pub fn render_bulk_delete(&self, statement: &CreateBulkDeleteStoredProcedureStatement) -> String {
+        let matched = match_of(statement.match_columns(), statement.key());
+        let columns = matched
+            .iter()
+            .map(|name| {
+                statement
+                    .columns()
+                    .iter()
+                    .find(|c| c.name == *name)
+                    .cloned()
+                    .unwrap_or_else(|| panic!("{}: missing key column \"{name}\"", statement.name()))
+            })
+            .collect::<Vec<_>>();
+        let where_sql = matched
+            .iter()
+            .map(|name| format!("t.{} = x.{}", quote(name), quote(name)))
+            .collect::<Vec<_>>()
+            .join(" AND ");
         format!(
-            "CREATE OR REPLACE PROCEDURE {}({} jsonb)\nLANGUAGE plpgsql AS $$\nBEGIN\n  DELETE FROM {} WHERE {} IN (SELECT {} FROM jsonb_to_recordset({}) AS x({} {}));\nEND;\n$$",
+            "CREATE OR REPLACE PROCEDURE {}({} jsonb)\nLANGUAGE plpgsql AS $$\nBEGIN\n  DELETE FROM {} t\n  USING jsonb_to_recordset({}) AS x({})\n  WHERE {where_sql};\nEND;\n$$",
             statement.name(),
             statement.payload().name,
             crate::PostgresDriver::quote(statement.table()),
-            statement.key(),
-            statement.key(),
             statement.payload().name,
-            statement.key(),
-            statement.key_type(),
+            recordset(&columns),
         )
     }
 }

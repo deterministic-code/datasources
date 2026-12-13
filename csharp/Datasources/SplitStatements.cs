@@ -52,6 +52,14 @@ public static class SplitStatements
             }
             if (sql[i] is '\'' or '"' or '`') { quote = sql[i]; continue; }
             if (Word(sql, i, "BEGIN") && Routine(sql, start, i)) { depth++; i += 4; continue; }
+            if (depth == 0 && GoLine(sql, i) is { } end)
+            {
+                var batch = sql[start..i].Trim();
+                if (batch.Length > 0) parts.Add(batch);
+                start = end;
+                i = end - 1;
+                continue;
+            }
             if (sql[i] != ';') continue;
             if (depth > 0 && Routine(sql, start, i))
             {
@@ -120,6 +128,23 @@ public static class SplitStatements
         var trimmed = sql.TrimEnd();
         return trimmed.EndsWith(token, StringComparison.OrdinalIgnoreCase)
             && (trimmed.Length == token.Length || !Id(trimmed[trimmed.Length - token.Length - 1]));
+    }
+
+    static int? GoLine(string sql, int i)
+    {
+        if (sql[i] is not ('G' or 'g')) return null;
+        var line = i;
+        while (line > 0 && sql[line - 1] != '\n')
+        {
+            line--;
+            if (sql[line] is not (' ' or '\t' or '\r')) return null;
+        }
+        if (i + 1 >= sql.Length || sql[i + 1] is not ('O' or 'o')) return null;
+        if (i + 2 < sql.Length && Id(sql[i + 2])) return null;
+        var end = i + 2;
+        while (end < sql.Length && sql[end] is ' ' or '\t' or '\r') end++;
+        if (end < sql.Length && sql[end] != '\n') return null;
+        return end < sql.Length ? end + 1 : end;
     }
 
     static bool Id(char c) => char.IsLetterOrDigit(c) || c == '_';

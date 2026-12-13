@@ -6,7 +6,8 @@ public sealed record CreateBulkDeleteStoredProcedureStatement(
     IReadOnlyList<RoutineParameter> Columns,
     RoutineParameter Payload,
     string Key,
-    string KeyType) : ICreateBulkDeleteStoredProcedureStatement
+    string KeyType,
+    IReadOnlyList<string>? Match = null) : ICreateBulkDeleteStoredProcedureStatement
 {
     public string Accept(IStatementVisitor visitor) => visitor.Visit(this);
 }

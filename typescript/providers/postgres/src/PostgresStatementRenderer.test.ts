@@ -497,6 +497,34 @@ SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT MAX("id") FROM user
     expect(
       renderer.render(new CreateBulkCreateStoredProcedureStatement("BulkCreateUsers", "users", [payload], payload, "id", "INT")),
     ).toContain("jsonb_to_recordset");
+    const binary = renderer.render(new CreateBulkCreateStoredProcedureStatement(
+      "bulk_create_user",
+      "users",
+      [{ name: "updated", type: "binary" }],
+      { name: "payload", type: "payload" },
+      "id",
+      "int",
+    ));
+    expect(binary).toContain("decode(\"updated\", 'base64')");
+    expect(binary).toContain("\"updated\" text");
+    expect(renderer.render(new CreateBulkCreateStoredProcedureStatement(
+      "bulk_create_setting",
+      "contact_settings",
+      [{ name: "key", type: "string" }],
+      { name: "payload", type: "payload" },
+      "contact_id",
+      "int",
+      false,
+    ))).not.toContain("INOUT ids");
+    expect(renderer.render(new CreateBulkDeleteStoredProcedureStatement(
+      "bulk_delete_setting",
+      "contact_settings",
+      [{ name: "contact_id", type: "int" }, { name: "key", type: "string" }],
+      { name: "payload", type: "payload" },
+      "contact_id",
+      "int",
+      ["contact_id", "key"],
+    ))).toContain("AND");
     expect(
       renderer.render(new CreateBulkUpdateStoredProcedureStatement("BulkUpdateUsers", "users", [payload], payload, "id", "INT")),
     ).toContain("jsonb_to_recordset");

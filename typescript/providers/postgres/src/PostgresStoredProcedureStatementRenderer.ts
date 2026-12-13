@@ -10,6 +10,7 @@ import type {
   RoutineParameter,
 } from "@deterministic-code/datasources";
 import { DefaultStatementTextRenderer } from "@deterministic-code/datasources";
+import { columnTypes } from "./columnTypes.ts";
 import { PostgresDriver } from "./PostgresDriver.ts";
 
 const typeOf = (parameter: RoutineParameter): string => PostgresDriver.nativeParam(parameter);
@@ -19,8 +20,29 @@ const param = (parameters: readonly RoutineParameter[], name: string, proc: stri
 const params = (list: readonly RoutineParameter[]): string =>
   list.map((p) => `  ${p.name} ${typeOf(p)}`).join(",\n");
 
+const binary = (parameter: RoutineParameter): boolean => parameter.type.toLowerCase() === "binary";
+
+const jsonType = (parameter: RoutineParameter): string =>
+  binary(parameter) ? "text" : columnTypes[parameter.type] ?? parameter.type;
+
+const quote = (name: string): string => PostgresDriver.quote(name);
+
+const matchOf = (match: readonly string[] | undefined, key: string): readonly string[] =>
+  match && match.length > 0 ? match : [key];
+
 const recordset = (columns: readonly RoutineParameter[]): string =>
-  columns.map((c) => `${c.name} ${typeOf(c)}`).join(", ");
+  columns.map((c) => `${quote(c.name)} ${jsonType(c)}`).join(", ");
+
+const insertColumns = (columns: readonly RoutineParameter[]): string =>
+  columns.map((c) => quote(c.name)).join(", ");
+
+const selectList = (columns: readonly RoutineParameter[]): string =>
+  columns.map((c) => binary(c) ? `decode(${quote(c.name)}, 'base64')` : quote(c.name)).join(", ");
+
+const assign = (column: RoutineParameter): string =>
+  binary(column)
+    ? `${quote(column.name)} = decode(x.${quote(column.name)}, 'base64')`
+    : `${quote(column.name)} = x.${quote(column.name)}`;
 
 const pred = (proc: string, columns: readonly string[]): string =>
   columns.map((column) => `t.${column} = ${proc}.${column}`).join(" AND ");
@@ -106,42 +128,58 @@ $$`;
   }
 
   renderBulkCreate(statement: CreateBulkCreateStoredProcedureStatement): string {
-    const cols = statement.columns.map((c) => c.name).join(", ");
+    const insert = `  INSERT INTO ${PostgresDriver.quote(statement.table)} (${insertColumns(statement.columns)})
+    SELECT ${selectList(statement.columns)}
+    FROM jsonb_to_recordset(${statement.payload.name}) AS x(${recordset(statement.columns)})`;
+    if (!statement.returnsIds)
+      return `CREATE OR REPLACE PROCEDURE ${statement.name}(${statement.payload.name} jsonb)
+LANGUAGE plpgsql AS $$
+BEGIN
+${insert};
+END;
+$$`;
+    const key = quote(statement.key);
     return `CREATE OR REPLACE PROCEDURE ${statement.name}(${statement.payload.name} jsonb, INOUT ids jsonb DEFAULT NULL)
 LANGUAGE plpgsql AS $$
 BEGIN
   WITH inserted AS (
-    INSERT INTO ${PostgresDriver.quote(statement.table)} (${cols})
-    SELECT ${cols}
-    FROM jsonb_to_recordset(${statement.payload.name}) AS x(${recordset(statement.columns)})
-    RETURNING ${statement.key}
+${insert}
+    RETURNING ${key}
   )
-  SELECT COALESCE(jsonb_agg(${statement.key}), '[]'::jsonb) INTO ids FROM inserted;
+  SELECT COALESCE(jsonb_agg(${key}), '[]'::jsonb) INTO ids FROM inserted;
 END;
 $$`;
   }
 
   renderBulkUpdate(statement: CreateBulkUpdateStoredProcedureStatement): string {
+    const match = matchOf(statement.match, statement.key);
     const sets = statement.columns
-      .filter((c) => c.name !== statement.key)
-      .map((c) => `${c.name} = x.${c.name}`)
+      .filter((c) => !match.includes(c.name))
+      .map(assign)
       .join(", ");
+    const where = match.map((name) => `t.${quote(name)} = x.${quote(name)}`).join(" AND ");
     return `CREATE OR REPLACE PROCEDURE ${statement.name}(${statement.payload.name} jsonb)
 LANGUAGE plpgsql AS $$
 BEGIN
   UPDATE ${PostgresDriver.quote(statement.table)} t SET
     ${sets}
   FROM jsonb_to_recordset(${statement.payload.name}) AS x(${recordset(statement.columns)})
-  WHERE t.${statement.key} = x.${statement.key};
+  WHERE ${where};
 END;
 $$`;
   }
 
   renderBulkDelete(statement: CreateBulkDeleteStoredProcedureStatement): string {
+    const match = matchOf(statement.match, statement.key);
+    const columns = match.map((name) => statement.columns.find((c) => c.name === name)
+      ?? (() => { throw new Error(`${statement.name}: missing key column "${name}"`); })());
+    const where = match.map((name) => `t.${quote(name)} = x.${quote(name)}`).join(" AND ");
     return `CREATE OR REPLACE PROCEDURE ${statement.name}(${statement.payload.name} jsonb)
 LANGUAGE plpgsql AS $$
 BEGIN
-  DELETE FROM ${PostgresDriver.quote(statement.table)} WHERE ${statement.key} IN (SELECT ${statement.key} FROM jsonb_to_recordset(${statement.payload.name}) AS x(${statement.key} ${PostgresDriver.nativeSpec(statement.keyType)}));
+  DELETE FROM ${PostgresDriver.quote(statement.table)} t
+  USING jsonb_to_recordset(${statement.payload.name}) AS x(${recordset(columns)})
+  WHERE ${where};
 END;
 $$`;
   }

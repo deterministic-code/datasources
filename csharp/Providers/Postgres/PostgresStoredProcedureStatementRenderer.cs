@@ -9,8 +9,36 @@ internal sealed class PostgresStoredProcedureStatementRenderer
     static string Params(IReadOnlyList<RoutineParameter> list) =>
         string.Join(",\n", list.Select(parameter => $"  {parameter.Name} {TypeOf(parameter)}"));
 
+    static bool Binary(RoutineParameter parameter) =>
+        parameter.Type.Equals("binary", StringComparison.OrdinalIgnoreCase);
+
+    static string JsonType(RoutineParameter parameter) =>
+        Binary(parameter) ? "text"
+        : PostgresDriver.ColumnTypes.TryGetValue(parameter.Type, out var sql) ? sql
+        : parameter.Type;
+
+    static string Quote(string name) => PostgresDriver.Quote(name);
+
+    static IReadOnlyList<string> MatchOf(IReadOnlyList<string>? match, string key) =>
+        match is { Count: > 0 } keys ? keys : [key];
+
     static string Recordset(IReadOnlyList<RoutineParameter> columns) =>
-        string.Join(", ", columns.Select(column => $"{column.Name} {TypeOf(column)}"));
+        string.Join(", ", columns.Select(column => $"{Quote(column.Name)} {JsonType(column)}"));
+
+    static string InsertColumns(IReadOnlyList<RoutineParameter> columns) =>
+        string.Join(", ", columns.Select(column => Quote(column.Name)));
+
+    static string SelectList(IReadOnlyList<RoutineParameter> columns) =>
+        string.Join(", ", columns.Select(column => Binary(column) ? $"decode({Quote(column.Name)}, 'base64')" : Quote(column.Name)));
+
+    static string Assign(RoutineParameter column) =>
+        Binary(column)
+            ? $"{Quote(column.Name)} = decode(x.{Quote(column.Name)}, 'base64')"
+            : $"{Quote(column.Name)} = x.{Quote(column.Name)}";
+
+    static RoutineParameter Column(CreateBulkDeleteStoredProcedureStatement statement, string name) =>
+        statement.Columns.FirstOrDefault(column => column.Name == name)
+        ?? throw new InvalidOperationException($"{statement.Name}: missing key column \"{name}\"");
 
     public string Render(CreateCreateStoredProcedureStatement statement) =>
         $"""
@@ -105,18 +133,30 @@ internal sealed class PostgresStoredProcedureStatementRenderer
 
     public string Render(CreateBulkCreateStoredProcedureStatement statement)
     {
-        var cols = string.Join(", ", statement.Columns.Select(column => column.Name));
+        var insert = $"""
+              INSERT INTO {PostgresDriver.Quote(statement.Table)} ({InsertColumns(statement.Columns)})
+              SELECT {SelectList(statement.Columns)}
+              FROM jsonb_to_recordset({statement.Payload.Name}) AS x({Recordset(statement.Columns)})
+            """;
+        if (!statement.ReturnsIds)
+            return $"""
+                CREATE OR REPLACE PROCEDURE {statement.Name}({statement.Payload.Name} jsonb)
+                LANGUAGE plpgsql AS $$
+                BEGIN
+                {insert};
+                END;
+                $$
+                """;
+        var key = Quote(statement.Key);
         return $"""
             CREATE OR REPLACE PROCEDURE {statement.Name}({statement.Payload.Name} jsonb, INOUT ids jsonb DEFAULT NULL)
             LANGUAGE plpgsql AS $$
             BEGIN
               WITH inserted AS (
-                INSERT INTO {PostgresDriver.Quote(statement.Table)} ({cols})
-                SELECT {cols}
-                FROM jsonb_to_recordset({statement.Payload.Name}) AS x({Recordset(statement.Columns)})
-                RETURNING {statement.Key}
+            {insert}
+                RETURNING {key}
               )
-              SELECT COALESCE(jsonb_agg({statement.Key}), '[]'::jsonb) INTO ids FROM inserted;
+              SELECT COALESCE(jsonb_agg({key}), '[]'::jsonb) INTO ids FROM inserted;
             END;
             $$
             """;
@@ -124,7 +164,9 @@ internal sealed class PostgresStoredProcedureStatementRenderer
 
     public string Render(CreateBulkUpdateStoredProcedureStatement statement)
     {
-        var sets = string.Join(", ", statement.Columns.Where(column => column.Name != statement.Key).Select(column => $"{column.Name} = x.{column.Name}"));
+        var match = MatchOf(statement.Match, statement.Key);
+        var sets = string.Join(", ", statement.Columns.Where(column => !match.Contains(column.Name)).Select(Assign));
+        var where = string.Join(" AND ", match.Select(name => $"t.{Quote(name)} = x.{Quote(name)}"));
         return $"""
             CREATE OR REPLACE PROCEDURE {statement.Name}({statement.Payload.Name} jsonb)
             LANGUAGE plpgsql AS $$
@@ -132,19 +174,26 @@ internal sealed class PostgresStoredProcedureStatementRenderer
               UPDATE {PostgresDriver.Quote(statement.Table)} t SET
                 {sets}
               FROM jsonb_to_recordset({statement.Payload.Name}) AS x({Recordset(statement.Columns)})
-              WHERE t.{statement.Key} = x.{statement.Key};
+              WHERE {where};
             END;
             $$
             """;
     }
 
-    public string Render(CreateBulkDeleteStoredProcedureStatement statement) =>
-        $"""
-        CREATE OR REPLACE PROCEDURE {statement.Name}({statement.Payload.Name} jsonb)
-        LANGUAGE plpgsql AS $$
-        BEGIN
-          DELETE FROM {PostgresDriver.Quote(statement.Table)} WHERE {statement.Key} IN (SELECT {statement.Key} FROM jsonb_to_recordset({statement.Payload.Name}) AS x({statement.Key} {PostgresDriver.NativeSpec(statement.KeyType)}));
-        END;
-        $$
-        """;
+    public string Render(CreateBulkDeleteStoredProcedureStatement statement)
+    {
+        var match = MatchOf(statement.Match, statement.Key);
+        var columns = match.Select(name => Column(statement, name)).ToArray();
+        var where = string.Join(" AND ", match.Select(name => $"t.{Quote(name)} = x.{Quote(name)}"));
+        return $"""
+            CREATE OR REPLACE PROCEDURE {statement.Name}({statement.Payload.Name} jsonb)
+            LANGUAGE plpgsql AS $$
+            BEGIN
+              DELETE FROM {PostgresDriver.Quote(statement.Table)} t
+              USING jsonb_to_recordset({statement.Payload.Name}) AS x({Recordset(columns)})
+              WHERE {where};
+            END;
+            $$
+            """;
+    }
 }
