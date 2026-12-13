@@ -3,12 +3,45 @@ use super::operator::Operator;
 use super::statement_text_renderer::StatementTextRenderer;
 use crate::value::Value;
 
-pub struct ExpressionRenderer;
+#[derive(Clone, Copy)]
+pub struct ExpressionRenderer {
+    quote: fn(&str) -> String,
+    parameter: fn(&str) -> String,
+}
+
+impl Default for ExpressionRenderer {
+    fn default() -> Self {
+        Self {
+            quote: |name| name.to_string(),
+            parameter: |name| format!("${name}"),
+        }
+    }
+}
 
 impl ExpressionRenderer {
+    pub fn new(quote: fn(&str) -> String, parameter: fn(&str) -> String) -> Self {
+        Self { quote, parameter }
+    }
+
+    pub fn quote(&self, name: &str) -> String {
+        (self.quote)(name)
+    }
+
+    pub fn parameter(&self, name: &str) -> String {
+        (self.parameter)(name)
+    }
+
+    fn quote_path(&self, name: &str) -> String {
+        parts(name)
+            .into_iter()
+            .map(|part| self.quote(&part))
+            .collect::<Vec<_>>()
+            .join(".")
+    }
+
     pub fn render(&self, expression: &Expression, text: &StatementTextRenderer) -> String {
         match expression {
-            Expression::Identifier(id) => id.name.clone(),
+            Expression::Identifier(id) => self.quote_path(&id.name),
             Expression::Literal(lit) => sql_literal(&lit.value),
             Expression::Subquery(query) => format!("({query})"),
             Expression::Array(arr) => arr
@@ -35,13 +68,13 @@ impl ExpressionRenderer {
                 }
                 (Expression::Identifier(id), Expression::Array(arr)) => {
                     let list = (0..arr.elements.len())
-                        .map(|i| format!("${}_{i}", parameter_name(&id.name)))
+                        .map(|i| self.parameter(&format!("{}_{i}", parameter_name(&id.name))))
                         .collect::<Vec<_>>()
                         .join(", ");
-                    format!("{} IN ({list})", id.name)
+                    format!("{} IN ({list})", self.quote_path(&id.name))
                 }
                 (Expression::Identifier(id), Expression::Subquery(_)) => {
-                    format!("{} IN {}", id.name, self.render(right, text))
+                    format!("{} IN {}", self.quote_path(&id.name), self.render(right, text))
                 }
                 _ => self.compare_text(op, left, right, text),
             },
@@ -51,13 +84,17 @@ impl ExpressionRenderer {
                 }
                 (Expression::Identifier(id), Expression::Array(arr)) => {
                     let list = (0..arr.elements.len())
-                        .map(|i| format!("${}_{i}", parameter_name(&id.name)))
+                        .map(|i| self.parameter(&format!("{}_{i}", parameter_name(&id.name))))
                         .collect::<Vec<_>>()
                         .join(", ");
-                    format!("{} NOT IN ({list})", id.name)
+                    format!("{} NOT IN ({list})", self.quote_path(&id.name))
                 }
                 (Expression::Identifier(id), Expression::Subquery(_)) => {
-                    format!("{} NOT IN {}", id.name, self.render(right, text))
+                    format!(
+                        "{} NOT IN {}",
+                        self.quote_path(&id.name),
+                        self.render(right, text)
+                    )
                 }
                 _ => format!(
                     "{} NOT IN {}",
@@ -115,10 +152,20 @@ impl ExpressionRenderer {
     ) -> String {
         match (left, right) {
             (Expression::Identifier(id), Expression::Literal(lit)) if lit.inline => {
-                format!("{} {} {}", id.name, symbol(op), sql_literal(&lit.value))
+                format!(
+                    "{} {} {}",
+                    self.quote_path(&id.name),
+                    symbol(op),
+                    sql_literal(&lit.value)
+                )
             }
             (Expression::Identifier(id), Expression::Literal(_)) => {
-                format!("{} {} ${}", id.name, symbol(op), parameter_name(&id.name))
+                format!(
+                    "{} {} {}",
+                    self.quote_path(&id.name),
+                    symbol(op),
+                    self.parameter(&parameter_name(&id.name))
+                )
             }
             (Expression::Literal(left), Expression::Literal(right)) => {
                 format!(
@@ -148,7 +195,12 @@ impl ExpressionRenderer {
         match (value, low, high) {
             (Expression::Identifier(id), Expression::Literal(_), Expression::Literal(_)) => {
                 let name = parameter_name(&id.name);
-                format!("{} {word} ${name}_0 AND ${name}_1", id.name)
+                format!(
+                    "{} {word} {} AND {}",
+                    self.quote_path(&id.name),
+                    self.parameter(&format!("{name}_0")),
+                    self.parameter(&format!("{name}_1"))
+                )
             }
             _ => format!(
                 "{} {word} {} AND {}",

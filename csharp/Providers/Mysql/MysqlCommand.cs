@@ -11,7 +11,7 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
     public MysqlCommand(MysqlConnection connection, StatementTextRenderer? statements = null)
     {
         Connection = connection;
-        this.statements = statements ?? new StatementTextRenderer(t => new MysqlStatementRenderer(t));
+        this.statements = statements ?? MysqlDriver.Statements;
     }
     public IConnection Connection { get; }
     MysqlConnection Typed => (MysqlConnection)Connection;

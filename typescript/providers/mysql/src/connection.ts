@@ -1,7 +1,6 @@
 import {
   DatasourceError,
   IsolationLevel,
-  StatementTextRenderer,
   type DatasourceOptions,
   type ICommand,
   type IConnection,
@@ -20,7 +19,6 @@ import {
   type MysqlCreatePool,
 } from "./i-mysql-engine.ts";
 import { IsolationSql } from "./IsolationSql.ts";
-import { MysqlStatementRenderer } from "./MysqlStatementRenderer.ts";
 import { MysqlTransaction } from "./transaction.ts";
 
 const require = createRequire(import.meta.url);
@@ -67,8 +65,7 @@ export class MysqlConnection implements IConnection {
     this.createPool = options.pool;
   }
 
-  createCommand = (): ICommand =>
-    new MysqlCommand(this, new StatementTextRenderer(t => new MysqlStatementRenderer(t)));
+  createCommand = (): ICommand => new MysqlCommand(this);
 
   async open(): Promise<void> {
     if (this.isOpen) throw new DatasourceError("Connection is already open");

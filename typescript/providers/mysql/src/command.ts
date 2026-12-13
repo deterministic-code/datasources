@@ -17,11 +17,10 @@ import {
   type Parameter,
 } from "@deterministic-code/datasources";
 import { bindParameters } from "./bind.ts";
-import { MysqlDriver } from "./MysqlDriver.ts";
+import { MysqlDriver, mysqlStatements } from "./MysqlDriver.ts";
 import type { MysqlConnection } from "./connection.ts";
 import type { MysqlExecuteResult } from "./i-mysql-engine.ts";
 import type { Scalar } from "./scalar.ts";
-import { MysqlStatementRenderer } from "./MysqlStatementRenderer.ts";
 
 const outputs = (parameters?: Parameter[]) =>
   parameters?.filter(
@@ -34,7 +33,7 @@ export class MysqlCommand extends CommandMiddlewareHost implements ICommand {
 
   constructor(readonly connection: MysqlConnection, statements?: StatementTextRenderer) {
     super();
-    this.statements = statements ?? new StatementTextRenderer(t => new MysqlStatementRenderer(t));
+    this.statements = statements ?? mysqlStatements;
   }
 
   async executeReaderNative(

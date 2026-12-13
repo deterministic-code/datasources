@@ -29,6 +29,13 @@ impl BulkUpdateStatementTextRenderer {
         )
     }
 
+    pub fn source_sql(
+        statement: &BulkUpdateStatement,
+        cell: fn(&str, usize, &Value) -> String,
+    ) -> String {
+        source(statement, cell)
+    }
+
     pub fn render_join(&self, statement: &BulkUpdateStatement) -> String {
         let assigns = statement
             .set()

@@ -1,7 +1,6 @@
 use crate::connection::{map_err, MysqlConnection};
 use crate::converters;
 use crate::reader::MysqlReader;
-use crate::statement_renderer::MysqlStatementRenderer;
 use crate::MysqlDriver;
 use async_trait::async_trait;
 use datasources::{
@@ -32,7 +31,7 @@ impl MysqlCommand {
         Self {
             host: CommandMiddlewareHost::new(),
             connection,
-            statements: StatementTextRenderer::new(Some(Box::new(MysqlStatementRenderer)), None),
+            statements: MysqlDriver::statement_text_renderer().clone(),
         }
     }
 

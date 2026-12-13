@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 pub type ApplyKeywords = fn(&str, &dyn Fn(&str) -> String) -> String;
 
+#[derive(Clone)]
 pub struct StatementTextRenderer {
     statements: Arc<dyn StatementVisitor>,
     conditions: Arc<dyn ConditionVisitor>,
@@ -25,7 +26,7 @@ impl StatementTextRenderer {
     ) -> Self {
         Self {
             statements: Arc::from(statements.unwrap_or_else(|| Box::new(StatementRenderer))),
-            conditions: Arc::from(conditions.unwrap_or_else(|| Box::new(ConditionRenderer))),
+            conditions: Arc::from(conditions.unwrap_or_else(|| Box::new(ConditionRenderer::default()))),
             naming: StatementNaming::sql(),
             apply_keywords_fn: None,
         }

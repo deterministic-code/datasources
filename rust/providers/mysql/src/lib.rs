@@ -1,4 +1,5 @@
 mod alter_table_statement_renderer;
+mod bulk_update_statement_text_renderer;
 mod command;
 mod connection;
 mod converters;
@@ -6,6 +7,7 @@ mod create_table_statement_renderer;
 mod create_trigger_statement_renderer;
 mod default_value_converter;
 mod default_value_options;
+mod dml_renderers;
 mod driver;
 mod drop_routine_statement_renderer;
 mod identifier;

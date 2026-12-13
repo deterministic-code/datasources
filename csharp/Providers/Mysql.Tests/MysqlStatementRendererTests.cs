@@ -86,6 +86,27 @@ public class MysqlStatementRendererTests
         Assert.Equal(
             "UPDATE parents JOIN (SELECT $label__0 AS label, $id__0 AS id UNION ALL SELECT $label__1 AS label, $id__1 AS id) AS data ON parents.id = data.id SET parents.label = data.label",
             Renderer.Render(update));
+        var keyed = new BulkUpdateStatement(
+            "contact_settings",
+            ["value"],
+            ["key"],
+            [
+                ([new Parameter("value", new Value.Text("v"))], [new Parameter("key", new Value.Text("k0"))])
+            ]);
+        Assert.Contains("AS `key`", Renderer.Render(keyed));
+        Assert.Contains(".`key` = data.`key`", Renderer.Render(keyed));
+    }
+
+    [Fact]
+    public void QuotesReservedKeyInUpdateWhere()
+    {
+        Assert.Contains(
+            "`key` =",
+            new MysqlDriver().StatementRenderer!.Render(
+                new UpdateStatement(
+                    "contact_settings",
+                    [new Parameter("value", "v")],
+                    new Where("key", Cmp.eq, "k0"))));
     }
 
     [Fact]
