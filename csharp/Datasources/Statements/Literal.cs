@@ -1,3 +1,3 @@
 namespace Datasources;
 
-public sealed record Literal(Value Value) : IExpression;
+public sealed record Literal(Value Value, bool Inline = false) : IExpression;

@@ -43,6 +43,7 @@ public sealed record Where(IExpression Condition) : IWhere
         Operator.Between(var value, var low, var high) => [..Collect(value), ..Collect(low), ..Collect(high)],
         Operator.NotBetween(var value, var low, var high) => [..Collect(value), ..Collect(low), ..Collect(high)],
         Operator.NotIn(var left, var right) => [..Collect(left), ..Collect(right)],
+        { } op when Pair(op) is (Identifier, Literal { Inline: true }) => [],
         { } op when Pair(op) is (Identifier id, Literal lit) => [new Parameter(ParameterName(id.Name), lit.Value)],
         { } op when Pair(op) is (Literal, Literal) => [],
         { } op when Pair(op) is ({ } left, { } right) => [..Collect(left), ..Collect(right)],

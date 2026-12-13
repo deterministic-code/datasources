@@ -12,13 +12,14 @@ public class UpdateStatementTextRenderer(StatementTextRenderer text)
     public (string Text, IReadOnlyList<Parameter> Parameters) Compose(
         string sql, IWhere? where, IReadOnlyList<Parameter> fields)
     {
-        if (where is null) return (sql, fields);
+        var bound = fields.Where(field => !field.Inline).ToList();
+        if (where is null) return (sql, bound);
         var rendered = $"{sql} WHERE {text.Render(where)}";
         var split = rendered.LastIndexOf(" WHERE ", StringComparison.Ordinal);
         var head = split < 0 ? rendered : rendered[..split];
         var tail = split < 0 ? "" : rendered[split..];
-        var parameters = fields.ToList();
-        var values = fields.GroupBy(field => field.Name).ToDictionary(group => group.Key, group => group.Last().Value);
+        var parameters = bound;
+        var values = bound.GroupBy(field => field.Name).ToDictionary(group => group.Key, group => group.Last().Value);
         foreach (var parameter in where.Parameters)
             if (values.TryGetValue(parameter.Name, out var current) && !Equals(current, parameter.Value))
             {
@@ -32,7 +33,8 @@ public class UpdateStatementTextRenderer(StatementTextRenderer text)
     }
 
     string Set(IReadOnlyList<Parameter> fields) =>
-        string.Join(", ", fields.Select(field => $"{Quote(field.Name)} = {Parameter(field.Name)}"));
+        string.Join(", ", fields.Select(field =>
+            $"{Quote(field.Name)} = {(field.Inline ? ExpressionRenderer.Inline(field.Value) : Parameter(field.Name))}"));
 
     static string Rename(string sql, string token, string next)
     {

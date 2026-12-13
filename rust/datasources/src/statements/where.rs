@@ -78,6 +78,7 @@ impl From<Where> for Expression {
 
 fn compare_parameters(left: &Expression, right: &Expression) -> Vec<Parameter> {
     match (left, right) {
+        (Expression::Identifier(_), Expression::Literal(lit)) if lit.inline => vec![],
         (Expression::Identifier(id), Expression::Literal(lit)) => {
             vec![Parameter::new(parameter_name(&id.name), lit.value.clone())]
         }

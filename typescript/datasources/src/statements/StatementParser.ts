@@ -64,20 +64,23 @@ class Cursor {
     this.expectWord("UPDATE");
     const table = this.ident();
     this.expectWord("SET");
-    const columns: string[] = [];
-    let canonical = this.assignment(columns);
-    while (this.tryChar(",")) canonical = this.assignment(columns) && canonical;
+    const fields = [this.assignment()];
+    while (this.tryChar(",")) fields.push(this.assignment());
     const where = this.tryWord("WHERE") ? new Where(this.expr()) : undefined;
-    const fields: Field[] = columns.map((name) => ({ name, value: null }));
-    return canonical ? new UpdateStatement(table, fields, where) : empty();
+    return new UpdateStatement(table, fields, where);
   }
 
-  private assignment(columns: string[]): boolean {
+  private assignment(): Field {
     const column = this.ident();
     this.expectChar("=");
-    const raw = this.rawExpr();
-    columns.push(column);
-    return raw.trim() === `$${column}`;
+    this.skip();
+    const start = this.i;
+    const right = this.expr();
+    const raw = this.text.slice(start, this.i).trim();
+    if (raw === `$${column}`) return { name: column, value: null };
+    return right instanceof Literal && right.inline
+      ? { name: column, value: right.value as Field["value"], inline: true }
+      : empty();
   }
 
   private parseDelete(): DeleteStatement {
@@ -315,10 +318,10 @@ class Cursor {
       this.ident();
       return new Literal(null);
     }
-    if (this.peekDigit()) return new Literal(this.integer());
-    if (this.tryWord("true")) return new Literal(true);
-    if (this.tryWord("false")) return new Literal(false);
-    if (this.tryWord("null")) return new Literal(null);
+    if (this.peekDigit()) return new Literal(this.integer(), true);
+    if (this.tryWord("true")) return new Literal(true, true);
+    if (this.tryWord("false")) return new Literal(false, true);
+    if (this.tryWord("null")) return new Literal(null, true);
     if (this.peek("'")) return this.string();
     return new Identifier(this.ident());
   }
@@ -340,7 +343,7 @@ class Cursor {
           continue;
         }
         this.i++;
-        return new Literal(value);
+        return new Literal(value, true);
       }
       value += this.text[this.i++];
     }

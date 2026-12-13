@@ -6,6 +6,7 @@ pub struct Parameter<T = Value> {
     pub name: String,
     pub value: T,
     pub direction: ParameterDirection,
+    pub inline: bool,
 }
 
 impl Parameter<Value> {
@@ -14,6 +15,16 @@ impl Parameter<Value> {
             name: name.into(),
             value: value.into(),
             direction: ParameterDirection::Input,
+            inline: false,
+        }
+    }
+
+    pub fn inline(name: impl Into<String>, value: impl Into<Value>) -> Self {
+        Self {
+            name: name.into(),
+            value: value.into(),
+            direction: ParameterDirection::Input,
+            inline: true,
         }
     }
 
@@ -22,6 +33,7 @@ impl Parameter<Value> {
             name: name.into(),
             value: Value::Null,
             direction: ParameterDirection::Output,
+            inline: false,
         }
     }
 
@@ -30,6 +42,7 @@ impl Parameter<Value> {
             name: name.into(),
             value: Value::Null,
             direction: ParameterDirection::ReturnValue,
+            inline: false,
         }
     }
 
@@ -42,6 +55,7 @@ impl Parameter<Value> {
             name: name.into(),
             value: value.into(),
             direction,
+            inline: false,
         }
     }
 }
@@ -52,6 +66,7 @@ impl<T> Parameter<T> {
             name: name.into(),
             value,
             direction: ParameterDirection::Input,
+            inline: false,
         }
     }
 }

@@ -8,7 +8,8 @@ public record Parameter<T>(
 public sealed record Parameter(
     string Name,
     Value Value,
-    ParameterDirection Direction = ParameterDirection.Input)
+    ParameterDirection Direction = ParameterDirection.Input,
+    bool Inline = false)
     : Parameter<Value>(Name, Value, Direction)
 {
     public Parameter(string name, int value) : this(name, (Value)value) { }

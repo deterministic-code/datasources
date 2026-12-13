@@ -15,7 +15,7 @@ export class ExpressionRenderer {
   render = (expression: IExpression): string => {
     if (is(expression, Where)) return this.render(expression.condition);
     if (is(expression, Identifier)) return this.quotePath(expression.name);
-    if (is(expression, Literal)) return inline(expression.value);
+    if (is(expression, Literal)) return sqlLiteral(expression.value);
     if (is(expression, ArrayExpression)) return expression.elements.map((e) => this.render(e)).join(", ");
     if (is(expression, Operator.Not)) return `NOT (${this.render(expression.argument)})`;
     if (is(expression, Operator.IsNull)) return `${this.render(expression.argument)} IS NULL`;
@@ -52,10 +52,12 @@ export class ExpressionRenderer {
     if (is(expression, Operator.Or))
       return `${this.wrap(expression.left, false)} OR ${this.wrap(expression.right, false)}`;
     const operands = pair(expression as Operator);
+    if (operands && is(operands.left, Identifier) && is(operands.right, Literal) && operands.right.inline)
+      return `${this.quotePath(operands.left.name)} ${symbol(expression as Operator)} ${sqlLiteral(operands.right.value)}`;
     if (operands && is(operands.left, Identifier) && is(operands.right, Literal))
       return `${this.quotePath(operands.left.name)} ${symbol(expression as Operator)} ${this.parameter(parameterName(operands.left.name))}`;
     if (operands && is(operands.left, Literal) && is(operands.right, Literal))
-      return `${inline(operands.left.value)} ${symbol(expression as Operator)} ${inline(operands.right.value)}`;
+      return `${sqlLiteral(operands.left.value)} ${symbol(expression as Operator)} ${sqlLiteral(operands.right.value)}`;
     if (operands) return `${this.render(operands.left)} ${symbol(expression as Operator)} ${this.render(operands.right)}`;
     throw new Error("empty expression");
   };
@@ -92,7 +94,7 @@ const symbol = (op: Operator): string => {
   throw new Error("empty expression");
 };
 
-const inline = (value: Value): string =>
+export const sqlLiteral = (value: Value): string =>
   value === null
     ? "null"
     : typeof value === "boolean"

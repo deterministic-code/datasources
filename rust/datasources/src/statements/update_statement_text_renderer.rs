@@ -44,16 +44,20 @@ impl<'a> UpdateStatementTextRenderer<'a> {
         where_clause: Option<&dyn IWhere>,
         fields: &[Parameter],
     ) -> (String, Vec<Parameter>) {
+        let mut bound: Vec<Parameter> = fields
+            .iter()
+            .filter(|field| !field.inline)
+            .cloned()
+            .collect();
         let Some(predicate) = where_clause else {
-            return (sql.to_string(), fields.to_vec());
+            return (sql.to_string(), bound);
         };
         let rendered = format!("{sql} WHERE {}", self.text.render_where(predicate));
         let (head, mut tail) = match rendered.rfind(" WHERE ") {
             Some(split) => (rendered[..split].to_string(), rendered[split..].to_string()),
             None => (rendered, String::new()),
         };
-        let mut bound = fields.to_vec();
-        let values = fields.iter().fold(HashMap::new(), |mut values, field| {
+        let values = bound.iter().fold(HashMap::new(), |mut values, field| {
             values.insert(field.name.clone(), field.value.clone());
             values
         });
@@ -81,7 +85,17 @@ impl<'a> UpdateStatementTextRenderer<'a> {
     fn set(&self, fields: &[Parameter]) -> String {
         fields
             .iter()
-            .map(|field| format!("{} = {}", self.quote(&field.name), self.parameter(&field.name)))
+            .map(|field| {
+                format!(
+                    "{} = {}",
+                    self.quote(&field.name),
+                    if field.inline {
+                        super::expression_renderer::sql_literal(&field.value)
+                    } else {
+                        self.parameter(&field.name)
+                    }
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ")
     }
