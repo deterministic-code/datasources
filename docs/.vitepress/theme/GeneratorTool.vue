@@ -3,6 +3,9 @@ import { computed, onMounted, ref } from "vue";
 import { withBase } from "vitepress";
 
 const dialect = ref("typescript");
+const sqlDialect = ref("sqlite");
+const storedProcedures = ref(false);
+const sqlDialects = ["sqlite", "postgres", "mysql", "sqlserver", "oracle"];
 const target = ref("types");
 const yamlTab = ref("types");
 const yamlTabs = [
@@ -29,6 +32,10 @@ types:
             default_value: true
         - version:
             type: integer
+        - created:
+            type: datetime
+        - updated:
+            type: datetime
   - contact_create:
       tags: [view_type, create_input]
       inherits: contact
@@ -116,7 +123,7 @@ const generated = computed(() =>
 onMounted(async () => {
   try {
     const href = withBase("/generator.js");
-    const source = await fetch(href).then((response) => {
+    const source = await fetch(href, { cache: "no-store" }).then((response) => {
       if (!response.ok) throw new Error(`failed to load generator.js (${response.status})`);
       return response.text();
     });
@@ -145,6 +152,8 @@ const run = async () => {
       },
       dialect.value,
       target.value,
+      sqlDialect.value,
+      storedProcedures.value,
     );
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : String(caught);
@@ -155,7 +164,13 @@ const run = async () => {
 <template>
   <div class="docs-tool generator-tool">
     <div class="generator-options">
-      <div class="generator-field">
+      <div v-if="target === 'sql'" class="generator-field">
+        <label class="docs-tool-label" for="generator-sql-dialect">Dialect</label>
+        <select id="generator-sql-dialect" v-model="sqlDialect" class="docs-tool-select">
+          <option v-for="name in sqlDialects" :key="name" :value="name">{{ name }}</option>
+        </select>
+      </div>
+      <div v-else class="generator-field">
         <label class="docs-tool-label" for="generator-dialect">Dialect</label>
         <select id="generator-dialect" v-model="dialect" class="docs-tool-select">
           <option value="csharp">csharp</option>
@@ -163,12 +178,17 @@ const run = async () => {
           <option value="rust">rust</option>
         </select>
       </div>
+      <label class="generator-check" for="generator-stored-procedures">
+        <input id="generator-stored-procedures" v-model="storedProcedures" type="checkbox" />
+        Stored procedures
+      </label>
       <div class="generator-field">
         <label class="docs-tool-label" for="generator-target">Target</label>
         <select id="generator-target" v-model="target" class="docs-tool-select">
           <option value="types">types</option>
           <option value="repositories">repositories</option>
           <option value="services">services</option>
+          <option value="sql">sql</option>
         </select>
       </div>
     </div>

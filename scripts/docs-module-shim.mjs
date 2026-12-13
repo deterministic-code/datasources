@@ -1,3 +1,3 @@
-export const createRequire = () => {
+export const createRequire = () => () => {
   throw new Error("require");
 };
