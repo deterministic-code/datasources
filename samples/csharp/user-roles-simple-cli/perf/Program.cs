@@ -20,6 +20,16 @@ var connection = await ds.CreateConnection();
 await connection.Open();
 try
 {
+    await connection.CreateCommand().Execute(new CreateTableStatement("users",
+    [
+        new Column("id", "int", Identity: true),
+        new Column("username", "string"),
+        new Column("password", "string"),
+        new Column("is_enabled", "bool"),
+        new Column("created", "datetime"),
+        new Column("updated", "binary"),
+    ], [new PrimaryKey("users_pk", ["id"])]));
+    if (strategyName == "procedure" && provider != "sqlite") await Procedures(connection);
     IBulkWriteStrategy<User>? strategy = strategyName switch
     {
         "single" => null,
@@ -85,6 +95,39 @@ static async Task<double> Time(Func<Task> work)
     var clock = Stopwatch.StartNew();
     await work();
     return clock.Elapsed.TotalMilliseconds;
+}
+
+static async Task Procedures(IConnection connection)
+{
+    var columns = new[]
+    {
+        new RoutineParameter("username", "string"),
+        new RoutineParameter("password", "string"),
+        new RoutineParameter("is_enabled", "bool"),
+        new RoutineParameter("created", "datetime"),
+        new RoutineParameter("updated", "binary"),
+    };
+    await Bulk(connection, "user", "users", columns, [new RoutineParameter("id", "int"), .. columns], "id", "int");
+}
+
+static async Task Bulk(
+    IConnection connection,
+    string stem,
+    string table,
+    RoutineParameter[] create,
+    RoutineParameter[] update,
+    string key,
+    string keyType,
+    bool returnsIds = true,
+    string[]? match = null)
+{
+    var command = connection.CreateCommand();
+    var payload = new RoutineParameter("payload", "payload");
+    var keys = match is { Length: > 0 } listed ? listed : [key];
+    var remove = keys.Select(name => update.First(column => column.Name == name)).ToArray();
+    await command.Execute(new CreateBulkCreateStoredProcedureStatement($"bulk_create_{stem}", table, create, payload, key, keyType, returnsIds));
+    await command.Execute(new CreateBulkUpdateStoredProcedureStatement($"bulk_update_{stem}", table, update, payload, key, keyType, match));
+    await command.Execute(new CreateBulkDeleteStoredProcedureStatement($"bulk_delete_{stem}", table, remove, payload, key, keyType, match));
 }
 
 static async Task<int> Count(IConnection connection, string table)

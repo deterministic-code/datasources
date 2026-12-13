@@ -1,4 +1,4 @@
-import { BatchCommandIBulkWriteStrategy, BulkCRUDRepository, DatasourceFactory, Native, StoredProcedureBulkWriteStrategy, type IBulkWriteStrategy, type IConnection } from "@deterministic-code/datasources";
+import { BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CreateBulkCreateStoredProcedureStatement, CreateBulkDeleteStoredProcedureStatement, CreateBulkUpdateStoredProcedureStatement, CreateTableStatement, DatasourceFactory, Native, PrimaryKey, StoredProcedureBulkWriteStrategy, type Column, type IBulkWriteStrategy, type IConnection, type RoutineParameter } from "@deterministic-code/datasources";
 import { MysqlDriver } from "@deterministic-code/datasources-mysql";
 import { PostgresDriver } from "@deterministic-code/datasources-postgres";
 import { SqliteDriver } from "@deterministic-code/datasources-sqlite";
@@ -47,6 +47,59 @@ const each = async <T>(items: T[], write: (batch: T[]) => Promise<unknown>) => {
   for (let at = 0; at < items.length; at += chunk) await write(items.slice(at, at + chunk));
 };
 
+const column = (name: string, type: string, identity = false): Column => ({ name, type, identity });
+
+const schema = async (connection: IConnection) => {
+  const command = connection.createCommand();
+  if (command.executeStatement === undefined) throw new Error("schema");
+  await command.executeStatement(new CreateTableStatement("users", [
+    column("id", "int", true),
+    column("username", "string"),
+    column("password", "string"),
+    column("is_enabled", "bool"),
+    column("created", "datetime"),
+    column("updated", "binary"),
+  ], [new PrimaryKey("users_pk", ["id"])]));
+};
+
+const field = (name: string, type: string): RoutineParameter => ({ name, type });
+
+const bulk = async (
+  connection: IConnection,
+  stem: string,
+  table: string,
+  create: RoutineParameter[],
+  update: RoutineParameter[],
+  key: string,
+  keyType: string,
+  returnsIds = true,
+  match: readonly string[] = [],
+) => {
+  const command = connection.createCommand();
+  if (command.executeStatement === undefined) throw new Error("procedures");
+  const payload = field("payload", "payload");
+  const keys = match.length > 0 ? match : [key];
+  const remove = keys.map((name) => {
+    const column = update.find((item) => item.name === name);
+    if (column === undefined) throw new Error(name);
+    return column;
+  });
+  await command.executeStatement(new CreateBulkCreateStoredProcedureStatement(`bulk_create_${stem}`, table, create, payload, key, keyType, returnsIds));
+  await command.executeStatement(new CreateBulkUpdateStoredProcedureStatement(`bulk_update_${stem}`, table, update, payload, key, keyType, match));
+  await command.executeStatement(new CreateBulkDeleteStoredProcedureStatement(`bulk_delete_${stem}`, table, remove, payload, key, keyType, match));
+};
+
+const procedures = (connection: IConnection) => {
+  const columns = [
+    field("username", "string"),
+    field("password", "string"),
+    field("is_enabled", "bool"),
+    field("created", "datetime"),
+    field("updated", "binary"),
+  ];
+  return bulk(connection, "user", "users", columns, [field("id", "int"), ...columns], "id", "int");
+};
+
 const count = async (connection: IConnection, table: string) => {
   const reader = await connection.createCommand().executeReaderNative(new Native(`SELECT COUNT(*) AS n FROM ${table}`));
   await reader.next();
@@ -61,6 +114,8 @@ const ds = DatasourceFactory.create({ PROVIDER: provider, DATASOURCE_URL: url })
 const connection = await ds.createConnection();
 await connection.open();
 try {
+  await schema(connection);
+  if (strategyName === "procedure" && provider !== "sqlite") await procedures(connection);
   const usersRepo = new BulkCRUDRepository(connection, { type: User, entity: "users" }, strategy());
   const seed = (process.env.PERF_DATA
     ? JSON.parse(readFileSync(process.env.PERF_DATA, "utf8"))

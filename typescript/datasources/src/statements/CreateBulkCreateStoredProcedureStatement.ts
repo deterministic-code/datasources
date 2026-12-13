@@ -10,6 +10,7 @@ export class CreateBulkCreateStoredProcedureStatement implements ICreateBulkCrea
     readonly payload: RoutineParameter,
     readonly key: string,
     readonly keyType: string,
+    readonly returnsIds = true,
   ) {}
 
   accept = (visitor: IStatementVisitor): string => visitor.visit(this);

@@ -72,6 +72,18 @@ pub fn split_statements(sql: &str) -> Vec<String> {
             i += 5;
             continue;
         }
+        if depth == 0 {
+            if let Some(end) = go_line(&chars, i) {
+                let at = byte_index(sql, i);
+                let part = sql[start..at].trim();
+                if !part.is_empty() {
+                    parts.push(part.to_string());
+                }
+                start = byte_index(sql, end);
+                i = end;
+                continue;
+            }
+        }
         if char == ';' {
             let at = byte_index(sql, i);
             if depth > 0 && routine(sql, start, at) {
@@ -163,6 +175,35 @@ fn word(chars: &[char], i: usize, token: &str) -> bool {
     before && after
 }
 
+fn go_line(chars: &[char], i: usize) -> Option<usize> {
+    let c = chars[i];
+    if c != 'G' && c != 'g' {
+        return None;
+    }
+    let mut line = i;
+    while line > 0 && chars[line - 1] != '\n' {
+        line -= 1;
+        if chars[line] != ' ' && chars[line] != '\t' && chars[line] != '\r' {
+            return None;
+        }
+    }
+    if i + 1 >= chars.len() || (chars[i + 1] != 'O' && chars[i + 1] != 'o') {
+        return None;
+    }
+    let ident = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
+    if i + 2 < chars.len() && ident(chars[i + 2]) {
+        return None;
+    }
+    let mut end = i + 2;
+    while end < chars.len() && (chars[end] == ' ' || chars[end] == '\t' || chars[end] == '\r') {
+        end += 1;
+    }
+    if end < chars.len() && chars[end] != '\n' {
+        return None;
+    }
+    Some(if end < chars.len() { end + 1 } else { end })
+}
+
 fn routine(sql: &str, start: usize, i: usize) -> bool {
     let head = sql[start..i].to_ascii_uppercase();
     head.contains("CREATE PROCEDURE") || head.contains("CREATE FUNCTION") || head.contains("CREATE TRIGGER")
@@ -212,6 +253,33 @@ mod tests {
         assert_eq!(split_statements(dollar), vec![dollar]);
         let trigger = "CREATE TRIGGER trg AFTER UPDATE ON t\nBEGIN\n  UPDATE t SET id = id WHERE id = OLD.id;\nEND";
         assert_eq!(split_statements(trigger), vec![trigger]);
+        assert_eq!(
+            split_statements("DROP PROCEDURE IF EXISTS bulk_create_user;\nGO\nCREATE PROCEDURE bulk_create_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND;"),
+            vec![
+                "DROP PROCEDURE IF EXISTS bulk_create_user",
+                "CREATE PROCEDURE bulk_create_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND",
+            ]
+        );
+        assert_eq!(
+            split_statements("SELECT 'GO' AS id; SELECT 2"),
+            vec!["SELECT 'GO' AS id", "SELECT 2"]
+        );
+        assert_eq!(
+            split_statements("SELECT 1\nGO\nSELECT 2"),
+            vec!["SELECT 1", "SELECT 2"]
+        );
+        assert_eq!(split_statements("GO\nSELECT 1"), vec!["SELECT 1"]);
+        assert_eq!(
+            split_statements("SELECT 1;\ngo\nSELECT 2"),
+            vec!["SELECT 1", "SELECT 2"]
+        );
+        assert_eq!(split_statements("SELECT 1;\nGO \t\r"), vec!["SELECT 1"]);
+        assert_eq!(split_statements("SELECT 1;\nG"), vec!["SELECT 1", "G"]);
+        assert_eq!(split_statements("SELECT 1;\nGOING"), vec!["SELECT 1", "GOING"]);
+        assert_eq!(
+            split_statements("SELECT 1;\nGO SELECT 2"),
+            vec!["SELECT 1", "GO SELECT 2"]
+        );
     }
 
     #[test]

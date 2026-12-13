@@ -340,6 +340,36 @@ describe("MysqlStatementRenderer", () => {
     expect(
       renderer.render(new CreateBulkCreateStoredProcedureStatement("BulkCreateUsers", "users", [payload], payload, "id", "INT")),
     ).toContain("JSON_TABLE");
+    const binary = renderer.render(new CreateBulkCreateStoredProcedureStatement(
+      "bulk_create_user",
+      "users",
+      [{ name: "updated", type: "binary" }],
+      { name: "payload", type: "payload" },
+      "id",
+      "int",
+    ));
+    expect(binary).toContain("FROM_BASE64(updated)");
+    expect(binary).toContain("updated TEXT PATH '$.updated'");
+    expect(renderer.render(new CreateBulkCreateStoredProcedureStatement(
+      "bulk_create_setting",
+      "contact_settings",
+      [{ name: "contact_id", type: "int" }, { name: "key", type: "string" }],
+      { name: "payload", type: "payload" },
+      "contact_id",
+      "int",
+      false,
+    ))).not.toContain("OUT ids");
+    const update = renderer.render(new CreateBulkUpdateStoredProcedureStatement(
+      "bulk_update_setting",
+      "contact_settings",
+      [{ name: "contact_id", type: "int" }, { name: "key", type: "string" }, { name: "value", type: "string" }],
+      { name: "payload", type: "payload" },
+      "contact_id",
+      "int",
+      ["contact_id", "key"],
+    ));
+    expect(update).toContain("AND");
+    expect(update).toContain("COLLATE utf8mb4_0900_ai_ci");
     const createSql = renderer.render(
       new CreateCreateStoredProcedureStatement("CreateUsers", "users", ["id", "name"], [{ name: "name", type: "TEXT" }], "id", "INT", ["name"]),
     );

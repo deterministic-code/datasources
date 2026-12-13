@@ -9,6 +9,7 @@ pub struct CreateBulkDeleteStoredProcedureStatement {
     payload: RoutineParameter,
     key: String,
     key_type: String,
+    match_columns: Vec<String>,
 }
 
 impl CreateBulkDeleteStoredProcedureStatement {
@@ -27,7 +28,13 @@ impl CreateBulkDeleteStoredProcedureStatement {
             payload,
             key: key.as_ref().to_string(),
             key_type: key_type.as_ref().to_string(),
+            match_columns: Vec::new(),
         }
+    }
+
+    pub fn with_match(mut self, keys: &[&str]) -> Self {
+        self.match_columns = keys.iter().map(|key| (*key).to_string()).collect();
+        self
     }
 
     pub fn name(&self) -> &str {
@@ -52,6 +59,10 @@ impl CreateBulkDeleteStoredProcedureStatement {
 
     pub fn key_type(&self) -> &str {
         &self.key_type
+    }
+
+    pub fn match_columns(&self) -> &[String] {
+        &self.match_columns
     }
 }
 

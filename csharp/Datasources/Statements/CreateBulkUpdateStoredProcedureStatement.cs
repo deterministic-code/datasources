@@ -6,7 +6,8 @@ public sealed record CreateBulkUpdateStoredProcedureStatement(
     IReadOnlyList<RoutineParameter> Columns,
     RoutineParameter Payload,
     string Key,
-    string KeyType) : ICreateBulkUpdateStoredProcedureStatement
+    string KeyType,
+    IReadOnlyList<string>? Match = null) : ICreateBulkUpdateStoredProcedureStatement
 {
     public string Accept(IStatementVisitor visitor) => visitor.Visit(this);
 }

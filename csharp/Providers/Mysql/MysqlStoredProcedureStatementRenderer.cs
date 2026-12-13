@@ -12,8 +12,50 @@ internal sealed class MysqlStoredProcedureStatementRenderer
     static string Where(IReadOnlyList<string> columns) =>
         string.Join(" AND ", columns.Select(column => $"t.{column} = {column}"));
 
+    static bool Binary(RoutineParameter parameter) =>
+        parameter.Type.Equals("binary", StringComparison.OrdinalIgnoreCase);
+
+    static string JsonType(RoutineParameter parameter) =>
+        Binary(parameter) ? "TEXT"
+        : MysqlDriver.ColumnTypes.TryGetValue(parameter.Type, out var sql) ? sql
+        : parameter.Type;
+
+    static string Quote(string name) => MysqlDriver.Quote(name);
+
+    static string Qualified(string alias, string name) => $"{alias}.{Quote(name)}";
+
+    static IReadOnlyList<string> MatchOf(IReadOnlyList<string>? match, string key) =>
+        match is { Count: > 0 } keys ? keys : [key];
+
     static string JsonColumns(IReadOnlyList<RoutineParameter> columns) =>
-        string.Join(", ", columns.Select(column => $"{column.Name} {TypeOf(column)} PATH '$.{column.Name}'"));
+        string.Join(", ", columns.Select(column => $"{Quote(column.Name)} {JsonType(column)} PATH '$.{column.Name}'"));
+
+    static string InsertColumns(IReadOnlyList<RoutineParameter> columns) =>
+        string.Join(", ", columns.Select(column => Quote(column.Name)));
+
+    static string SelectList(IReadOnlyList<RoutineParameter> columns) =>
+        string.Join(", ", columns.Select(column => Binary(column) ? $"FROM_BASE64({Quote(column.Name)})" : Quote(column.Name)));
+
+    static string Assign(RoutineParameter column, string alias) =>
+        Binary(column)
+            ? $"{Qualified("c", column.Name)} = FROM_BASE64({Qualified(alias, column.Name)})"
+            : $"{Qualified("c", column.Name)} = {Qualified(alias, column.Name)}";
+
+    static bool Text(RoutineParameter? parameter) =>
+        parameter?.Type.Equals("string", StringComparison.OrdinalIgnoreCase) == true;
+
+    static string Equal(RoutineParameter? column, string name)
+    {
+        var left = Qualified("c", name);
+        var right = Qualified("payload_rows", name);
+        return Text(column)
+            ? $"{left} COLLATE utf8mb4_0900_ai_ci = {right} COLLATE utf8mb4_0900_ai_ci"
+            : $"{left} = {right}";
+    }
+
+    static RoutineParameter Column(CreateBulkDeleteStoredProcedureStatement statement, string name) =>
+        statement.Columns.FirstOrDefault(column => column.Name == name)
+        ?? throw new InvalidOperationException($"{statement.Name}: missing key column \"{name}\"");
 
     static string Procedure(string name, string signature, string body) =>
         $"""
@@ -99,41 +141,52 @@ internal sealed class MysqlStoredProcedureStatementRenderer
 
     public string Render(CreateBulkCreateStoredProcedureStatement statement)
     {
-        var cols = string.Join(", ", statement.Columns.Select(column => column.Name));
-        return Procedure(statement.Name, $"IN {statement.Payload.Name} {TypeOf(statement.Payload)}, OUT ids JSON", $"""
-          INSERT INTO {MysqlDriver.Quote(statement.Table)} ({cols})
-          SELECT {cols}
+        var signature = statement.ReturnsIds
+            ? $"IN {statement.Payload.Name} {TypeOf(statement.Payload)}, OUT ids JSON"
+            : $"IN {statement.Payload.Name} {TypeOf(statement.Payload)}";
+        var insert = $"""
+          INSERT INTO {MysqlDriver.Quote(statement.Table)} ({InsertColumns(statement.Columns)})
+          SELECT {SelectList(statement.Columns)}
           FROM JSON_TABLE({statement.Payload.Name}, '$[*]' COLUMNS (
             {JsonColumns(statement.Columns)}
           )) AS payload_rows;
-          GET DIAGNOSTICS @n = ROW_COUNT;
-          SET @first = LAST_INSERT_ID();
-          SET ids = JSON_ARRAY();
-          SET @i = 0;
-          WHILE @i < @n DO
-            SET ids = JSON_ARRAY_APPEND(ids, '$', @first + @i);
-            SET @i = @i + 1;
-          END WHILE;
-        """);
+        """;
+        var body = statement.ReturnsIds
+            ? $"""
+            {insert}
+              GET DIAGNOSTICS @n = ROW_COUNT;
+              SET @first = LAST_INSERT_ID();
+              SET ids = JSON_ARRAY();
+              SET @i = 0;
+              WHILE @i < @n DO
+                SET ids = JSON_ARRAY_APPEND(ids, '$', @first + @i);
+                SET @i = @i + 1;
+              END WHILE;
+            """
+            : insert;
+        return Procedure(statement.Name, signature, body);
     }
 
     public string Render(CreateBulkUpdateStoredProcedureStatement statement)
     {
-        var sets = string.Join(", ", statement.Columns.Where(column => column.Name != statement.Key).Select(column => $"c.{column.Name} = payload_rows.{column.Name}"));
+        var match = MatchOf(statement.Match, statement.Key);
+        var sets = string.Join(", ", statement.Columns.Where(column => !match.Contains(column.Name)).Select(column => Assign(column, "payload_rows")));
+        var on = string.Join(" AND ", match.Select(name => Equal(statement.Columns.FirstOrDefault(column => column.Name == name), name)));
         return Procedure(statement.Name, $"IN {statement.Payload.Name} {TypeOf(statement.Payload)}", $"""
           UPDATE {MysqlDriver.Quote(statement.Table)} c
           JOIN JSON_TABLE({statement.Payload.Name}, '$[*]' COLUMNS (
             {JsonColumns(statement.Columns)}
-          )) AS payload_rows ON c.{statement.Key} = payload_rows.{statement.Key}
+          )) AS payload_rows ON {on}
           SET {sets};
         """);
     }
 
     public string Render(CreateBulkDeleteStoredProcedureStatement statement)
     {
-        var key = statement.Columns.FirstOrDefault(column => column.Name == statement.Key)
-            ?? throw new InvalidOperationException($"{statement.Name}: missing key column \"{statement.Key}\"");
+        var match = MatchOf(statement.Match, statement.Key);
+        var columns = match.Select(name => Column(statement, name)).ToArray();
+        var on = string.Join(" AND ", columns.Select(column => Equal(column, column.Name)));
         return Procedure(statement.Name, $"IN {statement.Payload.Name} {TypeOf(statement.Payload)}",
-            $"  DELETE c FROM {MysqlDriver.Quote(statement.Table)} c JOIN JSON_TABLE({statement.Payload.Name}, '$[*]' COLUMNS ({key.Name} {TypeOf(key)} PATH '$.{key.Name}')) AS payload_rows ON c.{statement.Key} = payload_rows.{statement.Key};");
+            $"  DELETE c FROM {MysqlDriver.Quote(statement.Table)} c JOIN JSON_TABLE({statement.Payload.Name}, '$[*]' COLUMNS ({JsonColumns(columns)})) AS payload_rows ON {on};");
     }
 }

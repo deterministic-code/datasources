@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use datasources::{
     decode_rows, encode_rows, BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepository,
+    CreateBulkCreateStoredProcedureStatement, CreateBulkDeleteStoredProcedureStatement,
+    CreateBulkUpdateStoredProcedureStatement, RoutineParameter,
     CRUDRepositoryOptions, Connection, DictionaryMapper, Enrichment, EnrichmentPropertyType,
     FlatToNestedMapper, HashsetOptimizedReadonlyEnrichmentStrategy, IReadonlyRepository, Join,
     MappedValue, Mapper, Native, Result, Row, RowTypeConverter, SelectStatement,
@@ -84,6 +86,12 @@ async fn main() -> Result<()> {
     let ds = datasources::create(Some(&options))?;
     let connection = ds.create_connection().await?;
     connection.open().await?;
+    if !reading {
+        schema(connection.create_command().as_ref()).await?;
+        if strategy_name == "procedure" && provider != "sqlite" {
+            procedures(connection.create_command().as_ref()).await?;
+        }
+    }
     let settings_repo = Arc::new(repo(
         Arc::clone(&connection),
         &strategy_name,
@@ -159,6 +167,17 @@ async fn main() -> Result<()> {
     let total;
     if !reading {
         let mut contacts = load_contacts(rows);
+        related = related_count(&contacts[0]);
+        let children: Vec<(Value, Value, Value)> = contacts
+            .iter()
+            .map(|contact| {
+                (
+                    contact.get("addresses").cloned().unwrap_or(Value::Null),
+                    contact.get("phones").cloned().unwrap_or(Value::Null),
+                    contact.get("settings").cloned().unwrap_or(Value::Null),
+                )
+            })
+            .collect();
         let create_started = Instant::now();
         if batched {
             for batch in contacts.chunks_mut(chunk) {
@@ -168,8 +187,12 @@ async fn main() -> Result<()> {
             contacts_repo.create_bulk(&mut contacts).await?;
         }
         create_ms = create_started.elapsed().as_secs_f64() * 1000.0;
+        for (contact, (addresses, phones, settings)) in contacts.iter_mut().zip(children) {
+            restore_child(contact, "addresses", addresses);
+            restore_child(contact, "phones", phones);
+            restore_child(contact, "settings", settings);
+        }
         let n = contacts.len() as i64;
-        related = related_count(&contacts[0]);
         let counts = serde_json::json!({
             "contacts": count(connection.as_ref(), "contacts").await?,
             "addresses": count(connection.as_ref(), "addresses").await?,
@@ -279,7 +302,7 @@ fn enrich(
     addresses: &Arc<BulkCRUDRepository>,
     phones: &Arc<BulkCRUDRepository>,
     settings: &Arc<BulkCRUDRepository>,
-    strategy: Option<Arc<dyn datasources::ReadonlyEnrichmentStrategy>>,
+    strategy: Option<Arc<dyn datasources::ReadonlyEnrichmentStrategy<Row>>>,
 ) {
     contacts
         .add_enriched(
@@ -299,10 +322,191 @@ fn enrich(
                 "contactId",
                 Some("value".into()),
                 EnrichmentPropertyType::Dictionary,
-            ),
+            )
+            .with_dictionary_key("key"),
             Arc::clone(settings),
             strategy,
         );
+}
+
+async fn procedures(command: &dyn datasources::Command) -> Result<()> {
+    let contact = vec![
+        RoutineParameter::new("uuid", "string"),
+        RoutineParameter::new("created", "datetime"),
+        RoutineParameter::new("updated", "datetime"),
+        RoutineParameter::new("version", "binary"),
+        RoutineParameter::new("contact_source_id", "int"),
+        RoutineParameter::new("first_name", "string"),
+        RoutineParameter::new("last_name", "string"),
+        RoutineParameter::new("email", "string"),
+        RoutineParameter::new("notes", "string"),
+    ];
+    let address = vec![
+        RoutineParameter::new("uuid", "string"),
+        RoutineParameter::new("created", "datetime"),
+        RoutineParameter::new("updated", "datetime"),
+        RoutineParameter::new("version", "binary"),
+        RoutineParameter::new("contact_id", "int"),
+        RoutineParameter::new("address_type_id", "int"),
+        RoutineParameter::new("line1", "string"),
+        RoutineParameter::new("city", "string"),
+    ];
+    let phone = vec![
+        RoutineParameter::new("uuid", "string"),
+        RoutineParameter::new("created", "datetime"),
+        RoutineParameter::new("updated", "datetime"),
+        RoutineParameter::new("version", "binary"),
+        RoutineParameter::new("contact_id", "int"),
+        RoutineParameter::new("phone_type_id", "int"),
+        RoutineParameter::new("number", "string"),
+        RoutineParameter::new("label", "string"),
+    ];
+    let settings = vec![
+        RoutineParameter::new("contact_id", "int"),
+        RoutineParameter::new("key", "string"),
+        RoutineParameter::new("value", "string"),
+    ];
+    let id = RoutineParameter::new("id", "int");
+    bulk(command, "contact", "contacts", contact.clone(), with_id(&id, &contact), "id", "int", true, &[]).await?;
+    bulk(command, "address", "addresses", address.clone(), with_id(&id, &address), "id", "int", true, &[]).await?;
+    bulk(command, "phone", "phones", phone.clone(), with_id(&id, &phone), "id", "int", true, &[]).await?;
+    bulk(command, "setting", "contact_settings", settings.clone(), settings, "contact_id", "int", false, &["contact_id", "key"]).await
+}
+
+fn with_id(id: &RoutineParameter, columns: &[RoutineParameter]) -> Vec<RoutineParameter> {
+    let mut update = vec![id.clone()];
+    update.extend(columns.iter().cloned());
+    update
+}
+
+async fn bulk(
+    command: &dyn datasources::Command,
+    stem: &str,
+    table: &str,
+    create: Vec<RoutineParameter>,
+    update: Vec<RoutineParameter>,
+    key: &str,
+    key_type: &str,
+    returns_ids: bool,
+    match_keys: &[&str],
+) -> Result<()> {
+    let payload = RoutineParameter::new("payload", "payload");
+    let keys: Vec<&str> = if match_keys.is_empty() { vec![key] } else { match_keys.to_vec() };
+    let remove = keys
+        .iter()
+        .map(|name| {
+            update
+                .iter()
+                .find(|column| column.name == *name)
+                .cloned()
+                .unwrap_or_else(|| panic!("{name}"))
+        })
+        .collect();
+    command
+        .execute_statement(
+            &CreateBulkCreateStoredProcedureStatement::new(
+                format!("bulk_create_{stem}"),
+                table,
+                create,
+                payload.clone(),
+                key,
+                key_type,
+            )
+            .with_returns_ids(returns_ids),
+            None,
+        )
+        .await?;
+    let mut update_statement = CreateBulkUpdateStoredProcedureStatement::new(
+        format!("bulk_update_{stem}"),
+        table,
+        update,
+        payload.clone(),
+        key,
+        key_type,
+    );
+    if !match_keys.is_empty() {
+        update_statement = update_statement.with_match(match_keys);
+    }
+    command.execute_statement(&update_statement, None).await?;
+    let mut delete_statement = CreateBulkDeleteStoredProcedureStatement::new(
+        format!("bulk_delete_{stem}"),
+        table,
+        remove,
+        payload,
+        key,
+        key_type,
+    );
+    if !match_keys.is_empty() {
+        delete_statement = delete_statement.with_match(match_keys);
+    }
+    command.execute_statement(&delete_statement, None).await?;
+    Ok(())
+}
+
+async fn schema(command: &dyn datasources::Command) -> Result<()> {
+    let contacts = [
+        datasources::Column::new("id", "int").identity(),
+        datasources::Column::new("uuid", "string"),
+        datasources::Column::new("created", "datetime"),
+        datasources::Column::new("updated", "datetime"),
+        datasources::Column::new("version", "binary"),
+        datasources::Column::new("contact_source_id", "int"),
+        datasources::Column::new("first_name", "string"),
+        datasources::Column::new("last_name", "string"),
+        datasources::Column::new("email", "string"),
+        datasources::Column::new("notes", "string"),
+    ];
+    let addresses = [
+        datasources::Column::new("id", "int").identity(),
+        datasources::Column::new("uuid", "string"),
+        datasources::Column::new("created", "datetime"),
+        datasources::Column::new("updated", "datetime"),
+        datasources::Column::new("version", "binary"),
+        datasources::Column::new("contact_id", "int"),
+        datasources::Column::new("address_type_id", "int"),
+        datasources::Column::new("line1", "string"),
+        datasources::Column::new("city", "string"),
+    ];
+    let phones = [
+        datasources::Column::new("id", "int").identity(),
+        datasources::Column::new("uuid", "string"),
+        datasources::Column::new("created", "datetime"),
+        datasources::Column::new("updated", "datetime"),
+        datasources::Column::new("version", "binary"),
+        datasources::Column::new("contact_id", "int"),
+        datasources::Column::new("phone_type_id", "int"),
+        datasources::Column::new("number", "string"),
+        datasources::Column::new("label", "string"),
+    ];
+    let settings = [
+        datasources::Column::new("contact_id", "int"),
+        datasources::Column::new("key", "string").field(datasources::SpecField {
+            type_name: "string".into(),
+            size: Some(datasources::FieldSize::Length(64)),
+            ..Default::default()
+        }),
+        datasources::Column::new("value", "string"),
+    ];
+    let contacts_pk = [datasources::PrimaryKey::new("contacts_pk", &["id"])];
+    let addresses_pk = [datasources::PrimaryKey::new("addresses_pk", &["id"])];
+    let phones_pk = [datasources::PrimaryKey::new("phones_pk", &["id"])];
+    let key = [datasources::PrimaryKey::new(
+        "contact_settings_pk",
+        &["contact_id", "key"],
+    )];
+    command
+        .execute_statement(&datasources::CreateTableStatement::new("contacts", &contacts, &contacts_pk), None)
+        .await?;
+    command
+        .execute_statement(&datasources::CreateTableStatement::new("addresses", &addresses, &addresses_pk), None)
+        .await?;
+    command
+        .execute_statement(&datasources::CreateTableStatement::new("phones", &phones, &phones_pk), None)
+        .await?;
+    command
+        .execute_statement(&datasources::CreateTableStatement::new("contact_settings", &settings, &key), None)
+        .await?;
+    Ok(())
 }
 
 fn repo(
@@ -330,9 +534,8 @@ fn repo(
             .iter()
             .map(|(from, to)| ((*from).to_string(), (*to).to_string())),
     )));
-    options.row_converter = Some(RowTypeConverter::new(
-        columns.iter().map(|column| (*column).to_string()).collect(),
-    ));
+    options.read_properties = columns.iter().map(|column| (*column).to_string()).collect();
+    options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
     match strategy_name {
         "single" => BulkCRUDRepository::new(connection, options),
         _ if batched => BulkCRUDRepository::with_strategy(
@@ -362,7 +565,7 @@ fn join_repo(connection: Arc<dyn Connection>) -> Result<CRUDRepository> {
         ("firstName".to_string(), "first_name".to_string()),
         ("contactId".to_string(), "contact_id".to_string()),
     ])));
-    CRUDRepository::new(connection, options)
+    CRUDRepository::<Row>::new(connection, options)
 }
 
 fn load_contacts(rows: i64) -> Vec<Row> {
@@ -500,6 +703,12 @@ fn mutate_children(parent: &mut Row, field: &str, key: &str, value: &str) {
 
 fn related_count(contact: &Row) -> i64 {
     decode_rows(contact.get("addresses")).len() as i64
+}
+
+fn restore_child(contact: &mut Row, field: &str, value: Value) {
+    if decode_rows(contact.get(field)).is_empty() {
+        contact.insert(field.into(), value);
+    }
 }
 
 async fn time<F, Fut>(work: F) -> Result<f64>

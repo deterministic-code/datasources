@@ -21,6 +21,11 @@ var connection = await ds.CreateConnection();
 await connection.Open();
 try
 {
+    if (!reading)
+    {
+        await Schema(connection);
+        if (strategyName == "procedure" && provider != "sqlite") await Procedures(connection);
+    }
     var settingsRepo = Repo<Setting>(connection, new()
     {
         Entity = "ContactSettings",
@@ -207,6 +212,99 @@ static async Task<double> Time(Func<Task> work)
     var clock = Stopwatch.StartNew();
     await work();
     return clock.Elapsed.TotalMilliseconds;
+}
+
+static async Task Procedures(IConnection connection)
+{
+    var contact = new[]
+    {
+        new RoutineParameter("uuid", "string"), new RoutineParameter("created", "datetime"), new RoutineParameter("updated", "datetime"), new RoutineParameter("version", "binary"),
+        new RoutineParameter("contact_source_id", "int"), new RoutineParameter("first_name", "string"), new RoutineParameter("last_name", "string"), new RoutineParameter("email", "string"), new RoutineParameter("notes", "string"),
+    };
+    var address = new[]
+    {
+        new RoutineParameter("uuid", "string"), new RoutineParameter("created", "datetime"), new RoutineParameter("updated", "datetime"), new RoutineParameter("version", "binary"),
+        new RoutineParameter("contact_id", "int"), new RoutineParameter("address_type_id", "int"), new RoutineParameter("line1", "string"), new RoutineParameter("city", "string"),
+    };
+    var phone = new[]
+    {
+        new RoutineParameter("uuid", "string"), new RoutineParameter("created", "datetime"), new RoutineParameter("updated", "datetime"), new RoutineParameter("version", "binary"),
+        new RoutineParameter("contact_id", "int"), new RoutineParameter("phone_type_id", "int"), new RoutineParameter("number", "string"), new RoutineParameter("label", "string"),
+    };
+    var settings = new[] { new RoutineParameter("contact_id", "int"), new RoutineParameter("key", "string"), new RoutineParameter("value", "string") };
+    var id = new RoutineParameter("id", "int");
+    await Bulk(connection, "contact", "contacts", contact, [id, .. contact], "id", "int");
+    await Bulk(connection, "address", "addresses", address, [id, .. address], "id", "int");
+    await Bulk(connection, "phone", "phones", phone, [id, .. phone], "id", "int");
+    await Bulk(connection, "setting", "contact_settings", settings, settings, "contact_id", "int", false, ["contact_id", "key"]);
+}
+
+static async Task Bulk(
+    IConnection connection,
+    string stem,
+    string table,
+    RoutineParameter[] create,
+    RoutineParameter[] update,
+    string key,
+    string keyType,
+    bool returnsIds = true,
+    string[]? match = null)
+{
+    var command = connection.CreateCommand();
+    var payload = new RoutineParameter("payload", "payload");
+    var keys = match is { Length: > 0 } listed ? listed : [key];
+    var remove = keys.Select(name => update.First(column => column.Name == name)).ToArray();
+    await command.Execute(new CreateBulkCreateStoredProcedureStatement($"bulk_create_{stem}", table, create, payload, key, keyType, returnsIds));
+    await command.Execute(new CreateBulkUpdateStoredProcedureStatement($"bulk_update_{stem}", table, update, payload, key, keyType, match));
+    await command.Execute(new CreateBulkDeleteStoredProcedureStatement($"bulk_delete_{stem}", table, remove, payload, key, keyType, match));
+}
+
+static async Task Schema(IConnection connection)
+{
+    var command = connection.CreateCommand();
+    await command.Execute(new CreateTableStatement("contacts",
+    [
+        new Column("id", "int", Identity: true),
+        new Column("uuid", "string"),
+        new Column("created", "datetime"),
+        new Column("updated", "datetime"),
+        new Column("version", "binary"),
+        new Column("contact_source_id", "int"),
+        new Column("first_name", "string"),
+        new Column("last_name", "string"),
+        new Column("email", "string"),
+        new Column("notes", "string"),
+    ], [new PrimaryKey("contacts_pk", ["id"])]));
+    await command.Execute(new CreateTableStatement("addresses",
+    [
+        new Column("id", "int", Identity: true),
+        new Column("uuid", "string"),
+        new Column("created", "datetime"),
+        new Column("updated", "datetime"),
+        new Column("version", "binary"),
+        new Column("contact_id", "int"),
+        new Column("address_type_id", "int"),
+        new Column("line1", "string"),
+        new Column("city", "string"),
+    ], [new PrimaryKey("addresses_pk", ["id"])]));
+    await command.Execute(new CreateTableStatement("phones",
+    [
+        new Column("id", "int", Identity: true),
+        new Column("uuid", "string"),
+        new Column("created", "datetime"),
+        new Column("updated", "datetime"),
+        new Column("version", "binary"),
+        new Column("contact_id", "int"),
+        new Column("phone_type_id", "int"),
+        new Column("number", "string"),
+        new Column("label", "string"),
+    ], [new PrimaryKey("phones_pk", ["id"])]));
+    await command.Execute(new CreateTableStatement("contact_settings",
+    [
+        new Column("contact_id", "int"),
+        new Column("key", "string", Field: new SpecField { Type = "string", Size = 64 }),
+        new Column("value", "string"),
+    ], [new PrimaryKey("contact_settings_pk", ["contact_id", "key"])]));
 }
 
 static async Task<int> Count(IConnection connection, string table)
