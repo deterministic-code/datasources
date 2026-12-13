@@ -52,6 +52,16 @@ const inlineTemplates = {
         return { contents: exportedConsts(await templateLoaders[lang](join(dirname(args.path), lang))), loader: "js" };
       },
     );
+    build.onLoad({ filter: /code-generators[\\/]src[\\/]sql[\\/]resources[\\/]sql\.ts$/ }, async () => {
+      const dir = join(root, "typescript/code-generators/src/sql/templates/create-sql");
+      return {
+        contents: exportedConsts({
+          migrationUpTmpl: await readFile(join(dir, "migration-up.sql.tmpl"), "utf8"),
+          migrationDownTmpl: await readFile(join(dir, "migration-down.sql.tmpl"), "utf8"),
+        }),
+        loader: "js",
+      };
+    });
     build.onLoad({ filter: /[/\\]dist[/\\]resources[/\\][^/\\]+\.js$/ }, async (args) => {
       if (!args.path.includes("@deterministic-code")) return;
       const mod = await import(pathToFileURL(args.path).href);
@@ -64,15 +74,15 @@ const inlineTemplates = {
   },
 };
 
-const stubSqlRoot = {
-  name: "stub-sql-root",
+const nativeClients = {
+  name: "native-clients",
   setup(build) {
-    build.onResolve({ filter: /^@deterministic-code\/datasources-code-generators$/ }, () => ({
-      path: "datasources-code-generators-root",
-      namespace: "stub-sql",
+    build.onResolve({ filter: /^(better-sqlite3|mysql2(\/promise)?|pg|pg-query-stream)$/ }, (args) => ({
+      path: args.path,
+      namespace: "native-client",
     }));
-    build.onLoad({ filter: /.*/, namespace: "stub-sql" }, () => ({
-      contents: "export const generateSql = async () => [];",
+    build.onLoad({ filter: /.*/, namespace: "native-client" }, () => ({
+      contents: "export default class NativeClient {}",
       loader: "js",
     }));
   },
@@ -89,12 +99,13 @@ try {
 await mkdir(dirname(outfile), { recursive: true });
 await esbuild.build({
   absWorkingDir: root,
-  entryPoints: [join(root, "cli/src/generate/docsGenerate.ts")],
+  entryPoints: [join(root, "scripts/docs-generate-browser.mjs")],
   bundle: true,
   format: "esm",
   platform: "browser",
   outfile,
   logLevel: "warning",
+  inject: [join(root, "scripts/docs-process-shim.mjs")],
   alias: {
     "node:path": join(root, "scripts/docs-path-shim.mjs"),
     path: join(root, "scripts/docs-path-shim.mjs"),
@@ -109,7 +120,7 @@ await esbuild.build({
     "node:url": join(root, "scripts/docs-url-shim.mjs"),
     url: join(root, "scripts/docs-url-shim.mjs"),
   },
-  plugins: [inlineTemplates, stubSqlRoot],
+  plugins: [inlineTemplates, nativeClients],
 });
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

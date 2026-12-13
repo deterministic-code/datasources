@@ -402,6 +402,17 @@ div[class*="language-"] > .example-source-link ~ .example-source-link ~ .example
   margin-top: 0;
 }
 
+.generator-check {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 0.45rem;
+  height: 38px;
+  margin: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .generator-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
