@@ -78,6 +78,27 @@ describe("validateStatement", () => {
     expect(() => StatementParser.parse("ALTER TABLE users")).toThrow("empty statement");
     expect(() => validateStatement("ALTER TABLE users")).toThrow("empty statement");
   });
+
+  it("matches an update with inline literals", () => {
+    const sql = "UPDATE users SET name = 'adf' WHERE id = 1";
+    const check = validateStatement(sql);
+    expect(check.kind).toBe("UpdateStatement");
+    expect(check.statement).toEqual({
+      kind: "UpdateStatement",
+      table: "users",
+      fields: [{ name: "name", value: "adf", inline: true }],
+      where: {
+        kind: "Where",
+        condition: {
+          kind: "Equals",
+          left: { kind: "Identifier", name: "id" },
+          right: { kind: "Literal", value: 1, inline: true },
+        },
+      },
+    });
+    expect(check.rendered).toBe(sql);
+    expect(check.matches).toBe(true);
+  });
 });
 
 describe("StatementParser", () => {
@@ -111,6 +132,8 @@ describe("StatementParser", () => {
       "UPDATE users SET name = $name WHERE id = $id",
       "UPDATE users SET name = $name, age = $age",
       "UPDATE users SET name = $name WHERE name NOT LIKE $name",
+      "UPDATE users SET name = 'adf' WHERE id = $id",
+      "UPDATE users SET name = 'adf' WHERE id = 1",
       "DELETE FROM users WHERE id = $id",
       "DELETE FROM users",
       'DELETE FROM "user" WHERE id = $id',
@@ -164,10 +187,10 @@ describe("StatementParser", () => {
     expect((shaped.having as Where).condition).toBeInstanceOf(Operator.Equals);
   });
 
-  it("keeps a string beside a column as its parameter", () => {
+  it("keeps a parsed string as SQL text", () => {
     const query = StatementParser.parse("SELECT id FROM users WHERE name = 'ada'") as SelectStatement;
-    expect(DefaultStatementTextRenderer.instance.render(query)).toBe("SELECT id FROM users WHERE name = $name");
-    expect(query.where?.parameters).toEqual([{ name: "name", value: "ada" }]);
+    expect(DefaultStatementTextRenderer.instance.render(query)).toBe("SELECT id FROM users WHERE name = 'ada'");
+    expect(query.where?.parameters).toEqual([]);
   });
 
   it("evaluates the new predicates", () => {

@@ -215,7 +215,9 @@ const collect = (expression: IExpression): Parameter<Value>[] => {
     return [...collect(expression.value), ...collect(expression.low), ...collect(expression.high)];
   const operands = expression instanceof Operator ? pair(expression) : undefined;
   if (operands && operands.left instanceof Identifier && operands.right instanceof Literal)
-    return [{ name: parameterName(operands.left.name), value: operands.right.value }];
+    return operands.right.inline
+      ? []
+      : [{ name: parameterName(operands.left.name), value: operands.right.value }];
   if (operands && operands.left instanceof Literal && operands.right instanceof Literal) return [];
   if (operands) return [...collect(operands.left), ...collect(operands.right)];
   if (expression instanceof ArrayExpression) return expression.elements.flatMap(collect);

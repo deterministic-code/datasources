@@ -62,22 +62,24 @@ public static class StatementParser
             ExpectWord("UPDATE");
             var table = Ident();
             ExpectWord("SET");
-            var columns = new List<string>();
-            var canonical = Assignment(columns);
-            while (Try(',')) canonical = Assignment(columns) && canonical;
+            var fields = new List<Parameter> { Assignment() };
+            while (Try(',')) fields.Add(Assignment());
             IWhere? where = TryWord("WHERE") ? new Where(Expr()) : null;
-            return canonical
-                ? new UpdateStatement(table, columns.Select(name => new Parameter(name, Value.Null.Instance)).ToList(), where)
-                : throw new InvalidOperationException("empty statement");
+            return new UpdateStatement(table, fields, where);
         }
 
-        bool Assignment(List<string> columns)
+        Parameter Assignment()
         {
             var column = Ident();
             Expect('=');
-            var raw = RawExpr();
-            columns.Add(column);
-            return raw.Trim() == "$" + column;
+            Skip();
+            var start = i;
+            var right = Expr();
+            var raw = text[start..i].Trim();
+            if (raw == "$" + column) return new Parameter(column, Value.Null.Instance);
+            return right is Literal { Inline: true } lit
+                ? new Parameter(column, lit.Value) { Inline = true }
+                : throw new InvalidOperationException("empty statement");
         }
 
         DeleteStatement ParseDelete()
@@ -346,10 +348,10 @@ public static class StatementParser
                 Ident();
                 return new Literal(Value.Null.Instance);
             }
-            if (PeekDigit()) return new Literal(Integer());
-            if (TryWord("true")) return new Literal(true);
-            if (TryWord("false")) return new Literal(false);
-            if (TryWord("null")) return new Literal(Value.Null.Instance);
+            if (PeekDigit()) return new Literal(Integer(), true);
+            if (TryWord("true")) return new Literal(true, true);
+            if (TryWord("false")) return new Literal(false, true);
+            if (TryWord("null")) return new Literal(Value.Null.Instance, true);
             if (Peek('\'')) return String();
             return new Identifier(Ident());
         }
@@ -376,7 +378,7 @@ public static class StatementParser
                         continue;
                     }
                     i++;
-                    return new Literal(value);
+                    return new Literal(value, true);
                 }
                 value += text[i++];
             }

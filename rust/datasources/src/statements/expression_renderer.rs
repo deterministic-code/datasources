@@ -9,7 +9,7 @@ impl ExpressionRenderer {
     pub fn render(&self, expression: &Expression, text: &StatementTextRenderer) -> String {
         match expression {
             Expression::Identifier(id) => id.name.clone(),
-            Expression::Literal(lit) => inline(&lit.value),
+            Expression::Literal(lit) => sql_literal(&lit.value),
             Expression::Subquery(query) => format!("({query})"),
             Expression::Array(arr) => arr
                 .elements
@@ -114,15 +114,18 @@ impl ExpressionRenderer {
         text: &StatementTextRenderer,
     ) -> String {
         match (left, right) {
+            (Expression::Identifier(id), Expression::Literal(lit)) if lit.inline => {
+                format!("{} {} {}", id.name, symbol(op), sql_literal(&lit.value))
+            }
             (Expression::Identifier(id), Expression::Literal(_)) => {
                 format!("{} {} ${}", id.name, symbol(op), parameter_name(&id.name))
             }
             (Expression::Literal(left), Expression::Literal(right)) => {
                 format!(
                     "{} {} {}",
-                    inline(&left.value),
+                    sql_literal(&left.value),
                     symbol(op),
-                    inline(&right.value)
+                    sql_literal(&right.value)
                 )
             }
             (left, right) => format!(
@@ -171,7 +174,7 @@ fn symbol(op: &Operator) -> &'static str {
     }
 }
 
-fn inline(value: &Value) -> String {
+pub(crate) fn sql_literal(value: &Value) -> String {
     match value {
         Value::Int(number) => number.to_string(),
         Value::Float(number) => number.to_string(),

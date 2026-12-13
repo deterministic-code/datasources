@@ -91,37 +91,36 @@ impl<'a> Cursor<'a> {
         self.expect_word("UPDATE")?;
         let table = self.ident()?;
         self.expect_word("SET")?;
-        let mut columns = Vec::new();
-        let mut canonical = self.assignment(&mut columns)?;
+        let mut fields = vec![self.assignment()?];
         while self.try_char(',') {
-            canonical = self.assignment(&mut columns)? && canonical;
+            fields.push(self.assignment()?);
         }
         let clause = if self.try_word("WHERE") {
             Some(Where::new(self.expr()?))
         } else {
             None
         };
-        if canonical {
-            let fields: Vec<Parameter> = columns
-                .iter()
-                .map(|name| Parameter::new(name.clone(), Value::Null))
-                .collect();
-            return Ok(UpdateStatement::new(
-                &table,
-                &fields,
-                clause.as_ref().map(|predicate| predicate as &dyn IWhere),
-            ));
-        }
-        empty()
+        Ok(UpdateStatement::new(
+            &table,
+            &fields,
+            clause.as_ref().map(|predicate| predicate as &dyn IWhere),
+        ))
     }
 
-    fn assignment(&mut self, columns: &mut Vec<String>) -> Result<bool> {
+    fn assignment(&mut self) -> Result<Parameter> {
         let column = self.ident()?;
         self.expect_char('=')?;
-        let raw = self.raw_expr()?;
-        let canonical = raw.trim() == format!("${column}");
-        columns.push(column);
-        Ok(canonical)
+        self.skip();
+        let start = self.i;
+        let right = self.expr()?;
+        let raw = self.text[start..self.i].trim();
+        if raw == format!("${column}") {
+            return Ok(Parameter::new(column, Value::Null));
+        }
+        match right {
+            Expression::Literal(lit) if lit.inline => Ok(Parameter::inline(column, lit.value)),
+            _ => empty(),
+        }
     }
 
     fn parse_delete(&mut self) -> Result<DeleteStatement> {
@@ -521,16 +520,16 @@ impl<'a> Cursor<'a> {
             return Ok(Expression::Literal(Literal::new(Value::Null)));
         }
         if self.peek_digit() {
-            return Ok(Expression::Literal(Literal::new(self.integer()?)));
+            return Ok(Expression::Literal(Literal::inline(self.integer()?)));
         }
         if self.try_word("true") {
-            return Ok(Expression::Literal(Literal::new(true)));
+            return Ok(Expression::Literal(Literal::inline(true)));
         }
         if self.try_word("false") {
-            return Ok(Expression::Literal(Literal::new(false)));
+            return Ok(Expression::Literal(Literal::inline(false)));
         }
         if self.try_word("null") {
-            return Ok(Expression::Literal(Literal::new(Value::Null)));
+            return Ok(Expression::Literal(Literal::inline(Value::Null)));
         }
         if self.peek('\'') {
             return self.string();
@@ -556,7 +555,7 @@ impl<'a> Cursor<'a> {
                 }
                 Some('\'') => {
                     self.bump();
-                    return Ok(Expression::Literal(Literal::new(value)));
+                    return Ok(Expression::Literal(Literal::inline(value)));
                 }
                 Some(ch) => {
                     value.push(ch);

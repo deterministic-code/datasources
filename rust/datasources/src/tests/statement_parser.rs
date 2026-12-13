@@ -40,6 +40,8 @@ fn round_trips_the_write_examples() {
         "UPDATE users SET name = $name WHERE id = $id",
         "UPDATE users SET name = $name, age = $age",
         "UPDATE users SET name = $name WHERE name NOT LIKE $name",
+        "UPDATE users SET name = 'adf' WHERE id = $id",
+        "UPDATE users SET name = 'adf' WHERE id = 1",
         "DELETE FROM users WHERE id = $id",
         "DELETE FROM users",
         "DELETE FROM \"user\" WHERE id = $id",
@@ -152,12 +154,13 @@ fn builds_the_where_tree() {
 }
 
 #[test]
-fn keeps_a_string_beside_a_column_as_its_parameter() {
+fn keeps_a_parsed_string_as_sql_text() {
     let query = StatementParser::parse("SELECT id FROM users WHERE name = 'ada'").unwrap();
-    assert_eq!(stmt_text(query.as_ref()), "SELECT id FROM users WHERE name = $name");
-    let parameters = query.predicate().unwrap().parameters();
-    assert_eq!(parameters.len(), 1);
-    assert_eq!(parameters[0].value, Value::Text("ada".into()));
+    assert_eq!(
+        stmt_text(query.as_ref()),
+        "SELECT id FROM users WHERE name = 'ada'"
+    );
+    assert!(query.predicate().unwrap().parameters().is_empty());
 }
 
 #[test]

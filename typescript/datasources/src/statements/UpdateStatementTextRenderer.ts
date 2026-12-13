@@ -1,6 +1,7 @@
 import type { Field } from "../builders/Field.ts";
 import type { Scalar } from "../builders/Scalar.ts";
 import type { Parameter } from "../Parameter.ts";
+import { sqlLiteral } from "./ExpressionRenderer.ts";
 import type { IWhere } from "./IWhere.ts";
 import type { StatementTextRenderer } from "./StatementTextRenderer.ts";
 import type { UpdateStatement } from "./UpdateStatement.ts";
@@ -35,13 +36,14 @@ export class UpdateStatementTextRenderer {
     where: IWhere | undefined,
     fields: Field[],
   ): { text: string; parameters: Parameter[] } {
-    if (!where) return { text: sql, parameters: fields };
+    const bound = fields.filter((field) => !field.inline);
+    if (!where) return { text: sql, parameters: bound };
     const rendered = `${sql} WHERE ${this.text.render(where)}`;
     const split = rendered.lastIndexOf(" WHERE ");
     /* v8 ignore next 2 */
     const head = split < 0 ? rendered : rendered.slice(0, split);
     let tail = split < 0 ? "" : rendered.slice(split);
-    const parameters: Parameter[] = [...fields];
+    const parameters: Parameter[] = [...bound];
     const values = new Map<string, Scalar>();
     for (const field of fields) values.set(field.name, field.value);
     for (const parameter of where.parameters ?? []) {
@@ -65,5 +67,7 @@ export class UpdateStatementTextRenderer {
   }
 
   private setClause = (fields: Field[]): string =>
-    fields.map((field) => `${this.quote(field.name)} = ${this.parameter(field.name)}`).join(", ");
+    fields
+      .map((field) => `${this.quote(field.name)} = ${field.inline ? sqlLiteral(field.value) : this.parameter(field.name)}`)
+      .join(", ");
 }

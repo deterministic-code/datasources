@@ -37,6 +37,8 @@ public class ExpressionRenderer(StatementTextRenderer text)
             $"{Wrap(left, and: true)} AND {Wrap(right, and: true)}",
         Operator.Or(var left, var right) =>
             $"{Wrap(left, and: false)} OR {Wrap(right, and: false)}",
+        { } op when Pair(op) is ({ } left, { } right) && left is Identifier id && right is Literal { Inline: true } lit =>
+            $"{QuotePath(id.Name)} {Symbol(op)} {Inline(lit.Value)}",
         { } op when Pair(op) is ({ } left, { } right) && left is Identifier id && right is Literal =>
             $"{QuotePath(id.Name)} {Symbol(op)} {Parameter(ParameterName(id.Name))}",
         { } op when Pair(op) is ({ } left, { } right) && left is Literal a && right is Literal b =>
@@ -87,7 +89,7 @@ public class ExpressionRenderer(StatementTextRenderer text)
         _ => null
     };
 
-    static string Inline(Value value) => value switch
+    internal static string Inline(Value value) => value switch
     {
         Value.Int(var number) => number.ToString(CultureInfo.InvariantCulture),
         Value.Float(var number) => number.ToString(CultureInfo.InvariantCulture),

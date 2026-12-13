@@ -29,6 +29,8 @@ public sealed class StatementParserTests
     [InlineData("UPDATE users SET name = $name WHERE id = $id")]
     [InlineData("UPDATE users SET name = $name, age = $age")]
     [InlineData("UPDATE users SET name = $name WHERE name NOT LIKE $name")]
+    [InlineData("UPDATE users SET name = 'adf' WHERE id = $id")]
+    [InlineData("UPDATE users SET name = 'adf' WHERE id = 1")]
     [InlineData("DELETE FROM users WHERE id = $id")]
     [InlineData("DELETE FROM users")]
     [InlineData("DELETE FROM \"user\" WHERE id = $id")]
@@ -83,11 +85,11 @@ public sealed class StatementParserTests
     }
 
     [Fact]
-    public void KeepsAStringBesideAColumnAsItsParameter()
+    public void KeepsAParsedStringAsSqlText()
     {
         var query = Assert.IsType<SelectStatement>(StatementParser.Parse("SELECT id FROM users WHERE name = 'ada'"));
-        Assert.Equal("SELECT id FROM users WHERE name = $name", DefaultStatementTextRenderer.Instance.Render(query));
-        Assert.Equal("ada", Assert.IsType<Value.Text>(Assert.Single(query.Where!.Parameters).Value).Item);
+        Assert.Equal("SELECT id FROM users WHERE name = 'ada'", DefaultStatementTextRenderer.Instance.Render(query));
+        Assert.Empty(query.Where!.Parameters);
     }
 
     [Fact]

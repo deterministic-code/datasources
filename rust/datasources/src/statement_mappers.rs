@@ -132,6 +132,7 @@ impl StatementMappers {
                 name: self.column(&field.name),
                 value: field.value.clone(),
                 direction: field.direction,
+                inline: field.inline,
             })
             .collect();
         let mut statement = InsertStatement::new(self.entity(insert.table()), &fields);
@@ -153,6 +154,7 @@ impl StatementMappers {
                 name: self.column(&field.name),
                 value: field.value.clone(),
                 direction: field.direction,
+                inline: field.inline,
             })
             .collect();
         let mapped = self.apply_predicate(update.where_clause(), cell)?;
