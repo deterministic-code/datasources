@@ -225,7 +225,7 @@ pub use response::Response;
 pub use result::Result;
 pub use row::Row;
 pub use single_command_i_bulk_write_strategy::SingleCommandIBulkWriteStrategy;
-pub use split_statements::{split_statements, statement_parameters, statement_uses_parameter};
+pub use split_statements::{split_statements, split_statements_with, statement_parameters, statement_uses_parameter};
 pub use statement_parser::StatementParser;
 pub use statements::statement;
 pub use statements::{

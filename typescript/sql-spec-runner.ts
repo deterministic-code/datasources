@@ -111,7 +111,7 @@ export const dialectTarget = (dialect: Dialect, connections: number): string => 
 const resolveSql = (sql: string, dialect: Dialect): string => {
   const key = sql.trim();
   return isSqlFragment(key)
-    ? tables(dialect[key], (id) => id).map((statement) => dialect.render(statement)).join(";\n")
+    ? tables(dialect[key], (id) => id).map((statement) => dialect.render(statement)).join("\nGO\n")
     : sql;
 };
 

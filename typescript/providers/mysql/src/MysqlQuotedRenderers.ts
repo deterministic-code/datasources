@@ -56,7 +56,7 @@ export class MysqlRebuildTableStatementRenderer {
       "SET FOREIGN_KEY_CHECKS = 1",
     ]
       .filter((sql) => sql !== "")
-      .join(";\n");
+      .join("\nGO\n");
   }
 }
 

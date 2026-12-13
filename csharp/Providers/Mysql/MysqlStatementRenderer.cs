@@ -26,7 +26,7 @@ internal sealed class MysqlStatementRenderer(StatementTextRenderer text) : State
             index == 0
                 ? $"SELECT LAST_INSERT_ID() AS {column}"
                 : $"SELECT LAST_INSERT_ID() + {index} AS {column}");
-        return $"{sql}; {string.Join(" UNION ALL ", selects)}";
+        return $"{sql}\nGO\n{string.Join(" UNION ALL ", selects)}";
     }
 
     public override string Visit(BulkDeleteStatement delete) =>

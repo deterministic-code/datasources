@@ -323,9 +323,9 @@ describe("SqliteCommand", () => {
     await reader.dispose();
     const empty = await command.executeReaderNative(new Native(""));
     expect(await empty.next()).toBe(false);
-    expect(await (await command.executeReaderNative(new Native(";"))).next()).toBe(false);
+    expect(await (await command.executeReaderNative(new Native("GO"))).next()).toBe(false);
     db.bySql = { "SELECT 1 AS id": [{ id: 1 }], "SELECT 2 AS id": [{ id: 2 }] };
-    const sets = await command.executeReaderNative(new Native("SELECT 1 AS id; SELECT 2 AS id"));
+    const sets = await command.executeReaderNative(new Native("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
     const first: Cells[] = [];
     while (await sets.next()) first.push(sets.current!);
     const moved = await sets.nextResult();

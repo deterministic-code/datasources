@@ -39,7 +39,7 @@ internal sealed class MysqlRebuildTableStatementRenderer
         parts.Add($"RENAME TABLE {from} TO {oldName}, {tmpName} TO {to}");
         parts.Add(new MysqlDropTableStatementRenderer().Render(new DropTableStatement(old)));
         parts.Add("SET FOREIGN_KEY_CHECKS = 1");
-        return string.Join(";\n", parts.Where(sql => sql != ""));
+        return string.Join("\nGO\n", parts.Where(sql => sql != ""));
     }
 
     static string Select(RebuildColumn column) =>

@@ -21,8 +21,23 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
             if (string.IsNullOrWhiteSpace(query))
                 return ((IReader<Row>)new ArrayReader<Row>([]), (IReadOnlyList<Row>)[]);
             Typed.EnsureOpen();
-            var reader = await Open(query, Helpers.ParametersToRecord(paramsList), Schema);
-            return await FirstResultReader.Capture(reader);
+            var parts = SplitStatements.Split(query);
+            if (parts.Count == 0)
+                return ((IReader<Row>)new ArrayReader<Row>([]), (IReadOnlyList<Row>)[]);
+            var bound = Helpers.ParametersToRecord(paramsList);
+            var index = 0;
+            var current = await Open(parts[0], bound, Schema);
+            return await FirstResultReader.Capture(new StreamingReader(
+                async () => await current.Next() ? current.Current : null,
+                async () =>
+                {
+                    await current.DisposeAsync();
+                    index++;
+                    if (index >= parts.Count) return false;
+                    current = await Open(parts[index], bound, Schema);
+                    return true;
+                },
+                async () => await current.DisposeAsync()));
         });
 
     public Task<IReader<Row>> ExecuteReader(IStatement statement, IReadOnlyList<Parameter>? parameters = null) =>

@@ -97,7 +97,7 @@ public class SqliteCommandIntegrationTests
         await conn.Open();
         var command = new SqliteCommand(conn);
         await command.Execute(Native.N(
-            "CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL); CREATE TABLE addresses (id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)"));
+            "CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL)\nGO\nCREATE TABLE addresses (id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)"));
         var contacts = new CRUDRepository<ContactRow>(conn, new CRUDRepositoryOptions<ContactRow>
         {
             Ids = ["id"],
@@ -343,7 +343,7 @@ public class SqliteCommandIntegrationTests
     {
         var ds = Datasource.Default;
         var command = await ds.CreateCommand();
-        await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id; SELECT 2 AS id"));
+        await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
         var first = new List<Row>();
         while (await reader.Next())
             first.Add(reader.Current!);
@@ -365,11 +365,15 @@ public class SqliteCommandIntegrationTests
         await conn.Open();
         var command = new SqliteCommand(conn);
         await command.Execute(Native.N("""
-            PRAGMA foreign_keys = ON;
-            CREATE TABLE items (id INTEGER PRIMARY KEY, n TEXT);
-            CREATE INDEX ix_items_n ON items(n);
-            CREATE TRIGGER trg_items AFTER UPDATE ON items BEGIN SELECT 1; END;
-            INSERT INTO items (id, n) VALUES (1, '2');
+            PRAGMA foreign_keys = ON
+            GO
+            CREATE TABLE items (id INTEGER PRIMARY KEY, n TEXT)
+            GO
+            CREATE INDEX ix_items_n ON items(n)
+            GO
+            CREATE TRIGGER trg_items AFTER UPDATE ON items BEGIN SELECT 1; END
+            GO
+            INSERT INTO items (id, n) VALUES (1, '2')
             """));
         await command.Execute(new RebuildTableStatement(
             "items",
@@ -395,9 +399,11 @@ public class SqliteCommandIntegrationTests
         await conn.Open();
         var command = new SqliteCommand(conn);
         await command.Execute(Native.N("""
-            CREATE TABLE parents (id INTEGER PRIMARY KEY);
-            CREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER);
-            INSERT INTO children (id, parent_id) VALUES (1, 99);
+            CREATE TABLE parents (id INTEGER PRIMARY KEY)
+            GO
+            CREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER)
+            GO
+            INSERT INTO children (id, parent_id) VALUES (1, 99)
             """));
         await Assert.ThrowsAsync<InvalidOperationException>(() => command.Execute(new RebuildTableStatement(
             "children",

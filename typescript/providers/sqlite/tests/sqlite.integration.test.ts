@@ -284,7 +284,7 @@ describe("command", () => {
   it("reads multiple results returned in a single command", async () => {
     const ds = Datasource.default;
     const command = await ds.createCommand();
-    await using reader = await command.executeReaderNative(new Native("SELECT 1 AS id; SELECT 2 AS id"));
+    await using reader = await command.executeReaderNative(new Native("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
     const first: { id: number }[] = [];
     while (await reader.next()) first.push(reader.current as { id: number });
     const moved = await reader.nextResult();
@@ -317,7 +317,7 @@ describe("command", () => {
     const command = new SqliteCommand(connection);
     await command.executeNative(
       new Native(
-        "PRAGMA foreign_keys = ON;\nCREATE TABLE items (id INTEGER PRIMARY KEY, n TEXT);\nCREATE INDEX ix_items_n ON items(n);\nCREATE TRIGGER trg_items AFTER UPDATE ON items BEGIN SELECT 1; END;\nINSERT INTO items (id, n) VALUES (1, '2');",
+        "PRAGMA foreign_keys = ON\nGO\nCREATE TABLE items (id INTEGER PRIMARY KEY, n TEXT)\nGO\nCREATE INDEX ix_items_n ON items(n)\nGO\nCREATE TRIGGER trg_items AFTER UPDATE ON items BEGIN SELECT 1; END\nGO\nINSERT INTO items (id, n) VALUES (1, '2')",
       ),
     );
     await command.executeStatement(
@@ -353,7 +353,7 @@ describe("command", () => {
     const command = new SqliteCommand(connection);
     await command.executeNative(
       new Native(
-        "CREATE TABLE parents (id INTEGER PRIMARY KEY);\nCREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER);\nINSERT INTO children (id, parent_id) VALUES (1, 99);",
+        "CREATE TABLE parents (id INTEGER PRIMARY KEY)\nGO\nCREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER)\nGO\nINSERT INTO children (id, parent_id) VALUES (1, 99)",
       ),
     );
     await expect(
@@ -423,7 +423,7 @@ describe("return statement", () => {
     const command = new SqliteCommand(connection);
     await command.executeNative(
       new Native(
-        "CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL); CREATE TABLE addresses (id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)",
+        "CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL)\nGO\nCREATE TABLE addresses (id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL, line1 TEXT NOT NULL)",
       ),
     );
     const contacts = new CRUDRepository(connection, {

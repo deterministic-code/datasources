@@ -2,57 +2,26 @@ import { describe, expect, it } from "vitest";
 import { splitStatements, statementParameters, statementUsesParameter, statementReader, StreamingReader } from "./index.ts";
 
 describe("splitStatements", () => {
-  it("splits on semicolons outside quotes and comments", () => {
+  it("splits on a whole-line separator", () => {
     expect(splitStatements("")).toEqual([]);
     expect(splitStatements("SELECT 1")).toEqual(["SELECT 1"]);
-    expect(splitStatements("SELECT 1;")).toEqual(["SELECT 1"]);
-    expect(splitStatements("SELECT 1 AS id; SELECT 2 AS id")).toEqual([
-      "SELECT 1 AS id",
-      "SELECT 2 AS id",
-    ]);
-    expect(splitStatements("SELECT ';' AS id; SELECT 2 AS id")).toEqual([
-      "SELECT ';' AS id",
-      "SELECT 2 AS id",
-    ]);
-    expect(splitStatements('SELECT "a""b" AS id; SELECT `c`')).toEqual([
-      'SELECT "a""b" AS id',
-      "SELECT `c`",
-    ]);
-    expect(splitStatements("SELECT 1; -- tail\nSELECT 2")).toEqual([
-      "SELECT 1",
-      "-- tail\nSELECT 2",
-    ]);
-    expect(splitStatements("SELECT 1; /* ; */ SELECT 2")).toEqual([
-      "SELECT 1",
-      "/* ; */ SELECT 2",
-    ]);
+    expect(splitStatements("SELECT 1;")).toEqual(["SELECT 1;"]);
+    expect(splitStatements("SELECT 1 AS id; SELECT 2 AS id")).toEqual(["SELECT 1 AS id; SELECT 2 AS id"]);
     const mysql = "CREATE PROCEDURE add_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND";
     expect(splitStatements(mysql)).toEqual([mysql]);
-    const postgres =
-      "CREATE PROCEDURE bulk_create_user(payload jsonb)\nLANGUAGE plpgsql\nAS $$\nBEGIN\n  INSERT INTO t VALUES (1);\nEND;\n$$";
-    expect(splitStatements(postgres)).toEqual([postgres]);
-    const trigger =
-      'CREATE TRIGGER trg AFTER UPDATE ON t\nBEGIN\n  UPDATE t SET id = id WHERE id = OLD.id;\nEND';
-    expect(splitStatements(trigger)).toEqual([trigger]);
-    const tagged =
-      "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $body$\nSELECT 1;\n$body$";
-    expect(splitStatements(tagged)).toEqual([tagged]);
-    const nested =
-      "CREATE PROCEDURE p()\nBEGIN\n  BEGIN\n    INSERT INTO t VALUES (1);\n  END;\n  INSERT INTO t VALUES (2);\nEND";
-    expect(splitStatements(nested)).toEqual([nested]);
-    expect(splitStatements("SELECT $id; SELECT 2")).toEqual(["SELECT $id", "SELECT 2"]);
     expect(splitStatements("DROP PROCEDURE IF EXISTS bulk_create_user;\nGO\nCREATE PROCEDURE bulk_create_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND;")).toEqual([
-      "DROP PROCEDURE IF EXISTS bulk_create_user",
-      "CREATE PROCEDURE bulk_create_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND",
+      "DROP PROCEDURE IF EXISTS bulk_create_user;",
+      "CREATE PROCEDURE bulk_create_user()\nBEGIN\n  INSERT INTO t VALUES (1);\nEND;",
     ]);
-    expect(splitStatements("SELECT 'GO' AS id; SELECT 2")).toEqual(["SELECT 'GO' AS id", "SELECT 2"]);
+    expect(splitStatements("SELECT 'GO' AS id; SELECT 2")).toEqual(["SELECT 'GO' AS id; SELECT 2"]);
     expect(splitStatements("SELECT 1\nGO\nSELECT 2")).toEqual(["SELECT 1", "SELECT 2"]);
     expect(splitStatements("GO\nSELECT 1")).toEqual(["SELECT 1"]);
-    expect(splitStatements("SELECT 1;\ngo\nSELECT 2")).toEqual(["SELECT 1", "SELECT 2"]);
-    expect(splitStatements("SELECT 1;\nGO \t\r")).toEqual(["SELECT 1"]);
-    expect(splitStatements("SELECT 1;\nG")).toEqual(["SELECT 1", "G"]);
-    expect(splitStatements("SELECT 1;\nGOING")).toEqual(["SELECT 1", "GOING"]);
-    expect(splitStatements("SELECT 1;\nGO SELECT 2")).toEqual(["SELECT 1", "GO SELECT 2"]);
+    expect(splitStatements("SELECT 1;\ngo\nSELECT 2")).toEqual(["SELECT 1;", "SELECT 2"]);
+    expect(splitStatements("SELECT 1;\nGO \t")).toEqual(["SELECT 1;"]);
+    expect(splitStatements("SELECT 1;\nG")).toEqual(["SELECT 1;\nG"]);
+    expect(splitStatements("SELECT 1;\nGOING")).toEqual(["SELECT 1;\nGOING"]);
+    expect(splitStatements("SELECT 1;\nGO SELECT 2")).toEqual(["SELECT 1;\nGO SELECT 2"]);
+    expect(splitStatements("SELECT 1\nBATCH\nSELECT 2", "BATCH")).toEqual(["SELECT 1", "SELECT 2"]);
   });
 
   it("matches a parameter token at a word boundary", () => {

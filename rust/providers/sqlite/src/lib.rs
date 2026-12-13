@@ -183,7 +183,7 @@ mod tests {
             .unwrap();
         let sets = command
             .execute_reader_native(
-                &datasources::Native::new("SELECT 1 AS id; SELECT 2 AS id"),
+                &datasources::Native::new("SELECT 1 AS id\nGO\nSELECT 2 AS id"),
                 None,
             )
             .await

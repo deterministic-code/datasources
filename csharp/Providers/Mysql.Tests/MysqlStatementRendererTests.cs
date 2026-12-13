@@ -15,10 +15,10 @@ public class MysqlStatementRendererTests
             "SELECT LAST_INSERT_ID() AS id",
             Renderer.Render(new SelectInsertedIdStatement("users", "id")));
         Assert.Equal(
-            "INSERT INTO users (name) VALUES (:name); SELECT LAST_INSERT_ID() AS id",
+            "INSERT INTO users (name) VALUES (:name)\nGO\nSELECT LAST_INSERT_ID() AS id",
             Renderer.Render(new InsertStatement("users", [new Parameter("name", "ada")]) { Returning = "id" }));
         Assert.Equal(
-            "INSERT INTO users (name) VALUES (:name__0), (:name__1); SELECT LAST_INSERT_ID() AS id UNION ALL SELECT LAST_INSERT_ID() + 1 AS id",
+            "INSERT INTO users (name) VALUES (:name__0), (:name__1)\nGO\nSELECT LAST_INSERT_ID() AS id UNION ALL SELECT LAST_INSERT_ID() + 1 AS id",
             Renderer.Render(new BulkInsertStatement(
                 "users",
                 ["name"],

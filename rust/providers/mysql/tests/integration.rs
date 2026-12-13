@@ -90,7 +90,7 @@ fn render_schema(name: &str) -> String {
         .iter()
         .map(|statement| renderer.render(statement))
         .collect::<Vec<_>>()
-        .join(";\n")
+        .join("\nGO\n")
 }
 
 fn resolve_sql(sql: &str, dialect: &DialectFile) -> String {
