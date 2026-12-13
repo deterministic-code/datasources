@@ -1,9 +1,15 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { withBase } from "vitepress";
 
 const dialect = ref("typescript");
 const target = ref("types");
+const yamlTab = ref("types");
+const yamlTabs = [
+  { id: "types", label: "types.yaml" },
+  { id: "datasource", label: "datasource.yaml" },
+  { id: "services", label: "services.yaml" },
+];
 const typesYaml = ref(`version: 1.0.0
 types:
   - contact:
@@ -84,6 +90,29 @@ const error = ref("");
 const ready = ref(false);
 let generateFromFiles = null;
 
+const yamlByTab = {
+  types: typesYaml,
+  datasource: datasourceYaml,
+  services: servicesYaml,
+};
+
+const activeYaml = computed({
+  get() {
+    const source = yamlByTab[yamlTab.value];
+    if (!source) throw new Error(`unknown yaml tab ${yamlTab.value}`);
+    return source.value;
+  },
+  set(value) {
+    const source = yamlByTab[yamlTab.value];
+    if (!source) throw new Error(`unknown yaml tab ${yamlTab.value}`);
+    source.value = value;
+  },
+});
+
+const generated = computed(() =>
+  files.value.map((file) => `// ${file.filename}\n${file.contents.replace(/\s+$/, "")}\n`).join("\n"),
+);
+
 onMounted(async () => {
   try {
     const href = withBase("/generator.js");
@@ -124,50 +153,75 @@ const run = async () => {
 </script>
 
 <template>
-  <div class="docs-tool">
-    <label class="docs-tool-label" for="generator-dialect">Dialect</label>
-    <select id="generator-dialect" v-model="dialect" class="docs-tool-select">
-      <option value="csharp">csharp</option>
-      <option value="typescript">typescript</option>
-      <option value="rust">rust</option>
-    </select>
-    <label class="docs-tool-label" for="generator-target">Target</label>
-    <select id="generator-target" v-model="target" class="docs-tool-select">
-      <option value="types">types</option>
-      <option value="repositories">repositories</option>
-      <option value="services">services</option>
-    </select>
-    <label class="docs-tool-label" for="generator-types">types.yaml</label>
-    <textarea
-      id="generator-types"
-      v-model="typesYaml"
-      class="docs-tool-input"
-      rows="14"
-      spellcheck="false"
-    />
-    <label class="docs-tool-label" for="generator-datasource">datasource.yaml</label>
-    <textarea
-      id="generator-datasource"
-      v-model="datasourceYaml"
-      class="docs-tool-input"
-      rows="6"
-      spellcheck="false"
-    />
-    <label class="docs-tool-label" for="generator-services">services.yaml</label>
-    <textarea
-      id="generator-services"
-      v-model="servicesYaml"
-      class="docs-tool-input"
-      rows="6"
-      spellcheck="false"
-    />
-    <button type="button" class="docs-tool-run" :disabled="!ready" @click="run">
-      Generate
-    </button>
-    <p v-if="error" class="docs-tool-error">{{ error }}</p>
-    <div v-for="file in files" :key="file.filename" class="docs-tool-file">
-      <h4>{{ file.filename }}</h4>
-      <pre>{{ file.contents }}</pre>
+  <div class="docs-tool generator-tool">
+    <div class="generator-options">
+      <div class="generator-field">
+        <label class="docs-tool-label" for="generator-dialect">Dialect</label>
+        <select id="generator-dialect" v-model="dialect" class="docs-tool-select">
+          <option value="csharp">csharp</option>
+          <option value="typescript">typescript</option>
+          <option value="rust">rust</option>
+        </select>
+      </div>
+      <div class="generator-field">
+        <label class="docs-tool-label" for="generator-target">Target</label>
+        <select id="generator-target" v-model="target" class="docs-tool-select">
+          <option value="types">types</option>
+          <option value="repositories">repositories</option>
+          <option value="services">services</option>
+        </select>
+      </div>
     </div>
+    <div class="generator-columns">
+      <div class="generator-pane">
+        <div class="generator-tabs" role="tablist" aria-label="Input files">
+          <button
+            v-for="tab in yamlTabs"
+            :id="`generator-tab-${tab.id}`"
+            :key="tab.id"
+            type="button"
+            role="tab"
+            :aria-selected="yamlTab === tab.id"
+            aria-controls="generator-yaml-panel"
+            @click="yamlTab = tab.id"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+        <div
+          id="generator-yaml-panel"
+          class="generator-panel"
+          role="tabpanel"
+          :aria-labelledby="`generator-tab-${yamlTab}`"
+        >
+          <textarea
+            id="generator-yaml"
+            v-model="activeYaml"
+            class="docs-tool-input generator-editor"
+            spellcheck="false"
+          />
+        </div>
+      </div>
+      <div class="generator-pane">
+        <div class="generator-output-label">Generated</div>
+        <div class="generator-panel">
+          <textarea
+            id="generator-output"
+            class="docs-tool-input generator-editor"
+            readonly
+            spellcheck="false"
+            placeholder="Generated code"
+            aria-label="Generated code"
+            :value="generated"
+          />
+        </div>
+      </div>
+    </div>
+    <div class="generator-actions">
+      <button type="button" class="docs-tool-run" :disabled="!ready" @click="run">
+        Generate
+      </button>
+    </div>
+    <p v-if="error" class="docs-tool-error">{{ error }}</p>
   </div>
 </template>
