@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { memoryReader } from "@deterministic-code/generators-common/deterministic-reader";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { deterministic } from "./DeterministicProvider.ts";
 import type { Dialect } from "./GenerateRequest.ts";
 
@@ -110,25 +110,35 @@ const writeCrate = (
   return texts;
 };
 
-const cargo = (args: string[], crateDir: string): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const child = spawn("cargo", args, {
-      cwd: crateDir,
-      env: { ...process.env, CARGO_TARGET_DIR: targetDir },
+let cargoQueue: Promise<void> = Promise.resolve();
+
+const cargo = (args: string[], crateDir: string): Promise<void> => {
+  const run = (): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const child = spawn("cargo", args, {
+        cwd: crateDir,
+        env: { ...process.env, CARGO_TARGET_DIR: targetDir },
+      });
+      let text = "";
+      child.stdout?.on("data", (chunk: Buffer) => {
+        text += chunk.toString();
+      });
+      child.stderr?.on("data", (chunk: Buffer) => {
+        text += chunk.toString();
+      });
+      child.on("error", reject);
+      child.on("close", (status) => {
+        if (status === 0) resolve();
+        else reject(new Error(text || `cargo exited ${status}`));
+      });
     });
-    let text = "";
-    child.stdout?.on("data", (chunk: Buffer) => {
-      text += chunk.toString();
-    });
-    child.stderr?.on("data", (chunk: Buffer) => {
-      text += chunk.toString();
-    });
-    child.on("error", reject);
-    child.on("close", (status) => {
-      if (status === 0) resolve();
-      else reject(new Error(text || `cargo exited ${status}`));
-    });
-  });
+  const next = cargoQueue.then(run, run);
+  cargoQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+};
 
 const cargoCheck = (crateDir: string): Promise<void> => cargo(["check"], crateDir);
 
@@ -212,6 +222,9 @@ types:
 };
 
 describe("generated rust compiles", { timeout: 120_000 }, () => {
+  beforeAll(() => {
+    rmSync(targetDir, { recursive: true, force: true });
+  });
   it(
     "types",
     async () => {
