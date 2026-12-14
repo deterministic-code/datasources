@@ -23,7 +23,14 @@ impl SchemaOf {
             }
             columns.insert(field.name.to_string(), SchemaColumn::new(mapped));
         }
-        Schema::new(columns)
+        Schema {
+            type_name: std::any::type_name::<T>()
+                .rsplit("::")
+                .next()
+                .unwrap_or("")
+                .to_string(),
+            columns,
+        }
     }
 }
 
@@ -45,6 +52,7 @@ mod tests {
     #[test]
     fn from_maps_facet_fields_to_canonical_types() {
         let schema = SchemaOf::from::<User>();
+        assert_eq!(schema.type_name, "User");
         assert_eq!(schema.types().get("id").map(String::as_str), Some("biginteger"));
         assert_eq!(schema.types().get("username"), None);
         assert_eq!(schema.types().get("is_enabled").map(String::as_str), Some("boolean"));

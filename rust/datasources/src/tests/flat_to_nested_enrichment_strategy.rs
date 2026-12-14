@@ -108,7 +108,10 @@ fn parent_options() -> ReadonlyRepositoryMappingOptions {
     let mut options = ReadonlyRepositoryMappingOptions::default();
     options.entity = "Parent".into();
     options.read_properties = vec!["Id".into()];
-    options.schema = Schema::new(HashMap::from([("Id".into(), SchemaColumn::new("integer"))]));
+    options.schema = Schema {
+        type_name: "Parent".into(),
+        columns: HashMap::from([("Id".into(), SchemaColumn::new("integer"))]),
+    };
     options
 }
 
@@ -116,11 +119,14 @@ fn child_options() -> ReadonlyRepositoryMappingOptions {
     let mut options = ReadonlyRepositoryMappingOptions::default();
     options.entity = "Child".into();
     options.read_properties = vec!["Id".into(), "ParentId".into(), "Label".into()];
-    options.schema = Schema::new(HashMap::from([
-        ("Id".into(), SchemaColumn::new("integer")),
-        ("ParentId".into(), SchemaColumn::new("integer")),
-        ("Label".into(), SchemaColumn::new("string")),
-    ]));
+    options.schema = Schema {
+        type_name: "Child".into(),
+        columns: HashMap::from([
+            ("Id".into(), SchemaColumn::new("integer")),
+            ("ParentId".into(), SchemaColumn::new("integer")),
+            ("Label".into(), SchemaColumn::new("string")),
+        ]),
+    };
     options
 }
 

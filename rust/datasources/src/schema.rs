@@ -34,12 +34,16 @@ impl From<String> for SchemaColumn {
 
 #[derive(Clone, Default)]
 pub struct Schema {
+    pub type_name: String,
     pub columns: HashMap<String, SchemaColumn>,
 }
 
 impl Schema {
     pub fn new(columns: HashMap<String, SchemaColumn>) -> Self {
-        Self { columns }
+        Self {
+            type_name: String::new(),
+            columns,
+        }
     }
 
     pub fn types(&self) -> HashMap<String, String> {

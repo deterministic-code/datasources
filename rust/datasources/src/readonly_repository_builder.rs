@@ -66,6 +66,10 @@ pub(crate) fn assemble(
         Mapper::map(&property_mappings, left.clone()).cmp(&Mapper::map(&property_mappings, right.clone()))
     });
     let mappings = StatementMappers::new(Arc::clone(&entity_mapper), Arc::clone(&property_mappings));
+    let mut schema = schema;
+    if schema.type_name.is_empty() {
+        schema.type_name = table.clone();
+    }
     Ok(BuiltRepository {
         connection,
         row_converter,
