@@ -188,14 +188,14 @@ fn columns(schema: &Schema) -> Vec<String> {
 }
 
 fn entity_of<E: Entity>(repo: &dyn IReadonlyRepository<E>) -> String {
-    let table = repo.table();
-    if table.is_empty() {
+    let name = &repo.schema().type_name;
+    if name.is_empty() {
         std::any::type_name::<E>()
             .rsplit("::")
             .next()
             .unwrap_or("items")
             .to_string()
     } else {
-        table
+        name.clone()
     }
 }

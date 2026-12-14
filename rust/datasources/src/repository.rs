@@ -63,10 +63,6 @@ pub trait IReadonlyRepository<T: Entity = Row>: IRepository {
     fn converted_properties(&self) -> Vec<String> {
         Vec::new()
     }
-
-    fn table(&self) -> String {
-        String::new()
-    }
 }
 
 #[async_trait]
