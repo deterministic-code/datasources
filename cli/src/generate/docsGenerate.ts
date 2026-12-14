@@ -52,7 +52,7 @@ export const generateFromFiles = async (
     reader,
     settings: withStoredProcedures(settingsFrom(undefined), storedProcedures),
   };
-  const entries = await {
+  const generate = {
     types: () => deterministic.generateTypes(request),
     schema: () => deterministic.generateSchema(request),
     repositories: () => deterministic.generateRepositories(request),
@@ -63,6 +63,8 @@ export const generateFromFiles = async (
         env: { INSTALLED_PROVIDERS: sqlDialectOf(sqlDialect) },
         cwd: "/",
       }),
-  }[target]();
+  }[target];
+  if (generate === undefined) throw new Error(`unknown generate target ${target}`);
+  const entries = await generate();
   return entries.map((entry) => ({ filename: entry.filename, contents: contentsOf(entry) }));
 };
