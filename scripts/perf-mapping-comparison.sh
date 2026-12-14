@@ -60,6 +60,7 @@ jsonl="$reports_dir/mapping-comparison.jsonl"
 parallel=${PERF_MAPPING_PARALLEL:-1}
 
 status_dir=$(mktemp -d "${TMPDIR:-/tmp}/perf-mapping.XXXXXX")
+local_root=
 running=""
 projects=""
 token=0
@@ -83,7 +84,7 @@ cleanup() {
     kill "$pid" 2>/dev/null
   done
   wait
-  rm -rf "$status_dir"
+  rm -rf "$status_dir" ${local_root:+"$local_root"}
   exit "$status"
 }
 trap cleanup EXIT
@@ -145,16 +146,35 @@ run_scripts() {
   if [ -n "$use_local" ]; then
     docker compose run --rm --no-deps \
       -e DATASOURCES_REPO=/datasources \
+      -e DATASOURCES_BUILD_ROOT=/tmp/datasources-build \
+      -e DATASOURCES_TS_PREBUILT=1 \
       -e PERF_ROWS="${PERF_ROWS:-25000}" \
-      -v "$repo:/datasources" \
-      -v /datasources/cli/node_modules \
-      app sh -c 'npm install --prefix "$DATASOURCES_REPO/cli" && npm run prepare --prefix "$DATASOURCES_REPO/cli" && ln -sf "$DATASOURCES_REPO/cli/bin/datasources.mjs" /usr/local/bin/datasources && sh sqlite.sh --local && sh mysql-postgres.sh --local'
+      -v "$repo:/datasources:ro" \
+      -v "$local_root/cli:/datasources/cli:ro" \
+      -v "$local_root/typescript:/datasources/typescript:ro" \
+      -v "$local_root/csharp:/datasources/csharp:ro" \
+      app sh -c 'mkdir -p "$DATASOURCES_BUILD_ROOT" && ln -sf /datasources/cli/bin/datasources.mjs /usr/local/bin/datasources && sh sqlite.sh --local && sh mysql-postgres.sh --local'
   else
     docker compose run --rm --no-deps \
       -e PERF_ROWS="${PERF_ROWS:-25000}" \
       app sh -c 'sh sqlite.sh && sh mysql-postgres.sh'
   fi
 }
+
+if [ -n "$use_local" ]; then
+  local_root=$(mktemp -d "${TMPDIR:-/tmp}/perf-mapping-local-root.XXXXXX")
+  mkdir -p "$local_root/cli" "$local_root/typescript" "$local_root/csharp"
+  tar -C "$repo/cli" --exclude=coverage -cf - . | tar -C "$local_root/cli" -xf -
+  tar -C "$repo/typescript" --exclude=node_modules --exclude=coverage --exclude=dist -cf - . | tar -C "$local_root/typescript" -xf -
+  tar -C "$repo/csharp" --exclude=obj --exclude=bin --exclude=artifacts --exclude=TestResults -cf - . | tar -C "$local_root/csharp" -xf -
+  docker run --rm \
+    -e npm_config_cache=/npm-cache \
+    -e npm_config_ignore_scripts=true \
+    -v "${HOME}/.cache/datasources-npm:/npm-cache" \
+    -v "$local_root:/datasources" \
+    datasources-e2e-node \
+    sh -c 'find /datasources/cli/node_modules -path "*/esbuild/install.js" -exec node {} \; && npm run prepare --prefix /datasources/cli && npm install --prefix /datasources/typescript --ignore-scripts && npm run build --prefix /datasources/typescript'
+fi
 
 for dir in "$@"; do
   await_slot "$dir"

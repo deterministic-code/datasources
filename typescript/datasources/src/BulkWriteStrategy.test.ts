@@ -8,6 +8,9 @@ import { MockReader } from "./mocks/mock-reader.ts";
 import { SingleCommandIBulkWriteStrategy } from "./SingleCommandIBulkWriteStrategy.ts";
 import { StoredProcedureBulkWriteStrategy } from "./StoredProcedureBulkWriteStrategy.ts";
 import type { IBulkWriteStrategy } from "./IBulkWriteStrategy.ts";
+import { Schema } from "./Schema.ts";
+import { TypeConverter } from "./converters/TypeConverter.ts";
+import type { Value } from "./converters/Value.ts";
 
 class Parent {
   id: number | null = null;
@@ -192,6 +195,36 @@ describe("bulk write strategies", () => {
     );
   });
 
+  it("stored procedure payload reverse-converts datetime", async () => {
+    class Dated {
+      created: Date | null = null;
+    }
+    class Stamp extends TypeConverter<Value, Value> {
+      convert = (from: Value): Value => from;
+      reverseConvert = (to: Value): Value => (to instanceof Date ? "2024-06-01 00:00:00.000" : to);
+    }
+    const connection = new MockConnection(undefined, "memory");
+    const command = new MockCommand(connection);
+    connection.command = command;
+    const created = new Date("2024-06-01T00:00:00.000Z");
+    const stamp = new Stamp();
+    const repo = new BulkCRUDRepository<Dated>(
+      connection,
+      {
+        type: Dated,
+        entity: "parents",
+        schema: new Schema({ created: { type: "datetime", nullable: true, hasDefault: false } }),
+        rowTypeConverters: { datetime: stamp },
+      },
+      new StoredProcedureBulkWriteStrategy<Dated>("create_dated", "update_dated", "delete_dated"),
+    );
+    await repo.createBulk([Object.assign(new Dated(), { created })]);
+    const payload = command.executeCalls[0]?.parameters?.[0]?.value;
+    expect(payload).toContain('"created":"2024-06-01 00:00:00.000"');
+    expect(payload).not.toContain(created.toISOString());
+    expect(stamp.reverseConvert(created)).toBe("2024-06-01 00:00:00.000");
+  });
+
   it("payload encodes the remaining scalars", async () => {
     class Odd {
       flag = false;
@@ -216,12 +249,9 @@ describe("bulk write strategies", () => {
     ).rejects.toThrow(DatasourceError);
     const objects = new StoredProcedureBulkWriteStrategy<Odd>("create_odd", "update_odd", "delete_odd");
     open(Odd, objects);
-    objects.options = {
-      ...objects.options,
-      rowConverter: {
-        convert: (row) => row,
-        reverseConvert: () => ({ note: { bad: true } as never }),
-      },
+    objects.repo.rowConverter = {
+      convert: (row) => row,
+      reverseConvert: () => ({ note: { bad: true } as never }),
     };
     await expect(objects.repo.createBulk([new Odd()])).rejects.toThrow(DatasourceError);
   });

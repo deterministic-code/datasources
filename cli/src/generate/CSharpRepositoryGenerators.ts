@@ -52,7 +52,7 @@ class CSharpRepositoryGenerators extends RepositoryGenerator {
       enrichments,
       setup: children.length === 0 && enrichments.length === 0 ? undefined : {},
       hasTree: model.enrichments.some((item) => item.kind === "tree") ? {} : undefined,
-      hasGraph: model.enrichments.some((item) => item.kind === "graph") ? {} : undefined,
+      hasGraph: model.enrichments.some((item) => item.kind === "graph" || item.kind === "linked") ? {} : undefined,
       ...this.writeOf(model, casing),
       builder: dialects.length === 0 ? undefined : { dialects },
       schema: this.schemaBag(model.schema),

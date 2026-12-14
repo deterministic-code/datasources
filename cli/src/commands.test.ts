@@ -143,6 +143,16 @@ describe("commands", () => {
       "@deterministic-code/generators-common",
       "@deterministic-code/deterministic-generators-common",
     ];
+    const npmDialects = [
+      "install",
+      "--install-links",
+      `file:${resolve(root, "typescript/datasources")}`,
+      `file:${resolve(root, "typescript/providers/sqlite")}`,
+    ];
+    const dialectBuilds = [
+      ["run", "build", "--prefix", resolve(root, "typescript/datasources")],
+      ["run", "build", "--prefix", resolve(root, "typescript/providers/sqlite")],
+    ];
     expect(addCommands("ts", ["sqlite"], ["package.json"], undefined, local).map((c) => c.args)).toEqual([
       ...builds,
       npmLocal,
@@ -151,14 +161,14 @@ describe("commands", () => {
       ["add", "--path", resolve(root, "rust/datasources")],
       ["add", "tokio", "--features", "macros,rt-multi-thread"],
       ["add", "--path", resolve(root, "rust/providers/sqlite")],
-      ...builds,
-      npmLocal,
+      ...dialectBuilds,
+      npmDialects,
     ]);
     expect(addCommands("csharp", ["sqlite"], ["App.csproj"], undefined, local).map((c) => c.args)).toEqual([
       ["add", "App.csproj", "reference", resolve(root, "csharp/Datasources/Datasources.csproj")],
       ["add", "App.csproj", "reference", resolve(root, "csharp/Providers/Sqlite/Datasources.Sqlite.csproj")],
-      ...builds,
-      npmLocal,
+      ...dialectBuilds,
+      npmDialects,
     ]);
   });
 

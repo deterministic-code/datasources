@@ -1,6 +1,7 @@
 use crate::bulk_write_strategy::BulkWriteStrategy;
 use crate::command::Command;
 use crate::connection::Connection;
+use crate::crud_repository::CRUDRepository;
 use crate::crud_repository_builder::{write_statements, CRUDRepositoryBuilder};
 use crate::crud_repository_options::CRUDRepositoryOptions;
 use crate::datasource_error::DatasourceError;
@@ -27,6 +28,7 @@ pub struct StoredProcedureBulkWriteStrategy {
     command: OnceLock<Arc<dyn Command>>,
     options: OnceLock<CRUDRepositoryOptions>,
     connection: OnceLock<Arc<dyn Connection>>,
+    repo: OnceLock<Arc<CRUDRepository>>,
 }
 
 impl StoredProcedureBulkWriteStrategy {
@@ -42,6 +44,7 @@ impl StoredProcedureBulkWriteStrategy {
             command: OnceLock::new(),
             options: OnceLock::new(),
             connection: OnceLock::new(),
+            repo: OnceLock::new(),
         }
     }
 
@@ -59,12 +62,12 @@ impl StoredProcedureBulkWriteStrategy {
     }
 
     fn reverse(&self, item: &Row) -> Result<Row> {
-        let options = self.options()?;
-        let row = match &options.object_converter {
-            Some(converter) => converter.reverse_convert(item)?,
-            None => item.clone(),
-        };
-        match &options.row_converter {
+        let repo = self
+            .repo
+            .get()
+            .ok_or_else(|| DatasourceError::message("Repository required"))?;
+        let row = repo.read.object_converter.reverse_convert(item)?;
+        match &repo.read.row_converter {
             Some(converter) => converter.reverse_convert(&row),
             None => Ok(row),
         }
@@ -158,6 +161,10 @@ impl StoredProcedureBulkWriteStrategy {
 
 #[async_trait]
 impl BulkWriteStrategy for StoredProcedureBulkWriteStrategy {
+    fn set_repo(&self, repo: Arc<CRUDRepository>) {
+        let _ = self.repo.set(repo);
+    }
+
     fn attach(
         &self,
         command: Arc<dyn Command>,

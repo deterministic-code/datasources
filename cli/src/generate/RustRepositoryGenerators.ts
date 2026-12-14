@@ -54,7 +54,7 @@ class RustRepositoryGenerators extends RepositoryGenerator {
     const vias = new Map<string, string>();
     for (const item of model.enrichments) {
       if (!isSelfVia(item, model.specName)) vias.set(item.via, item.viaType);
-      if (isGraph(item)) vias.set(item.link, item.linkType);
+      if (isGraph(item) || isLinked(item)) vias.set(item.link, item.linkType);
     }
     const rowEntity = this.isRustEnum(spec, model.specName);
     return {
@@ -74,7 +74,7 @@ class RustRepositoryGenerators extends RepositoryGenerator {
       hasEnrichments: enrichments.length === 0 ? undefined : {},
       hasLinked: model.enrichments.some((item) => item.kind === "linked" || item.kind === "graph") ? {} : undefined,
       hasTree: model.enrichments.some((item) => item.kind === "tree") ? {} : undefined,
-      hasGraph: model.enrichments.some((item) => item.kind === "graph") ? {} : undefined,
+      hasGraph: model.enrichments.some((item) => item.kind === "graph" || item.kind === "linked") ? {} : undefined,
       ...this.writeOf(model, casing),
       hasSelfVia: model.enrichments.some((item) => isSelfVia(item, model.specName)) ? {} : undefined,
       setup: enrichments.length === 0 ? undefined : {},
