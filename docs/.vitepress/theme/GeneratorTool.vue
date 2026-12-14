@@ -123,9 +123,13 @@ const generated = computed(() =>
 onMounted(async () => {
   try {
     const href = withBase("/generator.js");
-    const source = await fetch(href, { cache: "no-store" }).then((response) => {
+    const source = await fetch(href, { cache: "no-store" }).then(async (response) => {
       if (!response.ok) throw new Error(`failed to load generator.js (${response.status})`);
-      return response.text();
+      const text = await response.text();
+      if (text.trimStart().startsWith("<")) {
+        throw new Error("generator.js was HTML");
+      }
+      return text;
     });
     const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
     try {

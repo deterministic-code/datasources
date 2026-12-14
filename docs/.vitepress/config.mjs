@@ -1,9 +1,10 @@
-import { readFileSync, utimesSync } from "node:fs";
+import { copyFileSync, readFileSync, utimesSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
 import { dialectsVitePlugin, transformDialects } from "../../scripts/dialects.mjs";
+import { ensureGeneratorBundle, generatorFile, sendGenerator } from "../../scripts/docs-generator-asset.mjs";
 import { viewSourceMiddleware } from "../../scripts/view-source.mjs";
 import { nestSidebar, parseToc, sidebarTitle } from "../../scripts/toc.mjs";
 import { fontSizeBoot } from "./theme/fontSize.js";
@@ -46,6 +47,18 @@ const redirects = {
   "/sections/enriched-repository": "/sections/readonly-repository",
 };
 
+const bundleGenerator = () => ({
+  name: "bundle-docs-generator",
+  enforce: "pre",
+  buildStart: ensureGeneratorBundle,
+  configureServer(server) {
+    server.middlewares.use(sendGenerator);
+  },
+  configurePreviewServer(server) {
+    server.middlewares.use(sendGenerator);
+  },
+});
+
 const watchToc = () => ({
   name: "watch-toc",
   configureServer(server) {
@@ -71,6 +84,9 @@ const watchToc = () => ({
 });
 
 export default withMermaid(defineConfig({
+  buildEnd(site) {
+    copyFileSync(generatorFile, join(site.outDir, "generator.js"));
+  },
   title: "Datasources",
   description: "Data-access and object-relational mapper with parity across languages and providers.",
   base: docsBase ?? "/",
@@ -93,7 +109,7 @@ export default withMermaid(defineConfig({
   },
   vite: {
     server: { port: 5174 },
-    plugins: [dialectsVitePlugin(), watchToc()],
+    plugins: [bundleGenerator(), dialectsVitePlugin(), watchToc()],
     optimizeDeps: {
       include: ["mermaid", "fastdom"],
     },
