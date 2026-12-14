@@ -20,6 +20,8 @@ const rustContents = async (dir) => {
     crateModTmpl: await readFile(join(dir, "crate_mod.rs.tmpl"), "utf8"),
     schemaObjectsTmpl: await readFile(join(dir, "schema_objects.rs.tmpl"), "utf8"),
     serviceTmpl: await readFile(join(dir, "service.rs.tmpl"), "utf8"),
+    schemaTmpl: await readFile(join(dir, "schema.rs.tmpl"), "utf8"),
+    schemaModTmpl: await readFile(join(dir, "schema_mod.rs.tmpl"), "utf8"),
   };
 };
 
@@ -28,12 +30,14 @@ const templateLoaders = {
     repositoryTmpl: await readFile(join(dir, "repository.cs.tmpl"), "utf8"),
     registryTmpl: await readFile(join(dir, "registry.cs.tmpl"), "utf8"),
     serviceTmpl: await readFile(join(dir, "service.cs.tmpl"), "utf8"),
+    schemaTmpl: await readFile(join(dir, "schema.cs.tmpl"), "utf8"),
   }),
   rust: rustContents,
   typescript: async (dir) => ({
     repositoryTmpl: await readFile(join(dir, "repository.ts.tmpl"), "utf8"),
     registryTmpl: await readFile(join(dir, "registry.ts.tmpl"), "utf8"),
     serviceTmpl: await readFile(join(dir, "service.ts.tmpl"), "utf8"),
+    schemaTmpl: await readFile(join(dir, "schema.ts.tmpl"), "utf8"),
   }),
 };
 
