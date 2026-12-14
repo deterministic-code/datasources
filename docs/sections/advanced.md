@@ -10,6 +10,7 @@ Strategies that fill related fields on read and write nested rows or bulk lists.
 - [DefaultReadonlyEnrichmentStrategy](./default-readonly-enrichment-strategy.md) — chunked `IN` for lookups, lists, and dictionaries; per-parent linked fills
 - [HashsetOptimizedReadonlyEnrichmentStrategy](./hashset-optimized-readonly-enrichment-strategy.md) — one `IN` query for the key set
 - [NestedToObjectEnrichmentStrategy](./nested-to-object-enrichment-strategy.md) — collapses join rows
+- [FlatToNestedEnrichmentStrategy](./flat-to-nested-enrichment-strategy.md) — parent-rooted join, then nested children
 - [IWriteEnrichmentStrategy](./i-write-enrichment-strategy.md) — writes nested rows with the parent
 - [DefaultWriteEnrichmentStrategy](./default-write-enrichment-strategy.md) — cascade delete and replace-sync, with an optional transaction
 - [LazyWriteEnrichmentStrategy](./lazy-write-enrichment-strategy.md) — skips a null list on create and update

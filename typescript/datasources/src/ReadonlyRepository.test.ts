@@ -5,7 +5,16 @@ import type { Cells } from "./converters/Value.ts";
 import { TypeConverter } from "./converters/TypeConverter.ts";
 import { DefaultReadonlyEnrichmentStrategy } from "./DefaultReadonlyEnrichmentStrategy.ts";
 import { NestedToObjectEnrichmentStrategy } from "./NestedToObjectEnrichmentStrategy.ts";
+import { FlatToNestedEnrichmentStrategy } from "./FlatToNestedEnrichmentStrategy.ts";
 import { HashsetOptimizedReadonlyEnrichmentStrategy } from "./HashsetOptimizedReadonlyEnrichmentStrategy.ts";
+import { FlatToNestedMapper } from "./mappers/FlatToNestedMapper.ts";
+import { Native } from "./statements/Native.ts";
+import { CommandMiddlewareHost } from "./CommandMiddlewareHost.ts";
+import { Response } from "./Response.ts";
+import type { ICommand } from "./ICommand.ts";
+import type { Parameter } from "./Parameter.ts";
+import type { IReader } from "./IReader.ts";
+import type { Row } from "./Row.ts";
 import { ReadonlyRepository } from "./ReadonlyRepository.ts";
 import { RepositoryTreeNode } from "./RepositoryTreeNode.ts";
 import { ChangeCasingMapper } from "./mappers/ChangeCasingMapper.ts";
@@ -326,6 +335,64 @@ describe("ReadonlyRepository", () => {
     expect(items.map((item) => item.TypeName)).toEqual(["person", "org"]);
   });
 
+  it("flat to nested fills lists and readSingle is enriched", async () => {
+    const connection = new MockConnection();
+    const command = new QueueCommand(connection, [{ Id: 1 }], joinRows());
+    connection.command = command;
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    parentsRepo.addEnriched(
+      { destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" },
+      childrenRepo,
+      new FlatToNestedEnrichmentStrategy(parentsRepo),
+    );
+    const item = await parentsRepo.readSingle();
+    expect(item?.Children.map((child) => child.Label)).toEqual(["a", "b"]);
+    expect(command.texts[1]?.toUpperCase()).toContain("JOIN");
+    expect(command.texts[1]).toContain("Parent");
+  });
+
+  it("fills lists with injected mapper", async () => {
+    const connection = new MockConnection();
+    const command = new QueueCommand(connection, [{ Id: 1 }], joinRows());
+    connection.command = command;
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    const nested = new FlatToNestedMapper<Parent>({
+      key: "Id",
+      fields: {
+        Id: "Id",
+        Children: { key: "ChildId", fields: { Id: "ChildId", Label: "Label" } },
+      },
+    });
+    parentsRepo.addEnriched(
+      { destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" },
+      childrenRepo,
+      new FlatToNestedEnrichmentStrategy(parentsRepo, {
+        map: (rows) => nested.map(rows),
+        reverseMap: () => {
+          throw new Error();
+        },
+      }),
+    );
+    const item = await parentsRepo.readSingle();
+    expect(item?.Children.map((child) => child.Label)).toEqual(["a", "b"]);
+  });
+
+  it("skips query when parents have no keys", async () => {
+    const connection = new MockConnection();
+    const command = new QueueCommand(connection);
+    connection.command = command;
+    const parentsRepo = repo(Parent, connection);
+    const childrenRepo = repo(Child, connection);
+    await new FlatToNestedEnrichmentStrategy(parentsRepo).apply(
+      childrenRepo,
+      { destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" },
+      [],
+    );
+    expect(command.texts).toEqual([]);
+  });
+
     it("lookup key comes from renamed row", async () => {
     const admin: Seed = { name: "admin" };
     const typesConnection = await setup([admin]);
@@ -404,3 +471,34 @@ describe("ReadonlyRepository", () => {
     );
   });
 });
+
+const joinRows = (): Row[] => [
+  { Id: 1, ChildId: 10, ParentId: 1, Label: "a" },
+  { Id: 1, ChildId: 11, ParentId: 1, Label: "b" },
+];
+
+class QueueCommand extends CommandMiddlewareHost implements ICommand {
+  texts: string[] = [];
+  private readonly batches: Row[][];
+
+  constructor(
+    readonly connection: MockConnection,
+    ...batches: Row[][]
+  ) {
+    super();
+    this.batches = batches;
+  }
+
+  executeReaderNative = async (text: Native, _parameters?: Parameter[]): Promise<IReader<Cells>> => {
+    this.texts.push(text.text);
+    return new MockReader(this.batches.shift() ?? []);
+  };
+
+  executeNative = async (_text: Native, _parameters?: Parameter[]): Promise<Response> => new Response(null, 0);
+
+  executeReader = (text: string, parameters?: Parameter[]): Promise<IReader<Cells>> =>
+    this.executeReaderNative(new Native(text), parameters);
+
+  execute = (text: string, parameters?: Parameter[]): Promise<Response> =>
+    this.executeNative(new Native(text), parameters);
+}

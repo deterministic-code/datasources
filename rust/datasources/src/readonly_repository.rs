@@ -240,6 +240,10 @@ impl<T: Entity> IReadonlyRepository<T> for ReadonlyRepository<T> {
             .map(|converter| converter.fields.keys().cloned().collect())
             .unwrap_or_default()
     }
+
+    fn table(&self) -> String {
+        self.read.table().to_string()
+    }
 }
 
 impl<T: Entity> ReadonlyRepository<T> {

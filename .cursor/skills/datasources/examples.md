@@ -583,6 +583,13 @@ Find the closest title. Open that language's snippet. Topic files already includ
   - `docs/examples/collapse-join-rows/readonly_repository.fills_roles_from_a_join.rust`
   - `docs/examples/collapse-join-rows/ReadonlyRepository.test.collapses-join-rows.typescript`
 
+## FlatToNestedEnrichmentStrategy
+
+- Fill lists from a parent join
+  - `docs/examples/fill-lists-from-a-parent-join/ReadonlyRepositoryTests.FlatToNestedFillsListsAndReadSingleIsEnriched.csharp`
+  - `docs/examples/fill-lists-from-a-parent-join/flat_to_nested_enrichment_strategy.fills_lists_and_read_single_is_enriched.rust`
+  - `docs/examples/fill-lists-from-a-parent-join/ReadonlyRepository.test.flat-to-nested-fills-lists-and-readsingle-is-enriched.typescript`
+
 ## IWriteEnrichmentStrategy
 
 - Roll back a bulk update

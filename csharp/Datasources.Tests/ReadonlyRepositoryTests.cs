@@ -231,6 +231,55 @@ public class ReadonlyRepositoryTests
     }
 
     [Fact]
+    public async Task FlatToNestedFillsListsAndReadSingleIsEnriched()
+    {
+        var connection = new MockConnection { Provider = "memory" };
+        var command = new QueueCommand(connection, [new Row { ["Id"] = 1L }], JoinRows());
+        connection.Command = command;
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        parentsRepo.AddEnriched(
+            new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List),
+            childrenRepo,
+            new FlatToNestedEnrichmentStrategy<Parent>(parentsRepo));
+        var item = await parentsRepo.ReadSingle();
+        Assert.Equal(["a", "b"], item!.Children.Select(child => child.Label));
+        Assert.Contains("JOIN", command.Texts[1], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Parent", command.Texts[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FlatToNestedFillsListsWithInjectedMapper()
+    {
+        var connection = new MockConnection { Provider = "memory" };
+        var command = new QueueCommand(connection, [new Row { ["Id"] = 1L }], JoinRows());
+        connection.Command = command;
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        parentsRepo.AddEnriched(
+            new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List),
+            childrenRepo,
+            new FlatToNestedEnrichmentStrategy<Parent>(parentsRepo, new NestedParentMapper()));
+        var item = await parentsRepo.ReadSingle();
+        Assert.Equal(["a", "b"], item!.Children.Select(child => child.Label));
+    }
+
+    [Fact]
+    public async Task FlatToNestedSkipsQueryWhenParentsHaveNoKeys()
+    {
+        var connection = new MockConnection { Provider = "memory" };
+        var command = new QueueCommand(connection);
+        connection.Command = command;
+        var parentsRepo = Open<Parent>(connection);
+        var childrenRepo = Open<Child>(connection);
+        await new FlatToNestedEnrichmentStrategy<Parent>(parentsRepo).Apply(
+            childrenRepo,
+            new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List),
+            []);
+        Assert.Empty(command.Texts);
+    }
+
+    [Fact]
     public async Task LookupKeyComesFromRenamedRow()
     {
         var admin = new Row { ["name"] = "admin" };
@@ -292,4 +341,73 @@ public class ReadonlyRepositoryTests
     }
 
     static long Id(Row row) => ((Value.Int)row["id"]).Item;
+
+    static Row[] JoinRows() =>
+    [
+        new()
+        {
+            ["Id"] = 1L,
+            ["ChildId"] = 10L,
+            ["ParentId"] = 1L,
+            ["Label"] = "a",
+        },
+        new()
+        {
+            ["Id"] = 1L,
+            ["ChildId"] = 11L,
+            ["ParentId"] = 1L,
+            ["Label"] = "b",
+        },
+    ];
+
+    sealed class NestedParentMapper : IMapper<IEnumerable<Row>, IReadOnlyList<Parent>>
+    {
+        readonly FlatToNestedMapper nested = new(new TypeMap
+        {
+            Key = "Id",
+            Fields = new Dictionary<string, TypeMapField>
+            {
+                ["Id"] = "Id",
+                ["Children"] = new TypeMapGroup
+                {
+                    Key = "ChildId",
+                    Fields = new Dictionary<string, TypeMapField>
+                    {
+                        ["Id"] = "ChildId",
+                        ["Label"] = "Label",
+                    },
+                },
+            },
+        });
+        readonly MappedValueMapper<Parent> values = new();
+
+        public IReadOnlyList<Parent> Map(IEnumerable<Row> rows) =>
+            [.. nested.Map(rows).Select(values.Map)];
+
+        public IEnumerable<Row> ReverseMap(IReadOnlyList<Parent> value) =>
+            throw new InvalidOperationException();
+    }
+
+    sealed class QueueCommand : CommandMiddlewareHost, ICommand
+    {
+        readonly Queue<IReadOnlyList<Row>> batches;
+        public IConnection Connection { get; }
+        public List<string> Texts { get; } = [];
+
+        public QueueCommand(IConnection connection, params IReadOnlyList<Row>[] batches)
+        {
+            Connection = connection;
+            this.batches = new(batches);
+        }
+
+        public Task<IReader<Row>> ExecuteReader(Native text, IReadOnlyList<Parameter>? parameters = null)
+        {
+            Texts.Add(text.Text);
+            return Task.FromResult<IReader<Row>>(
+                new MockReader<Row>(batches.Count > 0 ? batches.Dequeue() : []));
+        }
+
+        public Task<Response> Execute(Native text, IReadOnlyList<Parameter>? parameters = null) =>
+            Task.FromResult(new Response(Value.Null.Instance, 0));
+    }
 }

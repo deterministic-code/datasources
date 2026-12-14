@@ -216,6 +216,10 @@ pages:
     title: NestedToObjectEnrichmentStrategy
     group: Code Reference
     parent: Enrichment
+  - path: sections/flat-to-nested-enrichment-strategy.md
+    title: FlatToNestedEnrichmentStrategy
+    group: Code Reference
+    parent: Enrichment
   - path: sections/i-write-enrichment-strategy.md
     title: IWriteEnrichmentStrategy
     group: Code Reference

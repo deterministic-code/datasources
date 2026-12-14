@@ -1,0 +1,10 @@
+var connection = new MockConnection { Provider = "memory" };
+var command = new QueueCommand(connection, [new Row { ["Id"] = 1L }], JoinRows());
+connection.Command = command;
+var parentsRepo = Open<Parent>(connection);
+var childrenRepo = Open<Child>(connection);
+parentsRepo.AddEnriched(
+    new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List),
+    childrenRepo,
+    new FlatToNestedEnrichmentStrategy<Parent>(parentsRepo));
+var item = await parentsRepo.ReadSingle();

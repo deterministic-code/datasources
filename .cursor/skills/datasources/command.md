@@ -1674,7 +1674,7 @@ CREATE TABLE users (id int, username string, email string, contact_name1 string,
 
 ### Fill an output parameter
 
-#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L316-L328)
+#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L343-L355)
 
 ```csharp
 await command.Execute(Native.N("""

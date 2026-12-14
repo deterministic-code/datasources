@@ -74,6 +74,7 @@ mod lazy_write_enrichment_strategy;
 pub mod mappers;
 pub mod mocks;
 mod nested_to_object_enrichment_strategy;
+mod flat_to_nested_enrichment_strategy;
 mod parameter;
 mod parameter_direction;
 mod parameters_to_map;
@@ -203,6 +204,7 @@ pub use mocks::{
     MockSelectStatement, MockTransaction, MockWhere,
 };
 pub use nested_to_object_enrichment_strategy::NestedToObjectEnrichmentStrategy;
+pub use flat_to_nested_enrichment_strategy::FlatToNestedEnrichmentStrategy;
 pub use tree_create_enrichment_strategy::TreeCreateEnrichmentStrategy;
 pub use tree_readonly_enrichment_strategy::TreeReadonlyEnrichmentStrategy;
 pub use parameter::Parameter;
