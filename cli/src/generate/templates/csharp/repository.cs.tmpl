@@ -128,12 +128,7 @@ public sealed class {{className}} : {{#readonly}}ReadonlyRepository{{/readonly}}
         CreateProperties = [{{#createProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/createProperties}}],
         UpdateProperties = [{{#updateProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/updateProperties}}],
 {{/readonly}}
-        Schema = new(new Dictionary<string, SchemaColumn>
-        {
-{{#schema}}
-            ["{{name}}"] = new("{{type}}", {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, true{{/isId}}),
-{{/schema}}
-        }),
+        Schema = {{schemaClass}}.Value,
     };
 {{/builder}}
 {{#builder}}
@@ -157,12 +152,7 @@ public sealed class {{className}} : {{#readonly}}ReadonlyRepository{{/readonly}}
                 CreateProperties = [{{#createProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/createProperties}}],
                 UpdateProperties = [{{#updateProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/updateProperties}}],
 {{/readonly}}
-                Schema = new(new Dictionary<string, SchemaColumn>
-                {
-{{#schema}}
-                    ["{{name}}"] = new("{{type}}", {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, true{{/isId}}),
-{{/schema}}
-                }),
+                Schema = {{schemaClass}}.Value,
             })
 {{#dialects}}
             .Add("{{engine}}", new()
@@ -183,12 +173,7 @@ public sealed class {{className}} : {{#readonly}}ReadonlyRepository{{/readonly}}
                 CreateProperties = [{{#createProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/createProperties}}],
                 UpdateProperties = [{{#updateProperties}}{{#comma}}, {{/comma}}"{{name}}"{{/updateProperties}}],
 {{/readonly}}
-                Schema = new(new Dictionary<string, SchemaColumn>
-                {
-{{#schema}}
-                    ["{{name}}"] = new("{{type}}", {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, true{{/isId}}),
-{{/schema}}
-                }),
+                Schema = {{schemaClass}}.Value,
             })
 {{/dialects}}
             .For(connection);

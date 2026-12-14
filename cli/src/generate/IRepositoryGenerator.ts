@@ -11,6 +11,11 @@ export type IRepositoryGenerator = {
     settings: Record<string, string>,
     spec: IDeterministic,
   ): GenerateEntry[];
+  generateSchema(
+    models: RepositoryModel[],
+    settings: Record<string, string>,
+    spec: IDeterministic,
+  ): GenerateEntry[];
   types: {
     datasource: (ctx: GenerateContext) => Promise<GenerateEntry[]>;
     views: (ctx: GenerateContext) => Promise<GenerateEntry[]>;

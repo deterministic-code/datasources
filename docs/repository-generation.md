@@ -1,6 +1,6 @@
 # Repository Generation
 
-`generate all` reads a Types Specification and writes the types, the repositories, CRUD services from `services.yaml`, and SQL for one language. `setup` and `generate` wire the generated registry so {{Datasource.Default|Datasource.default|default()}} binds each plural name.
+`generate all` reads a Types Specification and writes the types, the schema maps, the repositories, CRUD services from `services.yaml`, and SQL for one language. `setup` and `generate` wire the generated registry so {{Datasource.Default|Datasource.default|default()}} binds each plural name.
 
 See [Generate](./cli.md#generate) for flags and output paths. A `services.yaml` `crud_service` names methods with the [CRUD service methods](./crud-service-methods.md) grammar.
 
@@ -64,12 +64,13 @@ Each entry is a type name (a `datasource_type`, or a `view_type` bound to one) a
 | Value | Not generated |
 | --- | --- |
 | `types` | the type struct/class |
-| `repositories` | the repository and its registry entry, including tree, graph, and dictionary repositories over it; its services |
+| `schema` | the generated `Schema` map |
+| `repositories` | the repository and its registry entry, including tree, graph, and dictionary repositories over it; its services; its schema |
 | `services` | `crud_service` entries bound to it |
 | `datasource` | its table, indexes, and seed rows in the SQL migrations |
 | `all` | all of the above |
 
-An unknown type or value, or a malformed file, fails generate. `types` without `repositories` for the same name fails. A kept type must not have a field of an ignored type, a kept repository must not embed a skipped repository, and a kept table must not have a foreign key to a skipped table. Those errors name both sides. A parent and child that are both ignored succeed.
+An unknown type or value, or a malformed file, fails generate. `types` without `repositories` for the same name fails. `schema` without `repositories` for the same name fails. Ignoring `repositories` also ignores `schema`. A kept type must not have a field of an ignored type, a kept repository must not embed a skipped repository, and a kept table must not have a foreign key to a skipped table. Those errors name both sides. A parent and child that are both ignored succeed.
 
 `services.yaml` stays whole. A `crud_service` bound to an ignored type is skipped and logged.
 

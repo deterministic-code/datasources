@@ -1,0 +1,7 @@
+import { Schema } from "@deterministic-code/datasources";
+
+export const {{schemaIdent}} = new Schema({
+{{#schema}}
+  {{name}}: { type: "{{type}}", nullable: {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, hasDefault: {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, isId: true{{/isId}} },
+{{/schema}}
+});

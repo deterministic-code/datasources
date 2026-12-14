@@ -58,6 +58,21 @@ const withProviderWrites = async (
       }));
 };
 
+const planned = async (request: GenerateRequest) => {
+  const language = await languageOf(request.dialect);
+  const spec = await DeterministicParser(request.reader).parse(request.settings);
+  const typeOptions = await typeOptionsOf(request.reader);
+  const ignore = await ignoreListOf(request.reader, spec);
+  const models = planRepositories(spec, request.dialect, request.settings, typeOptions, ignore.repositories);
+  return {
+    language,
+    spec,
+    ignore,
+    casing: createCasingStrategy(request.dialect, request.settings),
+    models: await withProviderWrites(request, models, typeOptions, ignore.repositories),
+  };
+};
+
 export const deterministic: CodeGenerationProvider = {
   name: "deterministic",
   generateTypes: async (request) => {
@@ -75,13 +90,28 @@ export const deterministic: CodeGenerationProvider = {
       request.dialect,
     );
   },
+  generateSchema: async (request) => {
+    const { language, models, spec, ignore, casing } = await planned(request);
+    const generatedSpec = {
+      ...spec,
+      types: spec.types.filter((type) => !ignore.types.has(type.name)),
+      expandedTypes: spec.expandedTypes.filter((type) => !ignore.types.has(type.name)),
+    };
+    return remap(
+      place(
+        caseDirectories("schemas", casing),
+        language.generateSchema(
+          models.filter((model) => !ignore.schema.has(model.specName)),
+          request.settings,
+          generatedSpec,
+        ),
+      ),
+      request.settings,
+      request.dialect,
+    );
+  },
   generateRepositories: async (request) => {
-    const language = await languageOf(request.dialect);
-    const spec = await DeterministicParser(request.reader).parse(request.settings);
-    const typeOptions = await typeOptionsOf(request.reader);
-    const ignore = await ignoreListOf(request.reader, spec);
-    const models = planRepositories(spec, request.dialect, request.settings, typeOptions, ignore.repositories);
-    const casing = createCasingStrategy(request.dialect, request.settings);
+    const { language, models, spec, ignore, casing } = await planned(request);
     const paths = new Paths();
     const generatedSpec = {
       ...spec,
@@ -91,11 +121,7 @@ export const deterministic: CodeGenerationProvider = {
     return remap(
       place(
         caseDirectories(paths.repositoriesDir(), casing),
-        language.generate(
-          await withProviderWrites(request, models, typeOptions, ignore.repositories),
-          request.settings,
-          generatedSpec,
-        ),
+        language.generate(models, request.settings, generatedSpec),
       ),
       request.settings,
       request.dialect,

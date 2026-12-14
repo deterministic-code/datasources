@@ -1,0 +1,11 @@
+using Datasources;
+
+public static class {{schemaClass}}
+{
+    public static Schema Value => new(new Dictionary<string, SchemaColumn>
+    {
+{{#schema}}
+        ["{{name}}"] = new("{{type}}", {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}{{#isId}}, true{{/isId}}),
+{{/schema}}
+    });
+}

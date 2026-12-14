@@ -59,6 +59,7 @@ describe("parseIgnoreList", () => {
     expect([...listed.datasource].sort()).toEqual(["contact", "note", "note_tree"]);
     expect([...listed.services].sort()).toEqual(["contact", "note", "note_tree"]);
     expect(listed.types.has("contact")).toBe(true);
+    expect(listed.schema.has("contact")).toBe(true);
     expect(listed.repositories.has("contact")).toBe(true);
     expect(listed.types.has("note")).toBe(false);
     expect(listed.repositories.has("note_tree")).toBe(false);
@@ -85,6 +86,21 @@ describe("parseIgnoreList", () => {
     expect(() => parseIgnoreList("ignore-types:\n  - note: types\n", spec)).toThrow(
       "note: types ignored while repositories is kept",
     );
+  });
+
+  it("rejects schema ignored while repositories is kept", async () => {
+    const spec = await specOf();
+    expect(() => parseIgnoreList("ignore-types:\n  - note: schema\n", spec)).toThrow(
+      "note: schema ignored while repositories is kept",
+    );
+  });
+
+  it("ignores schema when repositories is ignored", async () => {
+    const spec = await specOf();
+    const listed = parseIgnoreList("ignore-types:\n  - note: repositories\n", spec);
+    expect(listed.repositories.has("note")).toBe(true);
+    expect(listed.schema.has("note")).toBe(true);
+    expect(listed.schema.has("note_tree")).toBe(true);
   });
 
   it("treats a null document and a missing ignore-types key as empty", async () => {

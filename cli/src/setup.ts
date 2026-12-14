@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { isProvider, providers, requireProviders, type Ecosystem, type Provider } from "./catalog.ts";
-import { addCommands, removeCommands, type Proc } from "./commands.ts";
+import { addCommands, dropLocalCargoPathSpecs, dropLocalNpmFileSpecs, removeCommands, type Proc } from "./commands.ts";
 import { requireDatasourcesRepo } from "./localRepo.ts";
 import { csharpTarget, detect, isEcosystem, requireProjects, setupLanguages } from "./detect.ts";
 import {
@@ -108,6 +108,7 @@ export const envFromAnswers = (answers: SetupAnswers): EnvMap => {
 };
 
 export const applySetup = async (flags: Flags, deps: Deps, requested: string[]): Promise<void> => {
+  if (flags.local) await dropConflictingLocalNpmFileSpecs(flags, deps);
   const entries = await deps.fs.readdir(flags.cwd);
   const found = detect(entries);
   const existing = {
@@ -159,6 +160,7 @@ export const applyAddRemove = async (
   add: Provider[],
   remove: Provider[],
 ): Promise<void> => {
+  if (flags.local) await dropConflictingLocalNpmFileSpecs(flags, deps);
   const entries = await deps.fs.readdir(flags.cwd);
   const found = detect(entries);
   const languages = setupLanguages(found, flags.languages, await npmHasDatasources(deps.fs, flags.cwd));
@@ -239,6 +241,30 @@ const applyMigrateInit = async (
 const npmHasDatasources = async (fs: Fs, cwd: string): Promise<boolean> => {
   const text = await optional(fs, join(cwd, "package.json"));
   return text !== undefined && hasDatasourcesNpm(JSON.parse(text) as NpmManifest);
+};
+
+const dropConflictingLocalNpmFileSpecs = async (flags: Flags, deps: Deps): Promise<void> => {
+  const path = join(flags.cwd, "package.json");
+  const text = await optional(deps.fs, path);
+  if (text !== undefined) {
+    const manifest = JSON.parse(text) as NpmManifest;
+    if (dropLocalNpmFileSpecs(manifest) && !flags.dryRun) {
+      deps.log(path);
+      await deps.fs.writeFile(path, `${JSON.stringify(manifest, null, 2)}\n`);
+      const lock = join(flags.cwd, "package-lock.json");
+      if ((await optional(deps.fs, lock)) !== undefined) await deps.fs.unlink(lock);
+    }
+  }
+  const cargoPath = join(flags.cwd, "Cargo.toml");
+  const cargo = await optional(deps.fs, cargoPath);
+  if (cargo === undefined) return;
+  const next = dropLocalCargoPathSpecs(cargo);
+  if (next === cargo) return;
+  deps.log(cargoPath);
+  if (flags.dryRun) return;
+  await deps.fs.writeFile(cargoPath, next);
+  const cargoLock = join(flags.cwd, "Cargo.lock");
+  if ((await optional(deps.fs, cargoLock)) !== undefined) await deps.fs.unlink(cargoLock);
 };
 
 const npmProject = `${JSON.stringify({ private: true }, null, 2)}\n`;

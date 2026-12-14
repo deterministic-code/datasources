@@ -153,8 +153,9 @@ const generateCrate = async (
   const crateDir = join(crateRoot, `${process.hrtime.bigint()}`);
   const request = requestOf(files, settings);
   const types = await deterministic.generateTypes(request);
+  const schema = typesOnly ? [] : await deterministic.generateSchema(request);
   const repos = typesOnly ? [] : await deterministic.generateRepositories(request);
-  const texts = writeCrate(crateDir, [...types, ...repos], typesOnly);
+  const texts = writeCrate(crateDir, [...types, ...schema, ...repos], typesOnly);
   await cargoCheck(crateDir);
   return { texts, crateDir };
 };
@@ -483,7 +484,8 @@ async fn three_arg_dyn(
   it("file names snake", async () => {
     const texts = await generate(yaml(entity("contact", idName())), { "languages.rust.casing.file_names": "snake" });
     expect(texts["repositories/contacts_repository.rs"]).toBeDefined();
-    expect(textOf(texts, "mod.rs")).toContain("pub mod contacts_repository;");
+    expect(textOf(texts, "repositories/mod.rs")).toContain("pub mod contacts_repository;");
+    expect(textOf(texts, "schemas/mod.rs")).toContain("pub use contact_schema::contact_schema;");
   });
 
   it("file names kebab", async () => {

@@ -11,10 +11,24 @@ import { convertCacheExpr, type CacheCell } from "./cacheLookup.ts";
 import { dialectsOf, isGraph, isLinked, isSelfVia, type RepositoryModel } from "./RepositoryModel.ts";
 import { RepositoryGenerator } from "./RepositoryGenerator.ts";
 import { caseDirectories } from "./casing.ts";
-import { crateModTmpl, modTmpl, registryTmpl, repositoryTmpl, schemaObjectsTmpl } from "./templates/rust.ts";
+import { crateModTmpl, modTmpl, registryTmpl, repositoryTmpl, schemaObjectsTmpl, schemaTmpl, schemaModTmpl } from "./templates/rust.ts";
 
 class RustRepositoryGenerators extends RepositoryGenerator {
   readonly types = { datasource, views };
+
+  generateSchema(models: RepositoryModel[], settings: Record<string, string>, _spec: IDeterministic): GenerateEntry[] {
+    const casing = createCasingStrategy("rust", settings);
+    const mods = models.map((model) => ({
+      ...this.mod(this.schemaFile(model.specName, casing)),
+      schemaFn: this.schemaFnName(model.specName, casing),
+    }));
+    return [
+      ...models.map((model) =>
+        content(`${this.schemaFile(model.specName, casing)}.rs`, fill(schemaTmpl, this.schemaOf(model, casing))),
+      ),
+      content("mod.rs", fill(schemaModTmpl, { mods, allowNonSnakeCase: this.allowNonSnakeCase(mods) })),
+    ];
+  }
 
   generate(models: RepositoryModel[], settings: Record<string, string>, spec: IDeterministic): GenerateEntry[] {
     const casing = createCasingStrategy("rust", settings);
@@ -80,6 +94,7 @@ class RustRepositoryGenerators extends RepositoryGenerator {
       setup: enrichments.length === 0 ? undefined : {},
       builder: dialects.length === 0 ? undefined : { dialects },
       schema: this.schemaBag(model.schema),
+      ...this.schemaOf(model, casing),
       readonlyChildren: [...vias].map(([specName]) => ({
         field: child.find((item) => item.specName === specName)?.field,
         module: this.ident(this.repositoryFile(specName, casing)),

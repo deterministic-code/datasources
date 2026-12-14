@@ -31,8 +31,42 @@ export const languageOf = async (dialect: string): Promise<IRepositoryGenerator>
 
 export abstract class RepositoryGenerator implements IRepositoryGenerator {
   abstract generate(models: RepositoryModel[], settings: Record<string, string>, spec: IDeterministic): GenerateEntry[];
+  abstract generateSchema(
+    models: RepositoryModel[],
+    settings: Record<string, string>,
+    spec: IDeterministic,
+  ): GenerateEntry[];
   abstract readonly types: IRepositoryGenerator["types"];
   protected readonly paths = new Paths();
+
+  protected schemaStem(specName: string): string {
+    return `${specName}_schema`;
+  }
+
+  protected schemaFile(specName: string, casing: ICasingStrategy): string {
+    return casing.convertFileName(this.schemaStem(specName));
+  }
+
+  protected schemaTypeName(specName: string, casing: ICasingStrategy): string {
+    return casing.convertTypes(this.schemaStem(specName));
+  }
+
+  protected schemaFnName(specName: string, casing: ICasingStrategy): string {
+    return casing.convertFields(this.schemaStem(specName));
+  }
+
+  protected schemaImport(specName: string, casing: ICasingStrategy): string {
+    return `../${caseDirectories("schemas", casing)}/${this.schemaFile(specName, casing)}`;
+  }
+
+  protected schemaOf(model: RepositoryModel, casing: ICasingStrategy): Record<string, unknown> {
+    return {
+      schemaClass: this.schemaTypeName(model.specName, casing),
+      schemaIdent: this.schemaFnName(model.specName, casing),
+      schemaFn: this.schemaFnName(model.specName, casing),
+      schema: this.schemaBag(model.schema),
+    };
+  }
 
   typesPrefix = (casing: ICasingStrategy, kind: TypeKind): string =>
     caseDirectories(this.paths.typesDir(kind), casing);

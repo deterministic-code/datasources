@@ -165,12 +165,14 @@ describe("ignore.yaml generate", () => {
     const files = filesOf("ignore-types:\n  - note: all\n");
     for (const dialect of ["csharp", "typescript", "rust"] as const) {
       const types = await deterministic.generateTypes(request(dialect, files));
+      const schema = await deterministic.generateSchema(request(dialect, files));
       const repos = await deterministic.generateRepositories(request(dialect, files));
       const services = await deterministic.generateServices(request(dialect, files));
       const sql = (await deterministic.generateDatasource(request(dialect, files)))
         .map((entry) => entry.contents ?? "")
         .join("\n");
       expect(has(types, /note\.(ts|cs|rs)$/i)).toBe(false);
+      expect(has(schema, /noteSchema\.(ts|cs)$|note_schema\.rs$/i)).toBe(false);
       expect(has(repos, /notesRepository\.(ts|cs|rs)$/i)).toBe(false);
       expect(has(services, /notesService/i)).toBe(false);
       expect(has(types, /contact\.(ts|cs|rs)$/i)).toBe(true);

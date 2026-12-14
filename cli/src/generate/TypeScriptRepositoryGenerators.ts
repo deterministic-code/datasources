@@ -10,10 +10,17 @@ import { caseDirectories } from "./casing.ts";
 import { convertCacheExpr, type CacheCell } from "./cacheLookup.ts";
 import type { RepositoryModel } from "./RepositoryModel.ts";
 import { RepositoryGenerator } from "./RepositoryGenerator.ts";
-import { registryTmpl, repositoryTmpl } from "./templates/typescript.ts";
+import { registryTmpl, repositoryTmpl, schemaTmpl } from "./templates/typescript.ts";
 
 class TypeScriptRepositoryGenerators extends RepositoryGenerator {
   readonly types = { datasource, views };
+
+  generateSchema(models: RepositoryModel[], settings: Record<string, string>, _spec: IDeterministic): GenerateEntry[] {
+    const casing = createCasingStrategy("typescript", settings);
+    return models.map((model) =>
+      content(`${this.schemaFile(model.specName, casing)}.ts`, fill(schemaTmpl, this.schemaOf(model, casing))),
+    );
+  }
 
   generate(models: RepositoryModel[], settings: Record<string, string>, _spec: IDeterministic): GenerateEntry[] {
     const casing = createCasingStrategy("typescript", settings);
@@ -48,6 +55,8 @@ class TypeScriptRepositoryGenerators extends RepositoryGenerator {
       ...this.writeOf(model, casing),
       builder: dialects.length === 0 ? undefined : { dialects },
       schema: this.schemaBag(model.schema),
+      schemaImport: this.schemaImport(model.specName, casing),
+      ...this.schemaOf(model, casing),
       ...this.optionsOf(model),
     };
   }

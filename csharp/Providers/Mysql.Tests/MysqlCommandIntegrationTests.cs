@@ -62,6 +62,33 @@ public class MysqlCommandIntegrationTests
     }
 
     [Fact]
+    public async Task BatchCreateReadsInsertedIdsAcrossGo()
+    {
+        var url = Environment.GetEnvironmentVariable("MYSQL_URL");
+        if (string.IsNullOrEmpty(url)) return;
+        var isolated = await Isolate(url);
+        try
+        {
+            var conn = new MysqlConnection(new MysqlConnectionOptions { Url = isolated.Url });
+            await conn.Open();
+            var command = new MysqlCommand(conn);
+            await command.Execute(Native.N("CREATE TABLE items (id INTEGER PRIMARY KEY AUTO_INCREMENT, name TEXT)"));
+            var repo = new BulkCRUDRepository<Item>(
+                conn,
+                new CRUDRepositoryOptions<Item> { Ids = ["id"], Entity = "items" },
+                new BatchCommandIBulkWriteStrategy<Item>());
+            var items = new[] { new Item { name = "ada" }, new Item { name = "bea" } };
+            await repo.Create(items);
+            Assert.True(items[0].id > 0);
+            Assert.Equal(items[0].id + 1, items[1].id);
+        }
+        finally
+        {
+            await isolated.Cleanup();
+        }
+    }
+
+    [Fact]
     public async Task CreateThenChildInsertUsesTheParentId()
     {
         var url = Environment.GetEnvironmentVariable("MYSQL_URL");

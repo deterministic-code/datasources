@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { catalog, host, type Ecosystem, type Provider } from "./catalog.ts";
 import { csharpTarget } from "./detect.ts";
-import { hasCsharpProjectReference } from "./installed.ts";
+import { hasCsharpProjectReference, type NpmManifest } from "./installed.ts";
 import { sqlMigrateProviders } from "./migrateInit.ts";
 
 export type Proc = { command: string; args: string[] };
@@ -49,6 +49,31 @@ const generatorPkgs = [
   "@deterministic-code/generators-common",
   "@deterministic-code/deterministic-generators-common",
 ];
+
+const isLocalNpmFileSpec = (name: string): boolean =>
+  name === host.ts.core ||
+  name.startsWith("@deterministic-code/datasources-") ||
+  generatorPkgs.includes(name);
+
+export const dropLocalCargoPathSpecs = (toml: string): string =>
+  toml
+    .split("\n")
+    .filter((line) => !/^\s*datasources(?:-[a-z0-9]+)?\s*=\s*\{[^}]*\bpath\s*=/.test(line))
+    .join("\n");
+
+export const dropLocalNpmFileSpecs = (manifest: NpmManifest): boolean => {
+  let dropped = false;
+  for (const key of ["dependencies", "devDependencies"] as const) {
+    const deps = manifest[key];
+    if (deps === undefined) continue;
+    for (const name of Object.keys(deps)) {
+      if (!isLocalNpmFileSpec(name)) continue;
+      delete deps[name];
+      dropped = true;
+    }
+  }
+  return dropped;
+};
 
 const localPackages = (names: Provider[], generators: boolean): string[] => [
   "typescript/datasources",

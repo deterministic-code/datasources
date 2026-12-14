@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addCommands, removeCommands } from "./commands.ts";
+import { addCommands, dropLocalCargoPathSpecs, dropLocalNpmFileSpecs, removeCommands } from "./commands.ts";
 import { cliDatasourcesRepo } from "./localRepo.ts";
 
 describe("commands", () => {
@@ -204,5 +204,47 @@ describe("commands", () => {
       if (previous === undefined) delete process.env.DATASOURCES_TS_PREBUILT;
       else process.env.DATASOURCES_TS_PREBUILT = previous;
     }
+  });
+
+  it("drops existing file: datasources specs so --install-links can replace them", () => {
+    const manifest = {
+      dependencies: {
+        tsx: "*",
+        "@deterministic-code/datasources": "file:../../../typescript/datasources",
+        "@deterministic-code/datasources-sqlite": "file:../../../typescript/providers/sqlite",
+        "@deterministic-code/generators-common": "file:../../../node_modules/@deterministic-code/generators-common",
+      },
+      devDependencies: {
+        "@deterministic-code/datasources-mysql": "file:../../../typescript/providers/mysql",
+      },
+    };
+    expect(dropLocalNpmFileSpecs(manifest)).toBe(true);
+    expect(manifest).toEqual({
+      dependencies: { tsx: "*" },
+      devDependencies: {},
+    });
+    const versioned = {
+      dependencies: {
+        "@deterministic-code/generators-common": "^0.0.1",
+        "@deterministic-code/migraters": "^0.0.20",
+      },
+    };
+    expect(dropLocalNpmFileSpecs(versioned)).toBe(true);
+    expect(versioned).toEqual({ dependencies: { "@deterministic-code/migraters": "^0.0.20" } });
+    expect(dropLocalNpmFileSpecs({ dependencies: { tsx: "*" } })).toBe(false);
+  });
+
+  it("drops existing cargo path datasources specs so --local cargo add can replace them", () => {
+    expect(
+      dropLocalCargoPathSpecs(`[dependencies]
+tokio = { version = "1" }
+datasources = { version = "0.1.88", path = "../../../rust/datasources" }
+datasources-mysql = { version = "0.1.88", path = "../../../rust/providers/mysql" }
+serde = "1"
+`),
+    ).toBe(`[dependencies]
+tokio = { version = "1" }
+serde = "1"
+`);
   });
 });

@@ -156,6 +156,110 @@ describe("setup", () => {
     );
   });
 
+  it("drops sample file: datasources specs before --local npm install", async () => {
+    const { files, fs } = mem(["package.json"], {
+      [join(cwd, "package.json")]: JSON.stringify({
+        dependencies: {
+          tsx: "*",
+          "@deterministic-code/datasources": "file:../../../typescript/datasources",
+          "@deterministic-code/datasources-sqlite": "file:../../../typescript/providers/sqlite",
+        },
+      }),
+      [join(cwd, "package-lock.json")]: "{}",
+    });
+    const io = deps(fs);
+    expect(await exec(["setup", "--yes", "--local", "--cwd", cwd, "--languages", "ts", "--datasources", "sqlite"], io)).toBe(
+      0,
+    );
+    expect(JSON.parse(files[join(cwd, "package.json")])).toEqual({ dependencies: { tsx: "*" } });
+    expect(files[join(cwd, "package-lock.json")]).toBeUndefined();
+    expect(npmLocalInstall(io.ran)).toMatch(/npm install --install-links/);
+    expect(npmLocalInstall(io.ran)).toMatch(/file:.*typescript\/datasources/);
+  });
+
+  it("does not install typescript generators in a rust cwd that listed file: datasources", async () => {
+    const { files, fs } = mem(["Cargo.toml", "package.json"], {
+      [join(cwd, "Cargo.toml")]: "[package]\nname = \"app\"\n",
+      [join(cwd, "package.json")]: JSON.stringify({
+        private: true,
+        dependencies: {
+          "@deterministic-code/datasources": "file:../../../typescript/datasources",
+          "@deterministic-code/datasources-sqlite": "file:../../../typescript/providers/sqlite",
+          "@deterministic-code/generators-common": "^0.0.1",
+        },
+      }),
+    });
+    const io = deps(fs);
+    expect(await exec(["setup", "--yes", "--local", "--cwd", cwd, "--datasources", "sqlite"], io)).toBe(0);
+    expect(JSON.parse(files[join(cwd, "package.json")]).dependencies).toEqual({});
+    expect(io.ran.some((line) => line.includes("cargo add --path"))).toBe(true);
+    expect(io.ran.some((line) => line.includes("code-generators"))).toBe(false);
+  });
+
+  it("drops sample cargo path datasources specs before --local cargo add", async () => {
+    const { files, fs } = mem(["Cargo.toml"], {
+      [join(cwd, "Cargo.toml")]: `[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["macros"] }
+datasources = { version = "0.1.88", path = "../../../rust/datasources" }
+datasources-mysql = { version = "0.1.88", path = "../../../rust/providers/mysql" }
+datasources-sqlite = { version = "0.1.88", path = "../../../rust/providers/sqlite" }
+`,
+      [join(cwd, "Cargo.lock")]: "# lock",
+    });
+    const io = deps(fs);
+    expect(await exec(["setup", "--yes", "--local", "--cwd", cwd, "--languages", "rust", "--datasources", "sqlite"], io)).toBe(
+      0,
+    );
+    expect(files[join(cwd, "Cargo.toml")]).not.toMatch(/path = "\.\.\/\.\.\/\.\.\/rust/);
+    expect(files[join(cwd, "Cargo.toml")]).toMatch(/tokio = /);
+    expect(files[join(cwd, "Cargo.lock")]).toBeUndefined();
+    expect(io.ran.some((line) => line.includes("cargo add --path") && line.includes("rust/datasources"))).toBe(true);
+    expect(io.ran.some((line) => line.includes("cargo add --path") && line.includes("providers/sqlite"))).toBe(true);
+  });
+
+  it("drops cargo path specs when there is no Cargo.lock", async () => {
+    const { files, fs } = mem(["Cargo.toml"], {
+      [join(cwd, "Cargo.toml")]: `[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+datasources = { path = "../../../rust/datasources" }
+`,
+    });
+    const io = deps(fs);
+    expect(await exec(["setup", "--yes", "--local", "--cwd", cwd, "--languages", "rust", "--datasources", "sqlite"], io)).toBe(
+      0,
+    );
+    expect(files[join(cwd, "Cargo.toml")]).not.toMatch(/path = /);
+  });
+
+  it("dry-run --local does not rewrite cargo path specs", async () => {
+    const toml = `[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+datasources = { path = "../../../rust/datasources" }
+`;
+    const { files, fs } = mem(["Cargo.toml"], { [join(cwd, "Cargo.toml")]: toml });
+    const io = deps(fs);
+    expect(
+      await exec(
+        ["setup", "--yes", "--local", "--dry-run", "--cwd", cwd, "--languages", "rust", "--datasources", "sqlite"],
+        io,
+      ),
+    ).toBe(0);
+    expect(files[join(cwd, "Cargo.toml")]).toBe(toml);
+  });
+
   it("does not uninstall when the consumer has no datasources packages", async () => {
     const { fs } = mem(["package.json"], {
       [join(cwd, "package.json")]: JSON.stringify({ private: true, dependencies: { tsx: "*" } }),

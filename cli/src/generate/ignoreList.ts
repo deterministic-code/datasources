@@ -2,12 +2,13 @@ import { parse as parseYaml } from "yaml";
 import type { IDeterministic, Type, TypeField } from "@deterministic-code/deterministic-generators-common/parser";
 import type { IDeterministicReader } from "@deterministic-code/generators-common/deterministic-reader";
 
-const OUTPUTS = ["types", "repositories", "services", "datasource"] as const;
+const OUTPUTS = ["types", "schema", "repositories", "services", "datasource"] as const;
 
 export type IgnoreOutput = (typeof OUTPUTS)[number];
 
 export type IgnoreSets = {
   types: Set<string>;
+  schema: Set<string>;
   repositories: Set<string>;
   services: Set<string>;
   datasource: Set<string>;
@@ -17,6 +18,7 @@ const KNOWN = new Set<string>(["all", ...OUTPUTS]);
 
 const empty = (): IgnoreSets => ({
   types: new Set(),
+  schema: new Set(),
   repositories: new Set(),
   services: new Set(),
   datasource: new Set(),
@@ -108,6 +110,12 @@ export const parseIgnoreList = (text: string, spec: IDeterministic): IgnoreSets 
   for (const name of authored.types) {
     if (!authored.repositories.has(name)) {
       throw new Error(`ignore.yaml: ${name}: types ignored while repositories is kept`);
+    }
+  }
+  for (const name of authored.repositories) authored.schema.add(name);
+  for (const name of authored.schema) {
+    if (!authored.repositories.has(name)) {
+      throw new Error(`ignore.yaml: ${name}: schema ignored while repositories is kept`);
     }
   }
   expandViews(spec, authored);

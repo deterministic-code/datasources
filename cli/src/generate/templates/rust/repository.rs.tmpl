@@ -1,10 +1,10 @@
-use datasources::{Connection, {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, CRUDRepositoryOptions, {{/builder}}{{^builder}}{{^readonly}}CRUDRepositoryOptions, {{/readonly}}{{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasEnrichments}}Enrichment, EnrichmentPropertyType, {{/hasEnrichments}}{{#hasLinked}}Association, {{/hasLinked}}{{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, {{^readonly}}CRUDRepository, {{/readonly}}{{#builder}}CRUDRepositoryBuilder, CRUDRepositoryOptions, {{/builder}}{{^builder}}{{^readonly}}CRUDRepositoryOptions, {{/readonly}}{{/builder}}{{#treeWrite}}DefaultWriteEnrichmentStrategy, {{/treeWrite}}{{#graphWrite}}DefaultWriteEnrichmentStrategy, {{/graphWrite}}DictionaryMapper, {{#hasEnrichments}}Enrichment, EnrichmentPropertyType, {{/hasEnrichments}}{{#hasLinked}}Association, {{/hasLinked}}{{#hasTree}}{{#treeWrite}}TreeCreateEnrichmentStrategy, {{/treeWrite}}TreeReadonlyEnrichmentStrategy, {{/hasTree}}{{#hasGraph}}{{#graphWrite}}GraphCreateEnrichmentStrategy, {{/graphWrite}}GraphReadonlyEnrichmentStrategy, {{/hasGraph}}ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 {{#typed}}use super::super::{{entityType}};
 {{/typed}}
+use super::super::schemas::{{schemaFn}};
 {{#child}}
 use super::{{module}}::{{className}};
 {{/child}}
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct {{className}} {
@@ -54,11 +54,7 @@ impl {{className}} {
 {{#last}}        ])));
 {{/last}}
 {{/propertyMappings}}
-        options.schema = Schema::new(HashMap::from([
-{{#schema}}
-            ("{{from}}".into(), SchemaColumn { type_name: "{{type}}".into(), nullable: {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, has_default: {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}, is_id: {{#isId}}true{{/isId}}{{^isId}}false{{/isId}} }),
-{{/schema}}
-        ]));
+        options.schema = {{schemaFn}}();
         options.read_properties = vec![{{#readProperties}}{{#comma}}, {{/comma}}"{{name}}".into(){{/readProperties}}];
 {{#readonlyChildren}}
         let {{field}} = {{className}}::new(Arc::clone(&connection))?;
