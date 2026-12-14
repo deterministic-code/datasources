@@ -61,6 +61,9 @@ describe("generateFromFiles", () => {
   });
 
   it("returns repository and service files", async () => {
+    const schema = await generateFromFiles({ "types.yaml": typesYaml }, "typescript", "schema");
+    expect(schema.some((entry) => entry.filename.endsWith("itemSchema.ts"))).toBe(true);
+    expect(schema.some((entry) => entry.contents.includes('type: "string"'))).toBe(true);
     const repositories = await generateFromFiles({ "types.yaml": typesYaml }, "typescript", "repositories");
     expect(repositories.length).toBeGreaterThan(0);
     const services = await generateFromFiles(

@@ -1381,6 +1381,9 @@ services: []
     const csharp = await deterministic.generateRepositories(request("csharp"));
     const typescript = await deterministic.generateRepositories(request("typescript"));
     const rust = await deterministic.generateRepositories(request("rust"));
+    const csharpSchema = await deterministic.generateSchema(request("csharp"));
+    const typescriptSchema = await deterministic.generateSchema(request("typescript"));
+    const rustSchema = await deterministic.generateSchema(request("rust"));
     const legacyCs = textOf(csharp, "LegacyContactsRepository.cs");
     const contactCs = textOf(csharp, "ContactsRepository.cs");
     const legacyTs = textOf(typescript, "legacyContactsRepository.ts");
@@ -1424,9 +1427,11 @@ services: []
     expect(contactTs).toContain('createProperties: ["uuid", "version", "firstName", "lastName", "email", "notes"]');
     expect(contactTs).toContain('createProperties: ["firstName", "lastName", "email", "notes"]');
     expect(contactTs).not.toContain("this.createZeros");
-    expect(contactTs).toContain('firstName: { type: "string"');
-    expect(contactTs).toContain('lastName: { type: "string"');
-    expect(contactTs).toContain("hasDefault:");
+    expect(textOf(typescriptSchema, "contactSchema.ts")).toContain('firstName: { type: "string"');
+    expect(textOf(typescriptSchema, "contactSchema.ts")).toContain('lastName: { type: "string"');
+    expect(textOf(typescriptSchema, "contactSchema.ts")).toContain("hasDefault:");
+    expect(contactTs).toContain("schema: contactSchema");
+    expect(contactTs).not.toContain("new Schema(");
     expect(contactTs).toContain(".for(connection)");
     expect(contactTs).toContain('entity: "Contact"');
     expect(contactTs).toContain('new DictionaryMapper([["Contact", "contacts"]])');
@@ -1464,7 +1469,9 @@ services: []
     expect(contactRs).toContain('"settings"');
     expect(contactRs).toContain('"prefs"');
     expect(contactRs).not.toContain("with_create_zeros");
-    expect(contactRs).toContain("SchemaColumn");
+    expect(textOf(rustSchema, "contactSchema.rs")).toContain("SchemaColumn");
+    expect(contactRs).toContain("options.schema = contact_schema()");
+    expect(contactRs).not.toContain("Schema::new");
     expect(contactRs).toContain("CRUDRepositoryBuilder::new()");
     expect(contactRs).toContain('.add_for("mysql"');
     expect(contactRs).toContain('.add_for("postgres"');
@@ -1487,8 +1494,8 @@ services: []
     expect(contactTs).toContain("readonly address: AddressesRepository");
     expect(contactCs).toContain("public AddressesRepository Address { get; }");
     expect(textOf(rust, "schema_objects.rs")).toContain("impl SchemaObject for Contact");
-    expect(textOf(rust, "contactsRepository.rs")).toContain("Schema::new");
-    expect(textOf(rust, "contactsRepository.rs")).toContain('"integer"');
+    expect(textOf(rustSchema, "contactSchema.rs")).toContain("Schema::new");
+    expect(textOf(rustSchema, "contactSchema.rs")).toContain('"integer"');
     expect(textOf(rust, "contactsRepository.rs")).not.toContain("impl Entity");
     expect(textOf(rust, "phonesRepository.rs")).toContain("phone_type_name");
     expect(textOf(rust, "contactsRepository.rs")).toContain("contact_source_name");
@@ -1533,19 +1540,22 @@ services: []
     expect(textOf(csharp, "AddressesRepository.cs")).toMatch(/ReadProperties = \[[^\]]*AddressTypeId/);
     expect(textOf(csharp, "AddressesRepository.cs")).not.toMatch(/CreateProperties = \[[^\]]*AddressTypeId/);
     expect(textOf(csharp, "AddressesRepository.cs")).not.toMatch(/UpdateProperties = \[[^\]]*AddressTypeId/);
-    expect(textOf(csharp, "AddressesRepository.cs")).toContain('["AddressTypeName"] = new("string"');
+    expect(textOf(csharp, "AddressesRepository.cs")).toContain("Schema = AddressSchema.Value");
+    expect(textOf(csharpSchema, "AddressSchema.cs")).toContain('["AddressTypeName"] = new("string"');
     expect(textOf(csharp, "AddressesRepository.cs")).toContain('AddEnriched(new("AddressTypeName"');
     expect(textOf(typescript, "addressesRepository.ts")).not.toMatch(/readProperties: \[[^\]]*addressTypeName/);
     expect(textOf(typescript, "addressesRepository.ts")).toMatch(/readProperties: \[[^\]]*addressTypeId/);
     expect(textOf(typescript, "addressesRepository.ts")).not.toMatch(/createProperties: \[[^\]]*addressTypeId/);
     expect(textOf(typescript, "addressesRepository.ts")).not.toMatch(/updateProperties: \[[^\]]*addressTypeId/);
-    expect(textOf(typescript, "addressesRepository.ts")).toContain('addressTypeName: { type: "string"');
+    expect(textOf(typescript, "addressesRepository.ts")).toContain("schema: addressSchema");
+    expect(textOf(typescriptSchema, "addressSchema.ts")).toContain('addressTypeName: { type: "string"');
     expect(textOf(typescript, "addressesRepository.ts")).toContain('destinationProperty: "addressTypeName"');
     expect(textOf(rust, "addressesRepository.rs")).not.toMatch(/read_properties = vec!\[[^\]]*address_type_name/);
     expect(textOf(rust, "addressesRepository.rs")).toMatch(/read_properties = vec!\[[^\]]*address_type_id/);
     expect(textOf(rust, "addressesRepository.rs")).not.toMatch(/create_properties = Some\(vec!\[[^\]]*address_type_id/);
     expect(textOf(rust, "addressesRepository.rs")).not.toMatch(/update_properties = Some\(vec!\[[^\]]*address_type_id/);
-    expect(textOf(rust, "addressesRepository.rs")).toContain('("address_type_name".into(), SchemaColumn { type_name: "string"');
+    expect(textOf(rust, "addressesRepository.rs")).toContain("options.schema = address_schema()");
+    expect(textOf(rustSchema, "addressSchema.rs")).toContain('("address_type_name".into(), SchemaColumn { type_name: "string"');
     expect(textOf(rust, "addressesRepository.rs")).toContain('Enrichment::new("address_type_name"');
     expect(textOf(rust, "phonesRepository.rs")).not.toMatch(/read_properties = vec!\[[^\]]*phone_type_name/);
     expect(textOf(rust, "phonesRepository.rs")).toMatch(/read_properties = vec!\[[^\]]*phone_type_id/);
@@ -2075,7 +2085,8 @@ types:
     }));
     const addressType = textOf(typescript, "address-types-repository.ts");
     expect(addressType).toContain('from "../types/datasource/address-type"');
-    expect(addressType).not.toContain("addressType");
+    expect(addressType).toContain('from "../schemas/address-type-schema"');
+    expect(addressType).not.toContain("../types/datasource/addressType");
     expect(addressType).not.toMatch(/from "[^"]+\.ts"/);
     expect(addressType.slice(addressType.indexOf("createReadonly"))).not.toContain("ids:");
     expect(addressType).toContain("extends ReadonlyRepository<AddressType>");
@@ -2520,6 +2531,7 @@ types: []
     const rust = await deterministic.generateRepositories(request("rust"));
     const root = rust.find((entry) => entry.filename.endsWith("../mod.rs") || entry.filename === "mod.rs");
     expect(root?.contents).toContain("#![allow(dead_code, unused_imports, non_snake_case)]");
+    expect(root?.contents).toContain("pub mod schemas;");
     expect(root?.contents).toContain("pub use repositories::repositoryRegistry::Repositories;");
     expect(root?.contents?.split("\n").filter((line) => line === "pub mod legacyContact;").length).toBe(1);
     const cwd = "app";
@@ -2927,12 +2939,12 @@ types: []
       }),
     ).parse({});
     const models = planRepositories(spec, "rust", {});
-    const rust = rustRepositoryGenerators.generate(models, {}, spec);
-    const typescript = typescriptRepositoryGenerators.generate(models, {}, spec);
-    const csharp = csharpRepositoryGenerators.generate(planRepositories(spec, "csharp", {}), {}, spec);
-    const rustText = textOf(rust, "itemsRepository.rs");
-    const tsText = textOf(typescript, "itemsRepository.ts");
-    const csharpText = textOf(csharp, "ItemsRepository.cs");
+    const rust = rustRepositoryGenerators.generateSchema(models, {}, spec);
+    const typescript = typescriptRepositoryGenerators.generateSchema(models, {}, spec);
+    const csharp = csharpRepositoryGenerators.generateSchema(planRepositories(spec, "csharp", {}), {}, spec);
+    const rustText = textOf(rust, "itemSchema.rs");
+    const tsText = textOf(typescript, "itemSchema.ts");
+    const csharpText = textOf(csharp, "ItemSchema.cs");
     expect(rustText).toContain('type_name: "string".into()');
     expect(rustText).toContain('type_name: "boolean".into()');
     expect(rustText).toContain("has_default: true");
@@ -2942,7 +2954,7 @@ types: []
     expect(tsText).toContain('note: { type: "string", nullable: false, hasDefault: true }');
     expect(tsText).toContain('uuid: { type: "uuid", nullable: false, hasDefault: true }');
     expect(tsText).not.toContain("this.createZeros");
-    expect(csharpText).toContain("Schema = new");
+    expect(csharpText).toContain("public static Schema Value =>");
     expect(csharpText).toContain('["Name"] = new("string"');
     expect(csharpText).toContain('["IsStarred"] = new("boolean"');
     expect(csharpText).toContain('["Score"] = new("decimal"');
@@ -2954,7 +2966,7 @@ types: []
     const seeded = Object.fromEntries(Object.entries(contactsAuthored()).map(([name, text]) => [join(input, name), text]));
     seeded[join(input, "settings.yaml")] = "settings:\n  backend:\n    datasources: sqlite\n";
     seeded[join(cwd, ".env")] = "INSTALLED_PROVIDERS=sqlite\n";
-    const targets = ["all", "types", "repositories", "services", "datasource"] as const;
+    const targets = ["all", "types", "schema", "repositories", "services", "datasource"] as const;
     for (const target of targets) {
       const store = mem(seeded);
       const io = deps(store.fs);

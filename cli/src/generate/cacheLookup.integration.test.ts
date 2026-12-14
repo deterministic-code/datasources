@@ -130,6 +130,7 @@ describe("cache_lookup sqlite", () => {
     async () => {
       const typescript = [
         ...(await deterministic.generateTypes(request("typescript"))),
+        ...(await deterministic.generateSchema(request("typescript"))),
         ...(await deterministic.generateRepositories(request("typescript"))),
       ];
       expect(textOf(typescript, "lookupsRepository.ts")).toContain("private static readonly cached");
@@ -189,6 +190,7 @@ const runCsharp = async (sql: string): Promise<void> => {
   const dir = mkdtempSync(join(tmpdir(), "cache-lookup-cs-"));
   const entries = [
     ...(await deterministic.generateTypes(request("csharp"))),
+    ...(await deterministic.generateSchema(request("csharp"))),
     ...(await deterministic.generateRepositories(request("csharp"))),
   ];
   await writeGenerated(dir, entries);
@@ -277,6 +279,7 @@ const runRust = async (sql: string): Promise<void> => {
   mkdirSync(join(dir, ".cargo"), { recursive: true });
   const entries = [
     ...(await deterministic.generateTypes(request("rust"))),
+    ...(await deterministic.generateSchema(request("rust"))),
     ...(await deterministic.generateRepositories(request("rust"))),
   ];
   await writeGenerated(join(dir, "generated"), entries);

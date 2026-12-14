@@ -8,12 +8,19 @@ import { content, type GenerateEntry } from "@deterministic-code/generators-comm
 import { convertCacheExpr, type CacheCell } from "./cacheLookup.ts";
 import type { RepositoryModel } from "./RepositoryModel.ts";
 import { RepositoryGenerator } from "./RepositoryGenerator.ts";
-import { registryTmpl, repositoryTmpl } from "./templates/csharp.ts";
+import { registryTmpl, repositoryTmpl, schemaTmpl } from "./templates/csharp.ts";
 
 class CSharpRepositoryGenerators extends RepositoryGenerator {
   readonly types = { datasource, views };
 
   typesPrefix = (): string => "";
+
+  generateSchema(models: RepositoryModel[], settings: Record<string, string>, _spec: IDeterministic): GenerateEntry[] {
+    const casing = createCasingStrategy("csharp", settings);
+    return models.map((model) =>
+      content(`${this.schemaFile(model.specName, casing)}.cs`, fill(schemaTmpl, this.schemaOf(model, casing))),
+    );
+  }
 
   generate(models: RepositoryModel[], settings: Record<string, string>, _spec: IDeterministic): GenerateEntry[] {
     const casing = createCasingStrategy("csharp", settings);
@@ -56,6 +63,7 @@ class CSharpRepositoryGenerators extends RepositoryGenerator {
       ...this.writeOf(model, casing),
       builder: dialects.length === 0 ? undefined : { dialects },
       schema: this.schemaBag(model.schema),
+      ...this.schemaOf(model, casing),
       ...this.optionsOf(model),
     };
   }

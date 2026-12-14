@@ -4,10 +4,11 @@
 
 ## Generate
 
-`generate` reads a deterministic project and writes one language dialect. The word after `generate` is `all`, `types`, `repositories`, `services`, or `datasource`. `--dialect` is `csharp`, `typescript`, or `rust`. SQL dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`).
+`generate` reads a deterministic project and writes one language dialect. The word after `generate` is `all`, `types`, `schema`, `repositories`, `services`, or `datasource`. `--dialect` is `csharp`, `typescript`, or `rust`. SQL dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`).
 
 ```sh
 npx @deterministic-code/datasources-cli generate all --dialect typescript --input ./deterministic --output ./generated
+npx @deterministic-code/datasources-cli generate schema --dialect rust
 npx @deterministic-code/datasources-cli generate repositories --dialect csharp
 npx @deterministic-code/datasources-cli generate services --dialect csharp
 ```
@@ -39,9 +40,11 @@ npx @deterministic-code/datasources-cli generate services --dialect csharp
 
 When `datasource.yaml` is omitted, generate includes every `datasource_type` and `view_type`. Table and column names use the default mapping: a plural snake table and snake columns, unless `--no-pluralize-table-names` or `datasource.pluralize_datatable_names: false`. An explicit `datasource.yaml` still wins. SQL table/column/object/keyword flags overlay `datasource.casing.*` and do not change `--type-names` / `--field-names`.
 
-`types` writes datasource and view types under `<output>/types/{datasource|view}/generated/`. `repositories` writes one repository class per datasource table under `<output>/repositories/`. `services` writes a CRUD service class per `services.yaml` `crud_service` under `<output>/services/`. `datasource` writes SQL under `<output>/sql/`. `all` writes types, repositories, and services under `<output>`, and SQL only under `--migrations-root`.
+`types` writes datasource and view types under `<output>/types/{datasource|view}/generated/`. `schema` writes one `Schema` map per repository entity under `<output>/schemas/`. `repositories` writes one repository class per datasource table under `<output>/repositories/` and assigns that schema. `services` writes a CRUD service class per `services.yaml` `crud_service` under `<output>/services/`. `datasource` writes SQL under `<output>/sql/`. `all` writes types, schema, repositories, and services under `<output>`, and SQL only under `--migrations-root`.
 
-`generate` writes types, repositories, and services under `--output` (default `./generated`). The app imports that registry. C# `RepositoryRegistry` uses `[ModuleInitializer]`. TypeScript imports the generated `repositoryRegistry`. Rust generate writes `src/generated.rs` so the crate can `mod generated;` and `use generated::…`. Generate does not rewrite `Cargo.toml`, `.csproj`, or `main`.
+`generate` writes types, schema, repositories, and services under `--output` (default `./generated`). The app imports that registry. C# `RepositoryRegistry` uses `[ModuleInitializer]`. TypeScript imports the generated `repositoryRegistry`. Rust generate writes `src/generated.rs` so the crate can `mod generated;` and `use generated::…`. Generate does not rewrite `Cargo.toml`, `.csproj`, or `main`.
+
+Rust wrappers generated before CLI 0.1.89 must be regenerated before crate 0.1.87 (and later crates that require `create_row` / `update_row` / `delete_row`). Those wrappers did not forward row writes, so dictionary children received zero `uuid` / `created` / `version` instead of database defaults.
 
 ## Migrations
 
@@ -79,7 +82,7 @@ npx --yes --package @deterministic-code/migraters migrate-down --provider sqlite
 
 ## Repository Generation
 
-`generate all` reads a Types Specification and writes the types, the repositories, CRUD services from `services.yaml`, and SQL for one language. `setup` and `generate` wire the generated registry so `Datasource.Default` / `Datasource.default` / `default()` binds each plural name.
+`generate all` reads a Types Specification and writes the types, the schema maps, the repositories, CRUD services from `services.yaml`, and SQL for one language. `setup` and `generate` wire the generated registry so `Datasource.Default` / `Datasource.default` / `default()` binds each plural name.
 
 See [Generate](#generate) for flags and output paths. A `services.yaml` `crud_service` names methods with the [CRUD service methods](crud-service-methods.md) grammar.
 
@@ -105,6 +108,8 @@ types:
 ```
 
 `generate all` writes the `User` type, the `Users` / `users` / `users()` repository, and SQL.
+
+Rust wrappers generated before CLI 0.1.89 must be regenerated when moving to crate 0.1.87. The older wrappers omit `create_row` / `update_row` / `delete_row`, so child inserts fill `uuid`, `created`, and `version` with type zeros instead of leaving those columns to the database.
 
 Tag a type `readonly_lookup` when the generated repository is read-only. Create, update, and delete stay off that class. Rows for a `datasource_type` with that tag come from `datasource_seeds.yaml`, not from repository writes.
 
@@ -141,12 +146,13 @@ Each entry is a type name (a `datasource_type`, or a `view_type` bound to one) a
 | Value | Not generated |
 | --- | --- |
 | `types` | the type struct/class |
-| `repositories` | the repository and its registry entry, including tree, graph, and dictionary repositories over it; its services |
+| `schema` | the generated `Schema` map |
+| `repositories` | the repository and its registry entry, including tree, graph, and dictionary repositories over it; its services; its schema |
 | `services` | `crud_service` entries bound to it |
 | `datasource` | its table, indexes, and seed rows in the SQL migrations |
 | `all` | all of the above |
 
-An unknown type or value, or a malformed file, fails generate. `types` without `repositories` for the same name fails. A kept type must not have a field of an ignored type, a kept repository must not embed a skipped repository, and a kept table must not have a foreign key to a skipped table. Those errors name both sides. A parent and child that are both ignored succeed.
+An unknown type or value, or a malformed file, fails generate. `types` without `repositories` for the same name fails. `schema` without `repositories` for the same name fails. Ignoring `repositories` also ignores `schema`. A kept type must not have a field of an ignored type, a kept repository must not embed a skipped repository, and a kept table must not have a foreign key to a skipped table. Those errors name both sides. A parent and child that are both ignored succeed.
 
 `services.yaml` stays whole. A `crud_service` bound to an ignored type is skipped and logged.
 

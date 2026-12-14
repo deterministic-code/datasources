@@ -7,7 +7,7 @@ import type { Dialect } from "./GenerateRequest.ts";
 import { settingsFrom } from "./settingsFlat.ts";
 import { withStoredProcedures } from "./storedProcedures.ts";
 
-export type DocsGenerateTarget = "types" | "repositories" | "services" | "sql";
+export type DocsGenerateTarget = "types" | "schema" | "repositories" | "services" | "sql";
 
 export type DocsSqlDialect = (typeof migrateProviders)[number];
 
@@ -54,6 +54,7 @@ export const generateFromFiles = async (
   };
   const entries = await {
     types: () => deterministic.generateTypes(request),
+    schema: () => deterministic.generateSchema(request),
     repositories: () => deterministic.generateRepositories(request),
     services: () => deterministic.generateServices(request),
     sql: () =>

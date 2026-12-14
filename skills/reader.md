@@ -814,7 +814,7 @@ CREATE TABLE users (id int, username string, email string, contact_name1 string,
 ```csharp
 var ds = Datasource.Default;
 var command = await ds.CreateCommand();
-await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id; SELECT 2 AS id"));
+await using var reader = await command.ExecuteReader(Native.N("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
 var first = new List<Row>();
 while (await reader.Next())
     first.Add(reader.Current!);
@@ -847,7 +847,7 @@ var again = await reader.NextResult();
 let ds = default().unwrap();
 let command = ds.create_command(None).await.unwrap();
 let reader = command
-    .execute_reader_native(&Native::new("SELECT 1 AS id; SELECT 2 AS id"), None)
+    .execute_reader_native(&Native::new("SELECT 1 AS id\nGO\nSELECT 2 AS id"), None)
     .await
     .unwrap();
 let mut first = Vec::new();
@@ -885,7 +885,7 @@ assert!(!again);
 ```typescript
 const ds = Datasource.default;
 const command = await ds.createCommand();
-await using reader = await command.executeReaderNative(new Native("SELECT 1 AS id; SELECT 2 AS id"));
+await using reader = await command.executeReaderNative(new Native("SELECT 1 AS id\nGO\nSELECT 2 AS id"));
 const first: { id: number }[] = [];
 while (await reader.next()) first.push(reader.current as { id: number });
 const moved = await reader.nextResult();

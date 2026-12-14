@@ -186,6 +186,7 @@ const run = async () => {
         <label class="docs-tool-label" for="generator-target">Target</label>
         <select id="generator-target" v-model="target" class="docs-tool-select">
           <option value="types">types</option>
+          <option value="schema">schema</option>
           <option value="repositories">repositories</option>
           <option value="services">services</option>
           <option value="sql">sql</option>

@@ -21,7 +21,10 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
         {
             if (string.IsNullOrWhiteSpace(query))
                 return ((IReader<Row>)new ArrayReader<Row>([]), (IReadOnlyList<Row>)[]);
-            var reader = await Open(query, Helpers.ParametersToRecord(paramsList));
+            var parts = SplitStatements.Split(query);
+            if (parts.Count == 0)
+                return ((IReader<Row>)new ArrayReader<Row>([]), (IReadOnlyList<Row>)[]);
+            var reader = await Open(parts, Helpers.ParametersToRecord(paramsList));
             return await FirstResultReader.Capture(reader);
         });
 
@@ -80,12 +83,12 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
             return new MysqlExecuteResult(rows, result, applied);
         });
 
-    async Task<StreamingReader> Open(string sql, Row parameters)
+    async Task<StreamingReader> Open(IReadOnlyList<string> parts, Row parameters)
     {
         var db = await Typed.Checkout();
         try
         {
-            return await OpenOn(db, sql, parameters);
+            return await OpenParts(db, parts, parameters);
         }
         catch (Exception e) when (Typed.CanRetry(e))
         {
@@ -93,7 +96,7 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
             db = await Typed.Checkout();
             try
             {
-                return await OpenOn(db, sql, parameters);
+                return await OpenParts(db, parts, parameters);
             }
             catch
             {
@@ -108,9 +111,52 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
         }
     }
 
-    async Task<StreamingReader> OpenOn(MySqlConnection db, string sql, Row parameters)
+    async Task<StreamingReader> OpenParts(MySqlConnection db, IReadOnlyList<string> parts, Row parameters)
     {
-        var command = Bind(db, sql, parameters);
+        var index = 0;
+        Live? current = null;
+        try
+        {
+            current = await OpenOn(db, parts[index], parameters);
+            while (!current.HasFields && index + 1 < parts.Count)
+            {
+                await current.Reader.DisposeAsync();
+                index++;
+                current = await OpenOn(db, parts[index], parameters);
+            }
+            return new StreamingReader(
+                async () => await current.Reader.Next() ? current.Reader.Current : null,
+                async () =>
+                {
+                    if (await current.Reader.NextResult())
+                        return true;
+                    while (index + 1 < parts.Count)
+                    {
+                        await current.Reader.DisposeAsync();
+                        index++;
+                        current = await OpenOn(db, parts[index], parameters);
+                        if (current.HasFields)
+                            return true;
+                    }
+                    return false;
+                },
+                async () =>
+                {
+                    await current.Reader.DisposeAsync();
+                    await Typed.Release(db);
+                });
+        }
+        catch
+        {
+            if (current is not null)
+                await current.Reader.DisposeAsync();
+            throw;
+        }
+    }
+
+    async Task<Live> OpenOn(MySqlConnection db, string sql, Row parameters)
+    {
+        var command = Bind(db, sql, Used(parameters, sql));
         try
         {
             var reader = await command.ExecuteReaderAsync();
@@ -121,32 +167,31 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
                         return true;
                 return false;
             }
+            async Task Dispose()
+            {
+                await reader.DisposeAsync();
+                await command.DisposeAsync();
+            }
             if (reader.FieldCount == 0 && !await NextSet())
-                return new StreamingReader(
-                    () => Task.FromResult<Row?>(null),
-                    () => Task.FromResult(false),
+                return new Live(
+                    new StreamingReader(
+                        () => Task.FromResult<Row?>(null),
+                        () => Task.FromResult(false),
+                        Dispose),
+                    false);
+            return new Live(
+                new StreamingReader(
                     async () =>
                     {
-                        await reader.DisposeAsync();
-                        await command.DisposeAsync();
-                        await Typed.Release(db);
-                    });
-            return new StreamingReader(
-                async () =>
-                {
-                    if (!await reader.ReadAsync()) return null;
-                    var row = new Row();
-                    for (var i = 0; i < reader.FieldCount; i++)
-                        row[reader.GetName(i)] = Value.From(reader.IsDBNull(i) ? null : reader.GetValue(i));
-                    return row;
-                },
-                NextSet,
-                async () =>
-                {
-                    await reader.DisposeAsync();
-                    await command.DisposeAsync();
-                    await Typed.Release(db);
-                });
+                        if (!await reader.ReadAsync()) return null;
+                        var row = new Row();
+                        for (var i = 0; i < reader.FieldCount; i++)
+                            row[reader.GetName(i)] = Value.From(reader.IsDBNull(i) ? null : reader.GetValue(i));
+                        return row;
+                    },
+                    NextSet,
+                    Dispose),
+                true);
         }
         catch
         {
@@ -154,6 +199,18 @@ internal sealed class MysqlCommand : CommandMiddlewareHost, ICommand
             throw;
         }
     }
+
+    static Row Used(Row parameters, string sql)
+    {
+        var names = SplitStatements.Parameters(sql).ToHashSet();
+        var used = new Row();
+        foreach (var (name, value) in parameters)
+            if (names.Contains(name.TrimStart('$', '@', ':')))
+                used[name] = value;
+        return used;
+    }
+
+    sealed record Live(StreamingReader Reader, bool HasFields);
 
     MySqlCommand Bind(MySqlConnection db, string sql, IReadOnlyList<Parameter>? parameters, bool procedure = false)
     {

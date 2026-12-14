@@ -1,0 +1,8 @@
+{{#allowNonSnakeCase}}#![allow(non_snake_case)]
+{{/allowNonSnakeCase}}{{#mods}}
+{{#path}}#[path = "{{stem}}.rs"]
+mod {{ident}};
+{{/path}}{{^path}}mod {{stem}};
+{{/path}}
+pub use {{ident}}::{{schemaFn}};
+{{/mods}}

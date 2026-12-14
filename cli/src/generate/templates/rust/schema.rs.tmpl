@@ -1,0 +1,10 @@
+use datasources::{Schema, SchemaColumn};
+use std::collections::HashMap;
+
+pub fn {{schemaFn}}() -> Schema {
+    Schema::new(HashMap::from([
+{{#schema}}
+        ("{{from}}".into(), SchemaColumn { type_name: "{{type}}".into(), nullable: {{#nullable}}true{{/nullable}}{{^nullable}}false{{/nullable}}, has_default: {{#hasDefault}}true{{/hasDefault}}{{^hasDefault}}false{{/hasDefault}}, is_id: {{#isId}}true{{/isId}}{{^isId}}false{{/isId}} }),
+{{/schema}}
+    ]))
+}
