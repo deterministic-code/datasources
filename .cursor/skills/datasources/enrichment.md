@@ -171,7 +171,7 @@ parents_repo.add_enriched(
 let items = parents_repo.read(None, None).try_collect::<Vec<_>>().await.unwrap();
 ```
 
-#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/datasources/src/ReadonlyRepository.test.ts#L94-L106)
+#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/datasources/src/ReadonlyRepository.test.ts#L103-L115)
 
 ```typescript
 const person: Seed = { name: "person" };
@@ -556,7 +556,7 @@ parents_repo.add_enriched(
 );
 ```
 
-##### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/datasources/src/ReadonlyRepository.test.ts#L94-L106)
+##### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/datasources/src/ReadonlyRepository.test.ts#L103-L115)
 
 ```typescript
 const person: Seed = { name: "person" };

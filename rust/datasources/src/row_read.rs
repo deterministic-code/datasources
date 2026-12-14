@@ -124,6 +124,10 @@ impl RowRead {
         self.children.lock().expect("children").push(spec);
     }
 
+    pub(crate) fn table(&self) -> &str {
+        self.readonly_statements.table()
+    }
+
     pub(crate) fn has_children(&self) -> bool {
         !self.children.lock().expect("children").is_empty()
     }

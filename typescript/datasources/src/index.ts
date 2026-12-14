@@ -93,6 +93,7 @@ export { TreeCreateEnrichmentStrategy } from "./TreeCreateEnrichmentStrategy.ts"
 export { GraphReadonlyEnrichmentStrategy } from "./GraphReadonlyEnrichmentStrategy.ts";
 export { GraphCreateEnrichmentStrategy } from "./GraphCreateEnrichmentStrategy.ts";
 export { NestedToObjectEnrichmentStrategy } from "./NestedToObjectEnrichmentStrategy.ts";
+export { FlatToNestedEnrichmentStrategy } from "./FlatToNestedEnrichmentStrategy.ts";
 export { BulkCRUDRepository } from "./BulkCRUDRepository.ts";
 export type { IBulkWriteStrategy } from "./IBulkWriteStrategy.ts";
 export type { BulkCommand } from "./BulkCommand.ts";

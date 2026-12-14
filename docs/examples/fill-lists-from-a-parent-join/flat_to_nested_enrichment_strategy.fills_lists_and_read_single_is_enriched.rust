@@ -1,0 +1,20 @@
+let command = QueueCommand::new(vec![vec![record(&[("Id", Value::Int(1))])], join_rows()]);
+let connection = MockConnection::with_command(command.clone());
+let mut parents_repo = ReadonlyRepository::<Row>::new(connection.clone(), parent_options()).unwrap();
+let children_repo = Arc::new(ReadonlyRepository::<Row>::new(connection.clone(), child_options()).unwrap());
+let join_parent = Arc::new(ReadonlyRepository::<Row>::new(connection, parent_options()).unwrap());
+parents_repo.add_enriched(
+    Enrichment::new(
+        "Children",
+        "Id",
+        "ParentId",
+        None,
+        EnrichmentPropertyType::List,
+    ),
+    children_repo,
+    Some(Arc::new(FlatToNestedEnrichmentStrategy::new(join_parent))),
+);
+let item = IReadonlyRepository::read_single(&parents_repo, None, None)
+    .await
+    .unwrap()
+    .expect("parent");

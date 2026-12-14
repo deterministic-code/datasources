@@ -234,6 +234,10 @@ Samples from the code reference. Open a link for the explanation and the C#, Rus
 
 - [Collapse join rows](./sections/nested-to-object-enrichment-strategy.md#collapse-join-rows)
 
+## FlatToNestedEnrichmentStrategy
+
+- [Fill lists from a parent join](./sections/flat-to-nested-enrichment-strategy.md#fill-lists-from-a-parent-join)
+
 ## IWriteEnrichmentStrategy
 
 - [Roll back a bulk update](./sections/i-write-enrichment-strategy.md#roll-back-a-bulk-update)

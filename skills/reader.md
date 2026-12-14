@@ -916,7 +916,7 @@ const again = await reader.nextResult();
 
 ### Call a stored procedure that returns two results
 
-#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L330-L352)
+#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Mysql.Tests/MysqlCommandIntegrationTests.cs#L357-L379)
 
 ```csharp
 await command.Execute(Native.N("""

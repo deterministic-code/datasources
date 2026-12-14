@@ -17,6 +17,7 @@ mod datasource_factory;
 mod datasource_url_parser;
 mod statement_compile;
 mod nested_select_builder;
+mod flat_to_nested_enrichment_strategy;
 mod statement_mappers;
 mod statement_parser;
 mod transaction;
