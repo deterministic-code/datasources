@@ -9,7 +9,6 @@ import type { ICommand } from "./ICommand.ts";
 import { execute } from "./ICommand.ts";
 import type { IBulkWriteStrategy } from "./IBulkWriteStrategy.ts";
 import { repositoryParts } from "./CRUDRepositoryBuilder.ts";
-import { MetaDataRowTypeConverter } from "./converters/MetaDataRowTypeConverter.ts";
 import { afterBulkWrite } from "./BulkWriteEnrichment.ts";
 import { ParameterDirection } from "./ParameterDirection.ts";
 import type { Parameter } from "./Parameter.ts";
@@ -131,9 +130,8 @@ export class StoredProcedureBulkWriteStrategy<T extends object> implements IBulk
   private column = (property: string): string => this.options.propertyMappings?.map(property) ?? property;
 
   private reverse = (item: T): Cells => {
-    const objects = this.options.objectConverter ?? new MetaDataRowTypeConverter<T>();
-    const row = objects.reverseConvert(item);
-    return this.options.rowConverter ? this.options.rowConverter.reverseConvert(row) : row;
+    const row = this.repo.objectConverter!.reverseConvert(item);
+    return this.repo.rowConverter ? this.repo.rowConverter.reverseConvert(row) : row;
   };
 }
 

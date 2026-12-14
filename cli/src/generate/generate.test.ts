@@ -1172,6 +1172,18 @@ types: []
     expect(csharp.some((entry) => entry.kind === "content" && entry.contents?.includes('AddLinked(new("Roles", "Id", "Id", "Name", Association: new("UserId", "RoleId"))'))).toBe(true);
     expect(typescript.some((entry) => entry.kind === "content" && entry.contents?.includes('relatedProperty: "name"'))).toBe(true);
     expect(rust.some((entry) => entry.kind === "content" && entry.contents?.includes('Some("name".into())'))).toBe(true);
+    const csharpReadonly = textOf(csharp, "UsersRepository.cs").slice(textOf(csharp, "UsersRepository.cs").indexOf("CreateReadonly"));
+    expect(csharpReadonly).toContain('Association: new("UserId", "RoleId")');
+    expect(csharpReadonly).toContain("GraphReadonlyEnrichmentStrategy");
+    expect(csharpReadonly).not.toMatch(/AddEnriched\(new\("Roles", "Id", "Id", "Name", Type: EnrichmentPropertyType\.List\), role\)/);
+    const typescriptReadonly = textOf(typescript, "usersRepository.ts").slice(textOf(typescript, "usersRepository.ts").indexOf("createReadonly"));
+    expect(typescriptReadonly).toContain('association: { parent: "userId", related: "roleId" }');
+    expect(typescriptReadonly).toContain("GraphReadonlyEnrichmentStrategy");
+    expect(typescriptReadonly).not.toMatch(/addEnriched\(\{ destinationProperty: "roles", sourceProperty: "id", relatedKey: "id", relatedProperty: "name", type: "list" \}/);
+    const rustReadonly = textOf(rust, "usersRepository.rs").slice(textOf(rust, "usersRepository.rs").indexOf("create_readonly"));
+    expect(rustReadonly).toContain('Association::new("user_id", "role_id")');
+    expect(rustReadonly).toContain("GraphReadonlyEnrichmentStrategy");
+    expect(rustReadonly).not.toMatch(/add_enriched\(Enrichment::new\("roles", "id", "id", Some\("name"\.into\(\)\), EnrichmentPropertyType::List\), &role, None\)/);
   });
 
   it("reads a linked related type from expanded types and throws when that type is gone", async () => {

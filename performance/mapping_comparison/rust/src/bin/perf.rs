@@ -16,7 +16,7 @@ use mapping_comparison::generated::repositories::contactsRepository::ContactsRep
 use mapping_comparison::generated::repositories::emailsRepository::EmailsRepository;
 use mapping_comparison::generated::repositories::labelsRepository::LabelsRepository;
 use mapping_comparison::generated::repositories::phonesRepository::PhonesRepository;
-use mapping_comparison::generated::{Address, Contact, Email, Repositories};
+use mapping_comparison::generated::{Contact, Repositories};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;

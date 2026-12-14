@@ -150,6 +150,51 @@ public class BulkWriteStrategyTests
             command.ExecuteCalls[0].Parameters![0].Value);
     }
 
+    sealed class Dated
+    {
+        public DateTime? created { get; set; }
+    }
+
+    sealed class Stamp : TypeConverter<Value, Value>
+    {
+        public override Value Convert(Value from) => from;
+        public override Value ReverseConvert(Value to) => to is Value.DateTime
+            ? new Value.Text("2024-06-01 00:00:00.000")
+            : to;
+    }
+
+    [Fact]
+    public async Task StoredProcedurePayloadReverseConvertsDatetime()
+    {
+        var connection = new MockConnection { Provider = "memory" };
+        var command = new MockCommand(connection);
+        connection.Command = command;
+        var created = new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var stamp = new Stamp();
+        var repo = new BulkCRUDRepository<Dated>(
+            connection,
+            new CRUDRepositoryOptions<Dated>
+            {
+                Entity = "parents",
+                Schema = new Schema(new Dictionary<string, SchemaColumn>
+                {
+                    ["created"] = new("datetime"),
+                }),
+                RowTypeConverters = new Dictionary<string, TypeConverter<Value, Value>>
+                {
+                    ["datetime"] = stamp,
+                },
+            },
+            new StoredProcedureBulkWriteStrategy<Dated>("create_dated", "update_dated", "delete_dated"));
+        await repo.Create([new Dated { created = created }]);
+        var payload = Assert.IsType<Value.Text>(command.ExecuteCalls[0].Parameters![0].Value).Item;
+        Assert.Contains("\"created\":\"2024-06-01 00:00:00.000\"", payload);
+        Assert.DoesNotContain(created.ToString("o"), payload);
+        Assert.Equal(
+            new Value.Text("2024-06-01 00:00:00.000"),
+            stamp.ReverseConvert(new Value.DateTime(created)));
+    }
+
     sealed class Child
     {
         public int? id { get; set; }

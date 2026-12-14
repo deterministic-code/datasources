@@ -877,12 +877,20 @@ async fn run_reads(
         })
         .await?;
         let fields = [
-            "Contact.id AS id",
-            "Contact.firstName AS firstName",
-            "Address.id AS addressId",
-            "Phone.id AS phoneId",
-            "ContactSettings.key AS settingKey",
-            "ContactSettings.value AS settingValue",
+            "Contact.id",
+            "Contact.firstName",
+            "Address.id",
+            "Phone.id",
+            "ContactSettings.key",
+            "ContactSettings.value",
+        ];
+        let aliases = [
+            Some("id"),
+            Some("firstName"),
+            Some("addressId"),
+            Some("phoneId"),
+            Some("settingKey"),
+            Some("settingValue"),
         ];
         let joins = [
             Join::left("Address", "Contact.id", "Address.contactId"),
@@ -904,6 +912,7 @@ async fn run_reads(
             )),
         };
         let mut options = SelectStatementOptions::new("Contact", &fields);
+        options.aliases = &aliases;
         options.joins = &joins;
         options.where_clause = Some(&join_where);
         let select = SelectStatement::new(options);

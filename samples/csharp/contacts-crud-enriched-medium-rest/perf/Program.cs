@@ -423,13 +423,14 @@ static ISelectStatement JoinSelect(IWhere where) =>
         Table = "Contact",
         Fields =
         [
-            "Contact.id AS id",
-            "Contact.firstName AS firstName",
-            "Address.id AS addressId",
-            "Phone.id AS phoneId",
-            "ContactSettings.key AS settingKey",
-            "ContactSettings.value AS settingValue"
+            "Contact.id",
+            "Contact.firstName",
+            "Address.id",
+            "Phone.id",
+            "ContactSettings.key",
+            "ContactSettings.value"
         ],
+        Aliases = ["id", "firstName", "addressId", "phoneId", "settingKey", "settingValue"],
         Joins =
         [
             Join.Left("Address", "Contact.id", "Address.contactId"),

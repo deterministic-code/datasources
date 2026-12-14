@@ -446,13 +446,14 @@ function joinSelect(where: IWhere) {
   return new SelectStatement({
     table: "Contact",
     fields: [
-      "Contact.id AS id",
-      "Contact.firstName AS firstName",
-      "Address.id AS addressId",
-      "Phone.id AS phoneId",
-      "ContactSettings.key AS settingKey",
-      "ContactSettings.value AS settingValue",
+      "Contact.id",
+      "Contact.firstName",
+      "Address.id",
+      "Phone.id",
+      "ContactSettings.key",
+      "ContactSettings.value",
     ],
+    aliases: ["id", "firstName", "addressId", "phoneId", "settingKey", "settingValue"],
     joins: [
       { kind: "left", table: "Address", on: new Operator.Equals(new Identifier("Contact.id"), new Identifier("Address.contactId")) },
       { kind: "left", table: "Phone", on: new Operator.Equals(new Identifier("Contact.id"), new Identifier("Phone.contactId")) },

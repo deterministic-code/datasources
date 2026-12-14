@@ -111,9 +111,8 @@ public sealed class StoredProcedureBulkWriteStrategy<T> : IBulkWriteStrategy<T> 
 
     Row Reverse(T item)
     {
-        var objects = Options.ObjectConverter ?? new MetaDataRowTypeConverter<T> { ShouldCoerceId = true };
-        var row = objects.ReverseConvert(item);
-        return Options.RowConverter?.ReverseConvert(row) ?? row;
+        var row = Repo.Objects.ReverseConvert(item);
+        return Repo.Rows?.ReverseConvert(row) ?? row;
     }
 
     static string Json(IReadOnlyList<Row> rows) =>

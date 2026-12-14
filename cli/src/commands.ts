@@ -10,7 +10,7 @@ export type LocalInstall = { repo: string; cwd: string };
 
 const npmDialects = (names: Provider[], local?: LocalInstall): Proc[] => {
   const dialects = sqlMigrateProviders(names);
-  return dialects.length === 0 ? [] : npmInstall(dialects, local);
+  return dialects.length === 0 ? [] : npmInstall(dialects, local, false);
 };
 
 export const addCommands = (
@@ -50,22 +50,22 @@ const generatorPkgs = [
   "@deterministic-code/deterministic-generators-common",
 ];
 
-const localPackages = (names: Provider[]): string[] => [
+const localPackages = (names: Provider[], generators: boolean): string[] => [
   "typescript/datasources",
-  "typescript/code-generators",
+  ...(generators ? ["typescript/code-generators"] : []),
   ...names.map((name) => `typescript/providers/${name}`),
 ];
 
-const localBuild = (local: LocalInstall, names: Provider[]): Proc[] =>
+const localBuild = (local: LocalInstall, names: Provider[], generators: boolean): Proc[] =>
   process.env.DATASOURCES_TS_PREBUILT
     ? []
-    : localPackages(names).map((path) => ({
+    : localPackages(names, generators).map((path) => ({
         command: "npm",
         args: ["run", "build", "--prefix", resolve(local.repo, path)],
       }));
 
-const npmInstall = (names: Provider[], local?: LocalInstall): Proc[] => [
-  ...(local ? localBuild(local, names) : []),
+const npmInstall = (names: Provider[], local?: LocalInstall, generators = true): Proc[] => [
+  ...(local ? localBuild(local, names, generators) : []),
   {
     command: "npm",
     args: [
@@ -73,8 +73,8 @@ const npmInstall = (names: Provider[], local?: LocalInstall): Proc[] => [
       ...(local
         ? [
             "--install-links",
-            ...localPackages(names).map((path) => fileSpec(local, path)),
-            ...generatorPkgs,
+            ...localPackages(names, generators).map((path) => fileSpec(local, path)),
+            ...(generators ? generatorPkgs : []),
           ]
         : [host.ts.core, ...names.map((name) => catalog[name].npm)]),
     ],

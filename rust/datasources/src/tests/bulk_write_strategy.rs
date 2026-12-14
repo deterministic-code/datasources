@@ -1,7 +1,8 @@
 use crate::{
-    BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepositoryOptions, MockCommand,
-    MockConnection, RowTypeConverter, SingleCommandIBulkWriteStrategy,
-    StoredProcedureBulkWriteStrategy, Value,
+    BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepositoryOptions, Driver, IsolationLevel,
+    MockCommand, MockConnection, MockTransaction, RowTypeConverter, Schema, SchemaColumn,
+    SingleCommandIBulkWriteStrategy, StoredProcedureBulkWriteStrategy, TypeConverter, Value,
+    register,
 };
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
@@ -257,6 +258,90 @@ async fn payload_encodes_scalars() {
         Value::from(
             r#"[{"amount":1.25,"blob":"AQID","count":2,"created":"2024-06-01T00:00:00.0000000Z","flag":true,"label":null,"price":"10.5","token":"3f2504e0-4f89-11d3-9a0c-0305e82c3301"}]"#
         )
+    );
+}
+
+struct Stamp;
+
+impl TypeConverter<Value, Value> for Stamp {
+    fn convert(&self, from: &Value) -> crate::Result<Value> {
+        Ok(from.clone())
+    }
+
+    fn reverse_convert(&self, to: &Value) -> crate::Result<Value> {
+        Ok(match to {
+            Value::DateTime(_) => Value::from("2024-06-01 00:00:00.000"),
+            other => other.clone(),
+        })
+    }
+}
+
+struct StampDriver;
+
+impl Driver for StampDriver {
+    fn connection(&self, _: Option<&std::collections::HashMap<String, String>>) -> Arc<dyn crate::Connection> {
+        MockConnection::new()
+    }
+
+    fn command(&self, connection: Arc<dyn crate::Connection>) -> Arc<dyn crate::Command> {
+        connection.create_command()
+    }
+
+    fn transaction(
+        &self,
+        _: Arc<dyn crate::Connection>,
+        isolation: IsolationLevel,
+    ) -> Arc<dyn crate::Transaction> {
+        let txn = MockTransaction::new_unbound();
+        txn.set_isolation(isolation);
+        Arc::new(txn)
+    }
+
+    fn row_type_converters(
+        &self,
+    ) -> std::collections::HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+        std::collections::HashMap::from([(
+            "datetime".into(),
+            Box::new(Stamp) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+        )])
+    }
+}
+
+#[tokio::test]
+async fn stored_procedure_payload_reverse_converts_datetime() {
+    register("stamp", Arc::new(StampDriver));
+    let command = Arc::new(MockCommand::new());
+    let connection = MockConnection::with_command_provider(command.clone(), "stamp");
+    let mut options = CRUDRepositoryOptions::default();
+    options.entity = "parents".into();
+    options.read_properties = vec!["created".into()];
+    options.schema = Schema::new(std::collections::HashMap::from([(
+        "created".into(),
+        SchemaColumn::new("datetime"),
+    )]));
+    let repo = BulkCRUDRepository::with_strategy(
+        connection,
+        options,
+        Arc::new(StoredProcedureBulkWriteStrategy::new(
+            "create_dated",
+            "update_dated",
+            "delete_dated",
+        )),
+    )
+    .unwrap();
+    let created = Utc.with_ymd_and_hms(2024, 6, 1, 0, 0, 0).unwrap();
+    let mut items = [row(&[("created", Value::DateTime(created))])];
+    repo.create_bulk(&mut items).await.unwrap();
+    let logs = command.execute_logs.lock().unwrap();
+    let payload = match &logs[0].1[0].value {
+        Value::Text(text) => text.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(payload.contains(r#""created":"2024-06-01 00:00:00.000""#), "{payload}");
+    assert!(!payload.contains("2024-06-01T00:00:00"), "{payload}");
+    assert_eq!(
+        Stamp.reverse_convert(&Value::DateTime(created)).unwrap(),
+        Value::from("2024-06-01 00:00:00.000")
     );
 }
 
