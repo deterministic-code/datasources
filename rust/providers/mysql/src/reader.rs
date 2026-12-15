@@ -1,4 +1,4 @@
-use crate::command::{named_params, row_record};
+use crate::command::{named_params, row_record_with_names};
 use crate::connection::{map_err, MysqlConnection};
 use crate::MysqlDriver;
 use async_trait::async_trait;
@@ -8,13 +8,17 @@ use mysql_async::prelude::Queryable;
 use mysql_async::Conn;
 use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+struct State {
+    sets: Vec<Vec<Row>>,
+    set: usize,
+    index: isize,
+    current: Option<Row>,
+}
 
 pub(crate) struct MysqlReader {
-    sets: Vec<Vec<Row>>,
-    set: Mutex<usize>,
-    index: Mutex<isize>,
-    current: Mutex<Option<Row>>,
+    state: Mutex<State>,
 }
 
 impl MysqlReader {
@@ -34,10 +38,12 @@ impl MysqlReader {
             }
         };
         Ok(Self {
-            sets,
-            set: Mutex::new(0),
-            index: Mutex::new(-1),
-            current: Mutex::new(None),
+            state: Mutex::new(State {
+                sets,
+                set: 0,
+                index: -1,
+                current: None,
+            }),
         })
     }
 }
@@ -45,7 +51,11 @@ impl MysqlReader {
 #[async_trait]
 impl Reader for MysqlReader {
     fn current(&self) -> Option<Row> {
-        self.current.lock().expect("reader").clone()
+        self.state.lock().expect("reader").current.clone()
+    }
+
+    fn take_current(&self) -> Option<Row> {
+        self.state.lock().expect("reader").current.take()
     }
 
     async fn close(&self) -> Result<()> {
@@ -53,29 +63,29 @@ impl Reader for MysqlReader {
     }
 
     async fn next(&self) -> Result<bool> {
-        let set = *self.set.lock().expect("reader");
-        if set >= self.sets.len() {
-            *self.current.lock().expect("reader") = None;
+        let mut state = self.state.lock().expect("reader");
+        if state.set >= state.sets.len() {
+            state.current = None;
             return Ok(false);
         }
-        let mut index = self.index.lock().expect("reader");
-        *index += 1;
-        let i = *index as usize;
-        if i < self.sets[set].len() {
-            *self.current.lock().expect("reader") = Some(self.sets[set][i].clone());
+        state.index += 1;
+        let i = state.index as usize;
+        let set = state.set;
+        if i < state.sets[set].len() {
+            state.current = Some(std::mem::take(&mut state.sets[set][i]));
             Ok(true)
         } else {
-            *self.current.lock().expect("reader") = None;
+            state.current = None;
             Ok(false)
         }
     }
 
     async fn next_result(&self) -> Result<bool> {
-        *self.current.lock().expect("reader") = None;
-        *self.index.lock().expect("reader") = -1;
-        let mut set = self.set.lock().expect("reader");
-        *set += 1;
-        Ok(*set < self.sets.len())
+        let mut state = self.state.lock().expect("reader");
+        state.current = None;
+        state.index = -1;
+        state.set += 1;
+        Ok(state.set < state.sets.len())
     }
 }
 
@@ -112,9 +122,16 @@ async fn iter_sets(
     let mut sets = Vec::new();
     while let Some(mut stream) = result.stream().await? {
         let columns = stream.columns_ref().len();
+        let names = Arc::new(
+            stream
+                .columns_ref()
+                .iter()
+                .map(|column| column.name_str().into_owned())
+                .collect::<Vec<_>>(),
+        );
         let mut rows = Vec::new();
         while let Some(row) = pull(Pin::new(&mut stream)).await? {
-            rows.push(row_record(row));
+            rows.push(row_record_with_names(row, Arc::clone(&names)));
         }
         if columns > 0 {
             sets.push(rows);

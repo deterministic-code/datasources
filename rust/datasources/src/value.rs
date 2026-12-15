@@ -13,7 +13,7 @@ pub enum Value {
     Uuid(Uuid),
     Decimal(Decimal),
     Binary(Vec<u8>),
-    Rows(Vec<std::collections::HashMap<String, Value>>),
+    Rows(Vec<crate::row::Row>),
 }
 
 impl Value {

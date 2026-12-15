@@ -4,9 +4,9 @@ use crate::sql_generate;
 use crate::statement_renderer::PostgresStatementRenderer;
 use crate::transaction::PostgresTransaction;
 use datasources::{
-    downcast_connection, Command, Connection, DatasourceError, Driver, Information, IsolationLevel,
-    Column, Mapping, Result, RoutineParameter, StatementTextRenderer, Transaction, TypeConverter,
-    Value,
+    downcast_connection, Column, Command, Connection, DatasourceError, Driver, Information,
+    IsolationLevel, Mapping, Result, RoutineParameter, StatementTextRenderer, Transaction,
+    TypeConverter, Value,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -93,11 +93,10 @@ impl PostgresDriver {
     }
 }
 
-static STATEMENTS: LazyLock<StatementTextRenderer> =
-    LazyLock::new(|| {
-        StatementTextRenderer::new(Some(Box::new(PostgresStatementRenderer)), None)
-            .with_keyword_apply(sql_generate::apply_keywords)
-    });
+static STATEMENTS: LazyLock<StatementTextRenderer> = LazyLock::new(|| {
+    StatementTextRenderer::new(Some(Box::new(PostgresStatementRenderer)), None)
+        .with_keyword_apply(sql_generate::apply_keywords)
+});
 
 static INFORMATION: LazyLock<Information> = LazyLock::new(|| {
     Information::new(
@@ -211,7 +210,7 @@ mod tests {
     #[test]
     fn maps_property_targets() {
         use datasources::converters::RowTypeConverter;
-        use datasources::Value;
+        use datasources::{Row, Value};
         use std::collections::HashMap;
 
         let driver = PostgresDriver;
@@ -222,7 +221,7 @@ mod tests {
             ("Created".into(), "datetime".into()),
         ]);
         let converter = RowTypeConverter::from(|| driver.row_type_converters(), &columns);
-        let row = HashMap::from([
+        let row = Row::from([
             (
                 "Key".into(),
                 Value::from("11111111-1111-1111-1111-111111111111"),

@@ -1,3 +1,4 @@
+use crate::built_repository::BuiltRepository;
 use crate::command::Command;
 use crate::command_middleware::CommandMiddleware;
 use crate::connection::Connection;
@@ -19,7 +20,6 @@ use crate::statement_mappers::StatementMappers;
 use crate::value::Value;
 use crate::IWhere;
 use crate::SelectStatement;
-use crate::built_repository::BuiltRepository;
 use futures_core::Stream;
 use futures_util::stream::try_unfold;
 use std::pin::Pin;
@@ -94,8 +94,10 @@ impl RowRead {
     }
 
     pub(crate) fn memory(items: Vec<Row>) -> Self {
-        let entity: Arc<dyn Mapper<String, String> + Send + Sync> = Arc::new(IdentityMapper::<String>::new());
-        let property: Arc<dyn Mapper<String, String> + Send + Sync> = Arc::new(IdentityMapper::<String>::new());
+        let entity: Arc<dyn Mapper<String, String> + Send + Sync> =
+            Arc::new(IdentityMapper::<String>::new());
+        let property: Arc<dyn Mapper<String, String> + Send + Sync> =
+            Arc::new(IdentityMapper::<String>::new());
         Self {
             connection: MockConnection::new(),
             middlewares: Vec::new(),
@@ -117,7 +119,10 @@ impl RowRead {
     }
 
     pub(crate) fn push_middleware(&self, middleware: Arc<dyn CommandMiddleware>) {
-        self.middleware_slot.lock().expect("middleware").push(middleware);
+        self.middleware_slot
+            .lock()
+            .expect("middleware")
+            .push(middleware);
     }
 
     pub(crate) fn add_child(&self, spec: ChildSpec) {
@@ -177,7 +182,12 @@ impl RowRead {
         self.statement_mappers.column(property)
     }
 
-    pub(crate) fn cell(&self, property: &str, value: &Value, fields_applied: bool) -> Result<Value> {
+    pub(crate) fn cell(
+        &self,
+        property: &str,
+        value: &Value,
+        fields_applied: bool,
+    ) -> Result<Value> {
         self.cell_with(property, value, fields_applied, None)
     }
 
@@ -200,16 +210,21 @@ impl RowRead {
         }
     }
 
-    fn mappers(&self, options: Option<&crate::ReadonlyRepositoryMappingOptions>) -> StatementMappers {
+    fn mappers(
+        &self,
+        options: Option<&crate::ReadonlyRepositoryMappingOptions>,
+    ) -> StatementMappers {
         match options {
-            Some(opts) if opts.entity_mapper.is_some() || opts.property_mappings.is_some() => StatementMappers::new(
-                opts.entity_mapper
-                    .clone()
-                    .unwrap_or_else(|| Arc::clone(&self.entity_mapper)),
-                opts.property_mappings
-                    .clone()
-                    .unwrap_or_else(|| Arc::clone(&self.property_mappings)),
-            ),
+            Some(opts) if opts.entity_mapper.is_some() || opts.property_mappings.is_some() => {
+                StatementMappers::new(
+                    opts.entity_mapper
+                        .clone()
+                        .unwrap_or_else(|| Arc::clone(&self.entity_mapper)),
+                    opts.property_mappings
+                        .clone()
+                        .unwrap_or_else(|| Arc::clone(&self.property_mappings)),
+                )
+            }
             _ => self.statement_mappers.clone(),
         }
     }
@@ -249,7 +264,9 @@ impl RowRead {
         options: Option<&crate::ReadonlyRepositoryMappingOptions>,
     ) -> Result<Vec<(Row, Option<Row>)>> {
         let mappers = self.mappers(options);
-        let sources = self.fetch_renamed(query, parameters, &mappers, options).await?;
+        let sources = self
+            .fetch_renamed(query, parameters, &mappers, options)
+            .await?;
         if self.memory.is_some() {
             return Ok(sources
                 .into_iter()
@@ -263,11 +280,10 @@ impl RowRead {
         let rows = self.rows(options);
         let mut pairs = Vec::new();
         for renamed in sources {
-            let cells = match rows {
-                Some(converter) => converter.convert(&renamed)?,
-                None => renamed.clone(),
+            let item = match rows {
+                Some(converter) => objects.convert(&converter.convert(&renamed)?)?,
+                None => objects.convert(&renamed)?,
             };
-            let item = objects.convert(&cells)?;
             pairs.push((item, Some(renamed)));
         }
         Ok(pairs)
@@ -318,21 +334,29 @@ impl RowRead {
                 let stored = statement
                     .as_any()
                     .downcast_ref::<crate::statements::ExecuteStoredProcedureStatement>();
-                let from_statement = stored.map(crate::statements::ExecuteStoredProcedureStatement::parameters);
+                let from_statement =
+                    stored.map(crate::statements::ExecuteStoredProcedureStatement::parameters);
                 self.command()
-                    .execute_reader_statement(statement, Some(parameters.or(from_statement).unwrap_or(&[])))
+                    .execute_reader_statement(
+                        statement,
+                        Some(parameters.or(from_statement).unwrap_or(&[])),
+                    )
                     .await
             }
             Some(statement) => match statement.as_any().downcast_ref::<SelectStatement>() {
                 Some(select) if !select.table.is_empty() => {
-                    let mapped = mappers.apply_select(select, &|name, cell| self.cell_with(name, cell, false, options))?;
+                    let mapped = mappers.apply_select(select, &|name, cell| {
+                        self.cell_with(name, cell, false, options)
+                    })?;
                     let params = parameters.map(|items| items.to_vec()).unwrap_or_else(|| {
                         mapped
                             .predicate()
                             .map(|predicate| predicate.parameters())
                             .unwrap_or_default()
                     });
-                    self.command().execute_reader_statement(&mapped, Some(&params)).await
+                    self.command()
+                        .execute_reader_statement(&mapped, Some(&params))
+                        .await
                 }
                 _ => {
                     let params = parameters.map(|items| items.to_vec()).unwrap_or_else(|| {
@@ -341,11 +365,14 @@ impl RowRead {
                             .map(|predicate| predicate.parameters())
                             .unwrap_or_default()
                     });
-                    self.command().execute_reader_statement(statement, Some(&params)).await
+                    self.command()
+                        .execute_reader_statement(statement, Some(&params))
+                        .await
                 }
             },
             None => {
-                let statement = self.own(self.readonly_statements.select(None), mappers, options)?;
+                let statement =
+                    self.own(self.readonly_statements.select(None), mappers, options)?;
                 self.command()
                     .execute_reader_statement(&statement, Some(parameters.unwrap_or(&[])))
                     .await
@@ -353,18 +380,26 @@ impl RowRead {
         }
     }
 
-    async fn rows_from(&self, reader: Box<dyn Reader>, mappers: &StatementMappers) -> Result<Vec<Row>> {
+    async fn rows_from(
+        &self,
+        reader: Box<dyn Reader>,
+        mappers: &StatementMappers,
+    ) -> Result<Vec<Row>> {
         let mut rows = Vec::new();
         while reader.next().await? {
             let row = reader
-                .current()
+                .take_current()
                 .ok_or_else(|| DatasourceError::message("Reader current must be a row"))?;
             rows.push(self.column_to_property_name(row, mappers));
         }
         Ok(rows)
     }
 
-    fn convert_renamed(&self, renamed: Row, options: Option<&crate::ReadonlyRepositoryMappingOptions>) -> Result<Row> {
+    fn convert_renamed(
+        &self,
+        renamed: Row,
+        options: Option<&crate::ReadonlyRepositoryMappingOptions>,
+    ) -> Result<Row> {
         if self.memory.is_some() {
             return Ok(renamed);
         }
@@ -385,7 +420,7 @@ impl RowRead {
             return Ok(None);
         }
         let current = reader
-            .current()
+            .take_current()
             .ok_or_else(|| DatasourceError::message("Reader current must be a row"))?;
         let renamed = self.column_to_property_name(current, &mappers);
         let item = self.convert_renamed(renamed, options)?;
@@ -395,17 +430,19 @@ impl RowRead {
     #[inline(never)]
     pub(crate) async fn match_tracked(
         &self,
-        pairs: Vec<(Row, Option<Row>)>,
+        mut parents: Vec<Row>,
+        sources: &[Option<Row>],
         selection: Option<&EnrichmentSelection>,
     ) -> Result<Vec<Row>> {
-        let sources: Vec<Option<Row>> = pairs.iter().map(|(_, source)| source.clone()).collect();
-        let mut parents: Vec<Row> = pairs.into_iter().map(|(row, _)| row).collect();
         let specs = self.children.lock().expect("children").clone();
-        match_children(&specs, &mut parents, Some(&sources), selection).await?;
+        match_children(&specs, &mut parents, Some(sources), selection).await?;
         Ok(parents)
     }
 
     fn column_to_property_name(&self, row: Row, mappers: &StatementMappers) -> Row {
+        if row.keys().all(|key| mappers.property(key) == *key) {
+            return row;
+        }
         row.into_iter()
             .map(|(key, value)| (mappers.property(&key), value))
             .collect()
@@ -419,7 +456,9 @@ impl RowRead {
     ) -> Result<SelectStatement> {
         match select.table.is_empty() {
             true => Ok(select),
-            false => mappers.apply_select(&select, &|name, cell| self.cell_with(name, cell, false, options)),
+            false => mappers.apply_select(&select, &|name, cell| {
+                self.cell_with(name, cell, false, options)
+            }),
         }
     }
 
@@ -429,8 +468,15 @@ impl RowRead {
         mappers: &StatementMappers,
         options: Option<&crate::ReadonlyRepositoryMappingOptions>,
     ) -> Result<(SelectStatement, Vec<Parameter>)> {
-        let mapped = self.own(self.readonly_statements.select(Some(where_clause)), mappers, options)?;
-        let params = mapped.predicate().map(|clause| clause.parameters()).unwrap_or_default();
+        let mapped = self.own(
+            self.readonly_statements.select(Some(where_clause)),
+            mappers,
+            options,
+        )?;
+        let params = mapped
+            .predicate()
+            .map(|clause| clause.parameters())
+            .unwrap_or_default();
         Ok((mapped, params))
     }
 
@@ -463,11 +509,15 @@ impl RowRead {
                         return next_buffered(items);
                     }
                     let mappers = self.mappers(options);
-                    let reader = self.reader_for(query, parameters, &mappers, options).await?;
+                    let reader = self
+                        .reader_for(query, parameters, &mappers, options)
+                        .await?;
                     self.next_source(reader, mappers, options).await
                 }
                 ReadRun::Buffered(items) => next_buffered_iter(items),
-                ReadRun::Source { reader, mappers } => self.next_source(reader, mappers, options).await,
+                ReadRun::Source { reader, mappers } => {
+                    self.next_source(reader, mappers, options).await
+                }
             }
         }))
     }

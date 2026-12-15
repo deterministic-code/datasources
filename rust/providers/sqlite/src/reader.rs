@@ -2,16 +2,24 @@ use crate::command::{as_params, bind_pairs, from_sql};
 use crate::connection::{map_err, SqliteConnection};
 use crate::converters;
 use async_trait::async_trait;
-use datasources::{split_statements, DatasourceError, Reader, Result, Row, Schema, Value};
+use datasources::{
+    split_statements, DatasourceError, Reader, Result, Row, Schema, TypeConverter, Value,
+};
 use rusqlite::Connection as SqliteDb;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+type CellConverter = Box<dyn TypeConverter<Value, Value> + Send + Sync>;
+
+struct State {
+    sets: Vec<Vec<Row>>,
+    set: usize,
+    index: isize,
+    current: Option<Row>,
+}
 
 pub(crate) struct SqliteReader {
-    sets: Vec<Vec<Row>>,
-    set: Mutex<usize>,
-    index: Mutex<isize>,
-    current: Mutex<Option<Row>>,
+    state: Mutex<State>,
 }
 
 impl SqliteReader {
@@ -29,10 +37,12 @@ impl SqliteReader {
             collect_primary(connection, &statements, params, schema)?
         };
         Ok(Self {
-            sets,
-            set: Mutex::new(0),
-            index: Mutex::new(-1),
-            current: Mutex::new(None),
+            state: Mutex::new(State {
+                sets,
+                set: 0,
+                index: -1,
+                current: None,
+            }),
         })
     }
 }
@@ -40,33 +50,37 @@ impl SqliteReader {
 #[async_trait]
 impl Reader for SqliteReader {
     fn current(&self) -> Option<Row> {
-        self.current.lock().expect("reader").clone()
+        self.state.lock().expect("reader").current.clone()
+    }
+
+    fn take_current(&self) -> Option<Row> {
+        self.state.lock().expect("reader").current.take()
     }
 
     async fn next(&self) -> Result<bool> {
-        let set = *self.set.lock().expect("reader");
-        if set >= self.sets.len() {
-            *self.current.lock().expect("reader") = None;
+        let mut state = self.state.lock().expect("reader");
+        if state.set >= state.sets.len() {
+            state.current = None;
             return Ok(false);
         }
-        let mut index = self.index.lock().expect("reader");
-        *index += 1;
-        let i = *index as usize;
-        if i < self.sets[set].len() {
-            *self.current.lock().expect("reader") = Some(self.sets[set][i].clone());
+        state.index += 1;
+        let i = state.index as usize;
+        let set = state.set;
+        if i < state.sets[set].len() {
+            state.current = Some(std::mem::take(&mut state.sets[set][i]));
             Ok(true)
         } else {
-            *self.current.lock().expect("reader") = None;
+            state.current = None;
             Ok(false)
         }
     }
 
     async fn next_result(&self) -> Result<bool> {
-        *self.current.lock().expect("reader") = None;
-        *self.index.lock().expect("reader") = -1;
-        let mut set = self.set.lock().expect("reader");
-        *set += 1;
-        Ok(*set < self.sets.len())
+        let mut state = self.state.lock().expect("reader");
+        state.current = None;
+        state.index = -1;
+        state.set += 1;
+        Ok(state.set < state.sets.len())
     }
 }
 
@@ -115,38 +129,38 @@ fn collect_sets(
     for sql in statements {
         let bound = as_params(&pairs);
         let mut stmt = conn.prepare(sql).map_err(map_err)?;
-        let names: Vec<String> = stmt.column_names().into_iter().map(str::to_string).collect();
+        let names = Arc::new(stmt.column_names().into_iter().map(str::to_string).collect::<Vec<_>>());
+        let converters = column_converters(&names, schema);
         let mut rows = stmt.query(bound.as_slice()).map_err(map_err)?;
         let mut set = Vec::new();
         while let Some(row) = rows.next().map_err(map_err)? {
-            set.push(map_row(&row, &names, schema)?);
+            set.push(map_row(&row, &names, &converters)?);
         }
         sets.push(set);
     }
     Ok(sets)
 }
 
-fn map_row(row: &rusqlite::Row<'_>, names: &[String], schema: Option<&Schema>) -> Result<Row> {
-    let mut record = Row::new();
-    for (index, name) in names.iter().enumerate() {
-        record.insert(
-            name.clone(),
-            converted(schema, name, from_sql(row.get_ref(index).map_err(map_err)?))?,
-        );
-    }
-    Ok(record)
+fn column_converters(names: &[String], schema: Option<&Schema>) -> Vec<Option<CellConverter>> {
+    names
+        .iter()
+        .map(|name| {
+            schema
+                .and_then(|schema| schema.columns.get(name))
+                .and_then(|column| converters::field(&column.type_name))
+        })
+        .collect()
 }
 
-fn converted(schema: Option<&Schema>, name: &str, cell: Value) -> Result<Value> {
-    let Some(schema) = schema else {
-        return Ok(cell);
-    };
-    let types = schema.types();
-    let Some(ty) = types.get(name) else {
-        return Ok(cell);
-    };
-    match converters::field(ty) {
-        Some(converter) => converter.convert(&cell),
-        None => Ok(cell),
+fn map_row(row: &rusqlite::Row<'_>, names: &Arc<Vec<String>>, converters: &[Option<CellConverter>]) -> Result<Row> {
+    let mut cells = Vec::with_capacity(names.len());
+    for index in 0..names.len() {
+        let cell = from_sql(row.get_ref(index).map_err(map_err)?);
+        let cell = match converters.get(index).and_then(|converter| converter.as_ref()) {
+            Some(converter) => converter.convert(&cell)?,
+            None => cell,
+        };
+        cells.push(cell);
     }
+    Ok(Row::from_shared_names(Arc::clone(names), cells))
 }

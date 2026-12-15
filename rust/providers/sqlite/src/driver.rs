@@ -1,9 +1,9 @@
 use crate::connection::SqliteConnection;
 use crate::converters;
+use crate::default_value_converter::DefaultValueConverter;
+use crate::sql_generate;
 use crate::statement_renderer::SqliteStatementRenderer;
 use crate::transaction::SqliteTransaction;
-use crate::sql_generate;
-use crate::default_value_converter::DefaultValueConverter;
 use crate::type_map::TypeMap;
 use datasources::{
     downcast_connection, Column, Command, Connection, DatasourceError, Driver, Information,
@@ -95,11 +95,10 @@ impl SqliteDriver {
     }
 }
 
-static STATEMENTS: LazyLock<StatementTextRenderer> =
-    LazyLock::new(|| {
-        StatementTextRenderer::new(Some(Box::new(SqliteStatementRenderer)), None)
-            .with_keyword_apply(sql_generate::apply_keywords)
-    });
+static STATEMENTS: LazyLock<StatementTextRenderer> = LazyLock::new(|| {
+    StatementTextRenderer::new(Some(Box::new(SqliteStatementRenderer)), None)
+        .with_keyword_apply(sql_generate::apply_keywords)
+});
 
 static INFORMATION: LazyLock<Information> = LazyLock::new(|| {
     Information::new(
@@ -202,7 +201,7 @@ mod tests {
     #[test]
     fn maps_property_targets() {
         use datasources::converters::RowTypeConverter;
-        use datasources::Value;
+        use datasources::{Row, Value};
         use std::collections::HashMap;
 
         let driver = SqliteDriver;
@@ -213,7 +212,7 @@ mod tests {
             ("Created".into(), "datetime".into()),
         ]);
         let converter = RowTypeConverter::from(|| driver.row_type_converters(), &columns);
-        let row = HashMap::from([
+        let row = Row::from([
             (
                 "Key".into(),
                 Value::from("11111111-1111-1111-1111-111111111111"),

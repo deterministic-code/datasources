@@ -197,7 +197,8 @@ impl<T: Entity> ReadonlyRepository<T> {
         if !self.read.has_children() {
             return Ok(pairs.into_iter().map(|(row, _)| row).collect());
         }
-        self.read.match_tracked(pairs, selection).await
+        let (parents, sources): (Vec<Row>, Vec<Option<Row>>) = pairs.into_iter().unzip();
+        self.read.match_tracked(parents, &sources, selection).await
     }
 }
 
@@ -285,9 +286,8 @@ impl<T: Entity> ReadonlyRepository<T> {
         pairs: Vec<(Row, Option<Row>)>,
         options: Option<&ReadonlyRepositoryMappingOptions>,
     ) -> Result<Vec<T>> {
-        let sources: Vec<Option<Row>> = pairs.iter().map(|(_, source)| source.clone()).collect();
+        let (mut rows, sources): (Vec<Row>, Vec<Option<Row>>) = pairs.into_iter().unzip();
         if let Some(strategy) = options.and_then(|opts| opts.enrichment.clone()) {
-            let (mut rows, _): (Vec<Row>, Vec<Option<Row>>) = pairs.into_iter().unzip();
             let via = Arc::new(ReadonlyRepository::<Row>::memory(Vec::new()));
             strategy
                 .apply(
@@ -301,7 +301,7 @@ impl<T: Entity> ReadonlyRepository<T> {
         }
         let selection = options.and_then(|opts| opts.enrich.as_ref());
         let names = self.read.payload_names(selection);
-        let rows = self.read.match_tracked(pairs, selection).await?;
+        let rows = self.read.match_tracked(rows, &sources, selection).await?;
         let mut items = attach_all::<T>(&rows, &names)?;
         self.fill_selected(&mut items, Some(&sources), selection).await?;
         Ok(items)
@@ -344,7 +344,7 @@ fn next_entities_iter<T>(
 }
 
 fn nested_item<T: Entity>(row: Row) -> Result<T> {
-    let mut item: T = map_row(row.clone())?;
+    let mut item: T = map_row(&row)?;
     item.hydrate_from_row(&row)?;
     Ok(item)
 }
@@ -354,7 +354,7 @@ fn attach_all<T: Entity>(rows: &[Row], names: &[String]) -> Result<Vec<T>> {
 }
 
 fn attach<T: Entity>(row: &Row, names: &[String]) -> Result<T> {
-    let mut item: T = map_row(row.clone())?;
+    let mut item: T = map_row(row)?;
     for name in names {
         item.set_payload(name, row.payload(name))?;
     }

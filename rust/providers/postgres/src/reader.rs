@@ -1,18 +1,22 @@
 use crate::bind::{param_types, to_postgres};
-use crate::command::{box_value, row_record};
+use crate::command::{box_value, row_record_with_names};
 use crate::connection::{map_err, prepared, PostgresConnection};
 use async_trait::async_trait;
 use datasources::{Reader, Result, Row, Value};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio_postgres::types::ToSql;
 use tokio_postgres::Client;
 
-pub(crate) struct PostgresReader {
+struct State {
     sets: Vec<Vec<Row>>,
-    set: Mutex<usize>,
-    index: Mutex<isize>,
-    current: Mutex<Option<Row>>,
+    set: usize,
+    index: isize,
+    current: Option<Row>,
+}
+
+pub(crate) struct PostgresReader {
+    state: Mutex<State>,
 }
 
 impl PostgresReader {
@@ -32,10 +36,12 @@ impl PostgresReader {
             }
         };
         Ok(Self {
-            sets,
-            set: Mutex::new(0),
-            index: Mutex::new(-1),
-            current: Mutex::new(None),
+            state: Mutex::new(State {
+                sets,
+                set: 0,
+                index: -1,
+                current: None,
+            }),
         })
     }
 }
@@ -43,7 +49,11 @@ impl PostgresReader {
 #[async_trait]
 impl Reader for PostgresReader {
     fn current(&self) -> Option<Row> {
-        self.current.lock().expect("reader").clone()
+        self.state.lock().expect("reader").current.clone()
+    }
+
+    fn take_current(&self) -> Option<Row> {
+        self.state.lock().expect("reader").current.take()
     }
 
     async fn close(&self) -> Result<()> {
@@ -51,29 +61,29 @@ impl Reader for PostgresReader {
     }
 
     async fn next(&self) -> Result<bool> {
-        let set = *self.set.lock().expect("reader");
-        if set >= self.sets.len() {
-            *self.current.lock().expect("reader") = None;
+        let mut state = self.state.lock().expect("reader");
+        if state.set >= state.sets.len() {
+            state.current = None;
             return Ok(false);
         }
-        let mut index = self.index.lock().expect("reader");
-        *index += 1;
-        let i = *index as usize;
-        if i < self.sets[set].len() {
-            *self.current.lock().expect("reader") = Some(self.sets[set][i].clone());
+        state.index += 1;
+        let i = state.index as usize;
+        let set = state.set;
+        if i < state.sets[set].len() {
+            state.current = Some(std::mem::take(&mut state.sets[set][i]));
             Ok(true)
         } else {
-            *self.current.lock().expect("reader") = None;
+            state.current = None;
             Ok(false)
         }
     }
 
     async fn next_result(&self) -> Result<bool> {
-        *self.current.lock().expect("reader") = None;
-        *self.index.lock().expect("reader") = -1;
-        let mut set = self.set.lock().expect("reader");
-        *set += 1;
-        Ok(*set < self.sets.len())
+        let mut state = self.state.lock().expect("reader");
+        state.current = None;
+        state.index = -1;
+        state.set += 1;
+        Ok(state.set < state.sets.len())
     }
 }
 
@@ -86,10 +96,22 @@ async fn result_sets(
     for sql in statements {
         let (text, values) = to_postgres(sql, params);
         let boxed: Vec<Box<dyn ToSql + Sync + Send>> = values.iter().map(box_value).collect();
-        let refs: Vec<&(dyn ToSql + Sync)> = boxed.iter().map(|value| value.as_ref() as _).collect();
+        let refs: Vec<&(dyn ToSql + Sync)> =
+            boxed.iter().map(|value| value.as_ref() as _).collect();
         let statement = prepared(client, &text, &param_types(&values)).await?;
+        let names = Arc::new(
+            statement
+                .columns()
+                .iter()
+                .map(|column| column.name().to_string())
+                .collect::<Vec<_>>(),
+        );
         let rows = client.query(&statement, &refs).await?;
-        sets.push(rows.iter().map(row_record).collect());
+        sets.push(
+            rows.iter()
+                .map(|row| row_record_with_names(row, Arc::clone(&names)))
+                .collect(),
+        );
     }
     Ok(sets)
 }

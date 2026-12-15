@@ -33,6 +33,10 @@ where
         self.inner.current()
     }
 
+    fn take_current(&self) -> Option<T> {
+        self.inner.take_current()
+    }
+
     async fn next(&self) -> Result<bool> {
         if let Some(error) = &*self.error.lock().expect("mock") {
             return Err(DatasourceError::message(error.clone()));

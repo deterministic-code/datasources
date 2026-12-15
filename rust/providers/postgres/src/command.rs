@@ -6,9 +6,9 @@ use crate::statement_renderer::PostgresStatementRenderer;
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use datasources::{
-    parameters_to_map, split_statements, statement_parameters, ArrayReader, Command, CommandMiddleware,
-    CommandMiddlewareHost, FirstResultReader, Native, Parameter, ParameterDirection, Reader, Response,
-    Result, Statement, StatementTextRenderer, Value,
+    parameters_to_map, split_statements, statement_parameters, ArrayReader, Command,
+    CommandMiddleware, CommandMiddlewareHost, FirstResultReader, Native, Parameter,
+    ParameterDirection, Reader, Response, Result, Statement, StatementTextRenderer, Value,
 };
 use rust_decimal::Decimal;
 use std::collections::HashMap;
@@ -242,9 +242,9 @@ impl Command for PostgresCommand {
                         let used = map
                             .iter()
                             .filter(|(name, _)| {
-                                names.iter().any(|found| {
-                                    found == name.trim_start_matches(['$', '@', ':'])
-                                })
+                                names
+                                    .iter()
+                                    .any(|found| found == name.trim_start_matches(['$', '@', ':']))
                             })
                             .map(|(name, value)| (name.clone(), value.clone()))
                             .collect();
@@ -256,11 +256,7 @@ impl Command for PostgresCommand {
                         }
                     }
                     Ok((
-                        Response::new(
-                            result,
-                            rows_affected,
-                            params.map(|list| list.to_vec()),
-                        ),
+                        Response::new(result, rows_affected, params.map(|list| list.to_vec())),
                         vec![],
                     ))
                 }
@@ -274,7 +270,8 @@ impl Command for PostgresCommand {
         parameters: Option<&[Parameter]>,
     ) -> Result<Box<dyn Reader>> {
         let text = self.statements.render(statement);
-        self.execute_reader_native(&Native::new(text), parameters).await
+        self.execute_reader_native(&Native::new(text), parameters)
+            .await
     }
 
     async fn execute_statement(
@@ -349,9 +346,18 @@ fn from_cell(row: &Row, index: usize) -> Value {
 }
 
 pub(crate) fn row_record(row: &Row) -> datasources::Row {
-    let mut record = datasources::Row::new();
-    for (index, column) in row.columns().iter().enumerate() {
-        record.insert(column.name().to_string(), from_cell(row, index));
-    }
-    record
+    let names = Arc::new(
+        row.columns()
+            .iter()
+            .map(|column| column.name().to_string())
+            .collect::<Vec<_>>(),
+    );
+    row_record_with_names(row, names)
+}
+
+pub(crate) fn row_record_with_names(row: &Row, names: Arc<Vec<String>>) -> datasources::Row {
+    let cells = (0..names.len())
+        .map(|index| from_cell(row, index))
+        .collect();
+    datasources::Row::from_shared_names(names, cells)
 }

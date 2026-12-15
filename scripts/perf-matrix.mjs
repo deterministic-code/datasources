@@ -18,6 +18,21 @@ const rows = Number(process.env.PERF_ROWS ?? 1000);
 const chunk = Number(process.env.PERF_CHUNK ?? 500);
 const related = Number(process.env.PERF_RELATED ?? 10);
 const strategies = list("PERF_STRATEGIES", "single,batch,procedure");
+const profileMode = (() => {
+  const raw = (process.env.PERF_PROFILE ?? "").trim().toLowerCase();
+  if (!raw || raw === "0" || raw === "false" || raw === "off") return null;
+  if (raw === "read" || raw === "write") return raw;
+  if (raw === "1" || raw === "true" || raw === "on") return "1";
+  throw new Error("PERF_PROFILE must be read, write, or 1");
+})();
+const profiles = join(artifacts, "profiles");
+const profileThis = (phase) => profileMode === "1" || profileMode === phase;
+if (profileMode) {
+  if (languages.length !== 1 || providers.length !== 1 || samples.length !== 1 || strategies.length !== 1)
+    throw new Error(
+      "PERF_PROFILE requires one PERF_LANGUAGES, PERF_PROVIDERS, PERF_SAMPLES, and PERF_STRATEGIES value",
+    );
+}
 
 const mysqlUrl = () => process.env.MYSQL_URL || "mysql://ds:ds@127.0.0.1:23306/datasources";
 const postgresUrl = () => process.env.POSTGRES_URL || "postgres://ds:ds@127.0.0.1:25432/datasources";
@@ -143,12 +158,67 @@ const perfEntry = {
 };
 const hasPerf = (sample, language) => existsSync(perfEntry[language](sample));
 
+const requireProfiler = (language) => {
+  if (language === "rust") {
+    const found = spawnSync("samply", ["--version"], { encoding: "utf8" });
+    if ((found.status ?? 1) !== 0) throw new Error("samply is missing. Install it with brew install samply");
+  }
+  if (language === "csharp") {
+    const found = spawnSync("dotnet-trace", ["--help"], { encoding: "utf8" });
+    if ((found.status ?? 1) !== 0)
+      throw new Error("dotnet-trace is missing. Install it with dotnet tool install -g dotnet-trace");
+  }
+};
+
+const wrapProfile = (language, sample, command, phase) => {
+  mkdirSync(profiles, { recursive: true });
+  const stem = `${sample}.${language}.${providers[0]}.${strategies[0]}.${phase}`;
+  if (language === "rust") {
+    const out = join(profiles, `${stem}.json.gz`);
+    return {
+      command: ["samply", "record", "--save-only", "--unstable-presymbolicate", "-o", out, "--", ...command],
+      out,
+    };
+  }
+  if (language === "typescript") {
+    const dir = join(profiles, stem);
+    mkdirSync(dir, { recursive: true });
+    return { command: [command[0], "--cpu-prof", `--cpu-prof-dir=${dir}`, ...command.slice(1)], out: dir };
+  }
+  const out = join(profiles, `${stem}.speedscope.json`);
+  return {
+    command: [
+      "dotnet-trace",
+      "collect",
+      "--profile",
+      "cpu-sampling",
+      "--format",
+      "speedscope",
+      "--output",
+      out,
+      "--",
+      ...command,
+    ],
+    out,
+  };
+};
+
 const compilers = {
   rust: (sample) => {
     const rust = spawnSync("cargo", ["build", "--release", "--quiet", "--bin", "perf"], {
       cwd: rustCwd(sample),
       encoding: "utf8",
-      env: { ...process.env, CARGO_TARGET_DIR: rustTarget(sample) },
+      env: {
+        ...process.env,
+        CARGO_TARGET_DIR: rustTarget(sample),
+        ...(profileMode
+          ? {
+              CARGO_PROFILE_RELEASE_DEBUG: "2",
+              CARGO_PROFILE_RELEASE_STRIP: "none",
+              CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "packed",
+            }
+          : {}),
+      },
     });
     if ((rust.status ?? 1) !== 0) throw new Error(`cargo build ${sample}: ${rust.stderr || rust.stdout}`);
   },
@@ -190,12 +260,18 @@ const run = (sample, language, provider, strategy, url, phase = "write") => {
   };
   const cwd =
     language === "typescript" ? tsCwd(sample) : language === "rust" ? rustCwd(sample) : csharpCwd(sample);
-  const command =
+  let command =
     language === "typescript"
       ? [process.execPath, "--import", "tsx", "perf.ts"]
       : language === "rust"
         ? [join(rustTarget(sample), "release", "perf")]
         : ["dotnet", "run", "-c", "Release", "--no-build", "--project", "Perf.csproj", "-p:CollectCoverage=false"];
+  if (profileThis(phase)) {
+    requireProfiler(language);
+    const wrapped = wrapProfile(language, sample, command, phase);
+    command = wrapped.command;
+    process.stderr.write(`profile ${wrapped.out}\n`);
+  }
   const result = spawnSync(command[0], command.slice(1), { cwd, encoding: "utf8", env });
   const line = (result.stdout || "")
     .trim()

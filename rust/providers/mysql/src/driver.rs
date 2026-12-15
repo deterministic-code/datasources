@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn maps_property_targets() {
         use datasources::converters::RowTypeConverter;
-        use datasources::Value;
+        use datasources::{Row, Value};
         use std::collections::HashMap;
 
         let driver = MysqlDriver;
@@ -311,7 +311,7 @@ mod tests {
             ("Created".into(), "datetime".into()),
         ]);
         let converter = RowTypeConverter::from(|| driver.row_type_converters(), &columns);
-        let row = HashMap::from([
+        let row = Row::from([
             (
                 "Key".into(),
                 Value::from("11111111-1111-1111-1111-111111111111"),

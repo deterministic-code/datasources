@@ -363,7 +363,7 @@ impl BatchCommandIBulkWriteStrategy {
                 .await?;
             let mut index = 0;
             while reader.next().await? {
-                if let Some(row) = reader.current() {
+                if let Some(row) = reader.take_current() {
                     if let Some((_, value)) = row.iter().next() {
                         crate::enrichment_fields::set_cell_on_row(
                             &mut items[at + index],
