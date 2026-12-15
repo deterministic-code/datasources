@@ -15,3 +15,29 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm run test:e2e
       - run: npm run test:quickstarts
+
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: npm install --prefix typescript
+      - run: npm_config_ignore_scripts=true npm install --prefix cli --ignore-scripts
+      - run: |
+          for sample in user-roles-simple-cli contacts-crud-enriched-medium-rest; do
+            npm run setup -- --yes --local --cwd "samples/typescript/$sample" --languages ts --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "samples/rust/$sample" --languages rust --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "samples/csharp/$sample" --languages csharp --datasources sqlite mysql postgres
+          done
+      - run: npm run test:perf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-report
+          path: scripts/artifacts/perf/
