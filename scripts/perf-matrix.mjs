@@ -243,6 +243,26 @@ const mergeCells = (fresh) => {
   return [...by.values()];
 };
 
+const languageName = { typescript: "TypeScript", rust: "Rust", csharp: "C#" };
+const providerName = { sqlite: "SQLite", mysql: "MySQL", postgres: "Postgres" };
+const sampleTitle = {
+  "user-roles-simple-cli": "User roles, flat rows",
+  "contacts-crud-enriched-medium-rest": "Contacts, parent plus children",
+};
+const readModes = [
+  { key: "default", name: "Default" },
+  { key: "hashset", name: "Hashset" },
+  { key: "loadLevelOrder", name: "Level order" },
+  { key: "flatToNested", name: "Flat to nested" },
+];
+const readShapes = [
+  { key: "ids", name: "By id" },
+  { key: "where", name: "By where" },
+  { key: "firstName", name: "By first name" },
+];
+
+const fmt = (value) => Math.round(value).toLocaleString("en-US");
+
 const report = (cells) => {
   cells = mergeCells(cells);
   mkdirSync(artifacts, { recursive: true });
@@ -250,107 +270,170 @@ const report = (cells) => {
   const cell = (sample, language, provider, strategy) =>
     cells.find(
       (item) =>
-        item.sample === sample && item.language === language && item.provider === provider && item.strategy === strategy,
+        item.sample === sample &&
+        item.language === language &&
+        item.provider === provider &&
+        item.strategy === strategy,
     );
+  const shown = (sample, language, provider, strategy) =>
+    cell(sample, language, provider, strategy) ??
+    (provider === "sqlite" && strategy === "procedure" ? cell(sample, language, provider, "batch") : undefined);
+  const rate = (found, kind) => {
+    if (!found) return "<td></td>";
+    if (!found.ok) return `<td class="fail">${escape(found.error || "failed")}</td>`;
+    const value = kind === "create" ? (found.createPerSec ?? found.rowsPerSec) : found.updatePerSec;
+    if (value == null) return "<td></td>";
+    return `<td class="num">${fmt(value)}</td>`;
+  };
+  const writeTable = (sample, kind) => {
+    const body = languages
+      .flatMap((language) =>
+        providers.map((provider) => {
+          const tds = strategies.map((strategy) => rate(shown(sample, language, provider, strategy), kind)).join("");
+          return `<tr><th>${languageName[language] ?? language}</th><th>${providerName[provider] ?? provider}</th>${tds}</tr>`;
+        }),
+      )
+      .join("");
+    return `<table><thead><tr><th>Language</th><th>Provider</th><th class="num">Single</th><th class="num">Batch</th><th class="num">Procedure</th></tr></thead><tbody>${body}</tbody></table>`;
+  };
+  const batchSeries = (sample) =>
+    providers.map((provider) => ({
+      provider,
+      values: languages.map((language) => {
+        const found = shown(sample, language, provider, "batch");
+        const value = found?.ok ? (found.createPerSec ?? found.rowsPerSec) : undefined;
+        return value == null ? undefined : value;
+      }),
+    }));
+  const bars = (series) => {
+    const max = Math.max(1, ...series.flatMap((item) => item.values.filter((value) => value != null)));
+    const legend = series
+      .map((item) => `<span class="legend"><i class="${item.provider}"></i>${providerName[item.provider] ?? item.provider}</span>`)
+      .join("");
+    const groups = languages
+      .map((language, index) => {
+        const lines = series
+          .map((item) => {
+            const value = item.values[index];
+            const width = value == null ? 0 : (value / max) * 100;
+            return `<div class="bar"><i class="${item.provider}" style="width:${width}%"></i><em>${value == null ? "" : fmt(value)}</em></div>`;
+          })
+          .join("");
+        return `<div class="group"><strong>${languageName[language] ?? language}</strong><div>${lines}</div></div>`;
+      })
+      .join("");
+    return `<div class="chart"><div class="legend">${legend}</div>${groups}</div>`;
+  };
+  const readTable = (shape) => {
+    const body = languages
+      .flatMap((language) =>
+        providers.map((provider) => {
+          const found = cell("contacts-crud-enriched-medium-rest", language, provider, "batch");
+          const tds = readModes
+            .map((mode) => {
+              if (!found) return "<td></td>";
+              if (!found.ok) return `<td class="fail">${escape(found.error || "failed")}</td>`;
+              const stat = found.reads?.[mode.key]?.[shape];
+              if (!stat) return "<td></td>";
+              return `<td class="num">${fmt(stat.perSec)}</td>`;
+            })
+            .join("");
+          return `<tr><th>${languageName[language] ?? language}</th><th>${providerName[provider] ?? provider}</th>${tds}</tr>`;
+        }),
+      )
+      .join("");
+    const heads = readModes.map((mode) => `<th class="num">${mode.name}</th>`).join("");
+    return `<table><thead><tr><th>Language</th><th>Provider</th>${heads}</tr></thead><tbody>${body}</tbody></table>`;
+  };
+  const readBars = () => {
+    const modes = [
+      { key: "default", name: "Default" },
+      { key: "flatToNested", name: "Flat to nested" },
+    ];
+    const points = languages.flatMap((language) =>
+      providers.map((provider) => ({ language, provider, found: cell("contacts-crud-enriched-medium-rest", language, provider, "batch") })),
+    );
+    const max = Math.max(
+      1,
+      ...points.flatMap((point) =>
+        modes.map((mode) => point.found?.reads?.[mode.key]?.ids?.perSec).filter((value) => value != null),
+      ),
+    );
+    const legend = modes.map((mode, index) => `<span class="legend"><i class="read${index}"></i>${mode.name}</span>`).join("");
+    const groups = points
+      .map((point) => {
+        const lines = modes
+          .map((mode, index) => {
+            const value = point.found?.ok ? point.found.reads?.[mode.key]?.ids?.perSec : undefined;
+            const width = value == null ? 0 : (value / max) * 100;
+            return `<div class="bar"><i class="read${index}" style="width:${width}%"></i><em>${value == null ? "" : fmt(value)}</em></div>`;
+          })
+          .join("");
+        return `<div class="group"><strong>${languageName[point.language] ?? point.language} ${providerName[point.provider] ?? point.provider}</strong><div>${lines}</div></div>`;
+      })
+      .join("");
+    return `<div class="chart"><div class="legend">${legend}</div>${groups}</div>`;
+  };
+  const rowCount = cells.find((item) => item.rows)?.rows ?? rows;
+  const chunkCount = cells.find((item) => item.strategy === "batch" && item.chunk)?.chunk ?? chunk;
+  const readItems = process.env.PERF_READ_ITEMS ?? "100";
+  const readIters = process.env.PERF_READ_ITERS ?? "5";
+  const hasReads = cells.some((item) => item.reads);
   const sections = samples
     .map((sample) => {
-      const rowsHtml = languages
-        .flatMap((language) =>
-          providers.map((provider) => {
-            const tds = strategies
-              .map((strategy) => {
-                const found =
-                  cell(sample, language, provider, strategy) ??
-                  (provider === "sqlite" && strategy === "procedure"
-                    ? cell(sample, language, provider, "batch")
-                    : undefined);
-                if (!found) return "<td></td>";
-                if (!found.ok) return `<td class="fail">${escape(found.error || "failed")}</td>`;
-                const used = provider === "sqlite" && strategy === "procedure" ? " · batch used" : "";
-                const elapsed = found.elapsed ?? found.createMs;
-                const perSec = found.rowsPerSec ?? found.createPerSec;
-                return `<td class="ok">${found.rows}<sub>rows</sub><br>${Math.round(elapsed)}<sub>elapsed ms.</sub><br>${Math.round(perSec)}<sub>row p/s</sub>${used ? `<div>${used}</div>` : ""}</td>`;
-              })
-              .join("");
-            return `<tr><th>${language}</th><th>${provider}</th>${tds}</tr>`;
-          }),
-        )
-        .join("");
-      const readModes = [
-        {
-          key: "default",
-          name: "DefaultReadonlyEnrichmentStrategy",
-          description: "Chunked IN for lookups, lists, and dictionaries. Linked fills stay per parent.",
-        },
-        {
-          key: "hashset",
-          name: "HashsetOptimizedReadonlyEnrichmentStrategy",
-          description: "One IN query for the parent key set. Lookups and lists share that query; dictionaries stay chunked.",
-        },
-        {
-          key: "loadLevelOrder",
-          name: "LoadLevelOrderReadonlyEnrichmentStrategy",
-          description: "One chunked IN per enrichment level, including links. Nested fills run on the whole batch.",
-        },
-        {
-          key: "flatToNested",
-          name: "FlatToNestedEnrichmentStrategy",
-          description: "One parent-rooted join per fill, then nested children from those rows.",
-        },
-      ];
-      const readTables =
-        sample === "contacts-crud-enriched-medium-rest" && cells.some((item) => item.reads)
-          ? ["ids", "where", "firstName"]
-              .map((shape) => {
-                const body = languages
-                  .flatMap((language) =>
-                    providers.map((provider) => {
-                      const found = cell(sample, language, provider, "batch");
-                      const tds = readModes
-                        .map((mode) => {
-                          if (!found) return "<td></td>";
-                          if (!found.ok) return `<td class="fail">${escape(found.error || "failed")}</td>`;
-                          const stat = found.reads?.[mode.key]?.[shape];
-                          if (!stat) return "<td></td>";
-                          return `<td class="ok">${Math.round(stat.ms)}<sub>ms</sub><br>${Math.round(stat.perSec)}<sub>parents p/s</sub></td>`;
-                        })
-                        .join("");
-                      return `<tr><th>${language}</th><th>${provider}</th>${tds}</tr>`;
-                    }),
-                  )
-                  .join("");
-                const heads = readModes
-                  .map((mode) => `<th>${mode.name}<div class="desc">${escape(mode.description)}</div></th>`)
-                  .join("");
-                return `<h3>${shape}</h3>
-<p>median ms and parents/s after the batch write.</p>
-<table><thead><tr><th>language</th><th>provider</th>${heads}</tr></thead><tbody>${body}</tbody></table>`;
-              })
-              .join("\n")
+      const title = sampleTitle[sample] ?? sample;
+      const children =
+        sample === "contacts-crud-enriched-medium-rest"
+          ? `<p class="note">Each parent writes ${related} addresses, ${related} phones, and ${related} settings.</p>`
           : "";
-      return `<h2 id="${sample}">${sample}</h2>
-<p>rows, elapsed ms, rows/s. insert only.</p>
-<table><thead><tr><th>language</th><th>provider</th><th>single</th><th>batch</th><th>stored procedure</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-${readTables}`;
+      return `<h2 id="${sample}">${escape(title)}</h2>
+${children}
+<h3>Create, rows per second</h3>
+${writeTable(sample, "create")}
+${bars(batchSeries(sample))}
+<p class="note">Batch create, rows per second.</p>
+<h3>Update, rows per second</h3>
+${writeTable(sample, "update")}`;
     })
     .join("\n");
+  const reads = hasReads
+    ? `<h2>Contacts reads, parents per second</h2>
+<p class="note">Median of ${readIters} iterations of ${readItems} parents, after the batch write.</p>
+<h3>By id, default and flat to nested</h3>
+${readBars()}
+${readShapes.map((shape) => `<h3>${shape.name}</h3>\n${readTable(shape.key)}`).join("\n")}`
+    : "";
   writeAtomic(
     "index.html",
-    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>bulk performance</title>
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bulk read and write performance</title>
 <style>
-body{font-family:system-ui,sans-serif;margin:2rem;background:#111;color:#eee}
-table{border-collapse:collapse;margin:1rem 0}
-th,td{border:1px solid #444;padding:.65rem 1rem;vertical-align:top;white-space:nowrap}
-th:nth-child(n+3),td.ok,td.fail{min-width:11rem}
-th .desc{font-weight:400;white-space:normal;max-width:14rem;margin-top:.35rem;line-height:1.35;color:#aaa}
-.ok{background:#143;font-variant-numeric:tabular-nums;line-height:1.55}
-.fail{background:#411}
-.skip{background:#333;color:#aaa}
-div{color:#aaa;font-size:.85rem}
-sub{color:#aaa;font-size:.65em}
+body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:52rem;color:#1c1c1c;background:#fff;line-height:1.45}
+h1{font-size:1.5rem;font-weight:650;margin-bottom:.35rem}
+h2{font-size:1.15rem;margin:2rem 0 .4rem}
+h3{font-size:.95rem;margin:1.1rem 0 .35rem}
+.note{color:#555;margin:.2rem 0 .8rem}
+table{border-collapse:collapse;width:100%;margin:0 0 1rem}
+th,td{border-bottom:1px solid #e4e4e4;padding:.4rem .7rem;text-align:left}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.fail{color:#8a1f1f}
+.chart{margin:.25rem 0 .4rem}
+.legend{display:flex;gap:1rem;color:#555;font-size:.85rem;margin-bottom:.45rem}
+.legend i,.bar i{display:inline-block;height:.45rem}
+.legend i{width:.75rem;margin-right:.35rem}
+.group{display:grid;grid-template-columns:9.5rem 1fr;gap:.15rem .75rem;align-items:center;margin:.35rem 0}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 4.5rem;gap:.45rem;align-items:center;margin:.12rem 0}
+.bar i{height:.45rem;background:#4c78a8}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums;font-size:.85rem;color:#333}
+.sqlite{background:#4c78a8}
+.mysql{background:#e07a2f}
+.postgres{background:#3d8b6e}
+.read0{background:#4c78a8}
+.read1{background:#8a8f98}
 </style></head><body>
-<h1>BulkCRUDRepository performance</h1>
+<h1>Bulk read and write performance</h1>
+<p class="note">${rowCount.toLocaleString("en-US")} rows, chunk ${chunkCount.toLocaleString("en-US")}. SQLite has no stored procedure, so that column is the batch path. Rust and C# run in release. TypeScript runs through tsx.</p>
 ${sections}
+${reads}
 </body></html>
 `,
   );
