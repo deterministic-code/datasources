@@ -7,6 +7,7 @@ use crate::crud_write_options::CRUDWriteOptions;
 use crate::default_write_enrichment_strategy::DefaultWriteEnrichmentStrategy;
 use crate::entity::Entity;
 use crate::converters::SchemaObject;
+use crate::schema_of::SchemaOf;
 use crate::enrichment_via::EnrichmentVia;
 use crate::i_repository::IRepository;
 use crate::IWhere;
@@ -64,7 +65,10 @@ impl CRUDRepository<Row> {
 }
 
 impl<T: SchemaObject> CRUDRepository<T> {
-    pub fn new(connection: Arc<dyn Connection>, options: CRUDRepositoryOptions) -> Result<Self> {
+    pub fn new(connection: Arc<dyn Connection>, mut options: CRUDRepositoryOptions) -> Result<Self> {
+        if options.schema.columns.is_empty() {
+            options.schema = SchemaOf::from::<T>();
+        }
         Self::from_options(connection, options)
     }
 }

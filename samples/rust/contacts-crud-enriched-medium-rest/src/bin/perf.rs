@@ -5,8 +5,8 @@ use datasources::{
     CreateBulkUpdateStoredProcedureStatement, CRUDRepositoryOptions, Connection,
     DefaultReadonlyEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType,
     FlatToNestedEnrichmentStrategy, HashsetOptimizedReadonlyEnrichmentStrategy, IReadonlyRepository,
-    LoadLevelOrderReadonlyEnrichmentStrategy, Native, Result, Row, RowTypeConverter,
-    StoredProcedureBulkWriteStrategy, Value, WhereText, RoutineParameter,
+    LoadLevelOrderReadonlyEnrichmentStrategy, Native, Result, Row, RowTypeConverter, Schema,
+    SchemaColumn, StoredProcedureBulkWriteStrategy, Value, WhereText, RoutineParameter,
 };
 use futures_util::TryStreamExt;
 use serde::Deserialize;
@@ -605,6 +605,13 @@ fn repo(
             .map(|(from, to)| ((*from).to_string(), (*to).to_string())),
     )));
     options.read_properties = columns.iter().map(|column| (*column).to_string()).collect();
+    options.schema = Schema {
+        type_name: entity.into(),
+        columns: columns
+            .iter()
+            .map(|name| ((*name).to_string(), SchemaColumn::new("string")))
+            .collect(),
+    };
     options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
     match strategy_name {
         "single" => BulkCRUDRepository::new(connection, options),
