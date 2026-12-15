@@ -39,60 +39,62 @@ const leftover = () => {
 };
 
 const down = () => {
-  compose("down", "-v", "--remove-orphans");
+  compose("down", "-v", "--remove-orphans", "-t", "0");
   leftover();
 };
 
-const reading = process.argv.includes("--reads");
 const contactsSample = "contacts-crud-enriched-medium-rest";
-const keepStore = (sample, strategy) => sample === contactsSample && strategy === "batch";
-const storesPath = join(artifacts, "stores.json");
-
-const stop = (code = 0) => {
-  if (!reading) down();
-  process.exit(code);
+const holdForReads = (sample, strategy) => sample === contactsSample && strategy === "batch";
+const held = [];
+let current = null;
+let finished = false;
+const finish = () => {
+  if (finished) return;
+  finished = true;
+  const drops = [...(current ? [current] : []), ...held];
+  current = null;
+  held.length = 0;
+  for (const item of drops) {
+    try {
+      item.drop();
+    } catch {
+      // The container tmpfs is already gone.
+    }
+  }
+  down();
+  rmSync(join(artifacts, "stores"), { recursive: true, force: true });
+  rmSync(join(artifacts, "stores.json"), { force: true });
 };
 
-process.on("SIGINT", () => stop(130));
-process.on("SIGTERM", () => stop(143));
+process.on("SIGINT", () => {
+  finish();
+  process.exit(130);
+});
+process.on("SIGTERM", () => {
+  finish();
+  process.exit(143);
+});
 
-const running = (service) =>
-  compose("ps", "-q", "--status", "running", service).stdout.trim().length > 0;
-
-const up = (service, recreate = true) => {
-  if (!recreate && !running(service))
-    throw new Error(`${service} is not running; keep npm run test:perf up (tmpfs does not survive a stop)`);
-  const args = recreate
-    ? ["up", "-d", "--force-recreate", "--renew-anon-volumes", "--wait", service]
-    : ["up", "-d", "--wait", service];
-  const result = compose(...args);
+const up = (service) => {
+  const result = compose("up", "-d", "--force-recreate", "--renew-anon-volumes", "--wait", service);
   if ((result.status ?? 1) !== 0) throw new Error(`compose up ${service}: ${result.stderr || result.stdout}`);
-  if (service === "mysql" && recreate)
+  if (service === "mysql")
     compose("exec", "-T", "mysql", "mysql", "-uroot", "-proot", "-e", "GRANT ALL PRIVILEGES ON *.* TO 'ds'@'%'; FLUSH PRIVILEGES;");
 };
 
-const isolate = (provider, persist, id) => {
+const isolate = (provider) => {
   if (provider === "sqlite") {
-    if (persist) {
-      const dir = join(artifacts, "stores");
-      mkdirSync(dir, { recursive: true });
-      const file = join(dir, `${id}.db`);
-      rmSync(file, { force: true });
-      return { url: `sqlite:///${file}`, drop: () => {} };
-    }
     const dir = mkdtempSync(join(tmpdir(), "ds-perf-"));
     return { url: `sqlite:///${join(dir, "perf.db")}`, drop: () => rmSync(dir, { recursive: true, force: true }) };
   }
-  const name = persist ? `ds_${id.replaceAll(/[^a-z0-9]/gi, "").slice(0, 32)}` : `ds_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
+  const name = `ds_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
   if (provider === "mysql") {
     compose("exec", "-T", "mysql", "mysql", "-uds", "-pds", "-e", `CREATE DATABASE \`${name}\``);
     const url = new URL(mysqlUrl());
     url.pathname = `/${name}`;
     return {
       url: url.toString(),
-      drop: persist
-        ? () => {}
-        : () => compose("exec", "-T", "mysql", "mysql", "-uds", "-pds", "-e", `DROP DATABASE IF EXISTS \`${name}\``),
+      drop: () => compose("exec", "-T", "mysql", "mysql", "-uds", "-pds", "-e", `DROP DATABASE IF EXISTS \`${name}\``),
     };
   }
   compose("exec", "-T", "postgres", "psql", "-U", "ds", "-d", "datasources", "-c", `CREATE DATABASE ${name}`);
@@ -113,21 +115,19 @@ const isolate = (provider, persist, id) => {
   url.searchParams.set("schema", name);
   return {
     url: url.href,
-    drop: persist
-      ? () => {}
-      : () =>
-          compose(
-            "exec",
-            "-T",
-            "postgres",
-            "psql",
-            "-U",
-            "ds",
-            "-d",
-            "datasources",
-            "-c",
-            `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`,
-          ),
+    drop: () =>
+      compose(
+        "exec",
+        "-T",
+        "postgres",
+        "psql",
+        "-U",
+        "ds",
+        "-d",
+        "datasources",
+        "-c",
+        `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`,
+      ),
   };
 };
 
@@ -168,7 +168,7 @@ const compile = () => {
       if (hasPerf(sample, language)) compilers[language]?.(sample);
 };
 
-const run = (sample, language, provider, strategy, url) => {
+const run = (sample, language, provider, strategy, url, phase = "write") => {
   const { PERF_READS: _omitReads, ...parent } = process.env;
   const env = {
     ...parent,
@@ -180,8 +180,8 @@ const run = (sample, language, provider, strategy, url) => {
     PERF_RELATED: String(related),
     PERF_DATA: data[sample],
     ...(language === "rust" ? { CARGO_TARGET_DIR: rustTarget(sample) } : {}),
-    PERF_PHASE: reading ? "read" : "write",
-    ...(reading
+    PERF_PHASE: phase,
+    ...(phase === "read"
       ? {
           PERF_READ_ITEMS: process.env.PERF_READ_ITEMS ?? "100",
           PERF_READ_ITERS: process.env.PERF_READ_ITERS ?? "5",
@@ -227,19 +227,11 @@ const mergeCells = (fresh) => {
   const sliced = ["PERF_SAMPLES", "PERF_LANGUAGES", "PERF_PROVIDERS", "PERF_STRATEGIES"].some(
     (name) => process.env[name],
   );
-  if ((!reading && !sliced) || !existsSync(path) || process.env.PERF_REPLACE === "1") return fresh;
+  if (!sliced || !existsSync(path) || process.env.PERF_REPLACE === "1") return fresh;
   const prior = JSON.parse(readFileSync(path, "utf8"));
   const key = (cell) => [cell.sample, cell.language, cell.provider, cell.strategy].join("\t");
   const by = new Map(prior.map((cell) => [key(cell), cell]));
-  for (const cell of fresh) {
-    const priorCell = by.get(key(cell));
-    by.set(
-      key(cell),
-      reading && priorCell?.ok
-        ? { ...priorCell, reads: cell.reads, ok: cell.ok, error: cell.error }
-        : cell,
-    );
-  }
+  for (const cell of fresh) by.set(key(cell), cell);
   return [...by.values()];
 };
 
@@ -477,57 +469,29 @@ mkdirSync(artifacts, { recursive: true });
 const data = writePerfData(join(artifacts, "data"), rows, related);
 const composeServices = ["mysql", "postgres"].filter((name) => providers.includes(name));
 const cells = [];
-const saveStores = (stores) => writeAtomic("stores.json", `${JSON.stringify(stores, null, 2)}\n`);
+const sameCell = (left, right) =>
+  left.sample === right.sample &&
+  left.language === right.language &&
+  left.provider === right.provider &&
+  left.strategy === right.strategy;
 
-if (reading) {
-  if (!existsSync(storesPath)) throw new Error("run npm run test:perf first");
-  const stores = JSON.parse(readFileSync(storesPath, "utf8"));
-  if (!stores.cells?.length) throw new Error("run npm run test:perf first");
-  compile();
-  try {
-    for (const service of composeServices) up(service, false);
-    for (const store of stores.cells) {
-      if (languages.length && !languages.includes(store.language)) continue;
-      if (!hasPerf(store.sample, store.language)) continue;
-      try {
-        cells.push(run(store.sample, store.language, store.provider, store.strategy, store.url));
-      } catch (error) {
-        cells.push({
-          ...store,
-          rows: stores.rows ?? rows,
-          ok: false,
-          error: String(error.message || error),
-        });
-      }
-      report(cells);
-    }
-  } catch (error) {
-    process.stderr.write(`${error.message || error}\n`);
-    process.exit(1);
-  }
-  report(cells);
-  process.stderr.write(`report ${join(artifacts, "index.html")}\n`);
-  if (cells.some((cell) => !cell.ok)) process.exit(1);
-  process.exit(0);
-}
-
-down();
-compile();
-const stores = { rows, related, cells: [] };
 try {
+  down();
+  compile();
   for (const service of composeServices) up(service);
   for (const provider of providers)
     for (const sample of samples)
       for (const language of languages)
         for (const strategy of strategies) {
           if (!hasPerf(sample, language)) continue;
-          const persist = keepStore(sample, strategy);
-          const id = `${sample}_${language}_${provider}_${strategy}`.replaceAll(/[^a-z0-9_]/gi, "_");
-          const isolated = isolate(provider, persist, id);
+          const isolated = isolate(provider);
+          current = isolated;
+          let keep = false;
           try {
             const cell = run(sample, language, provider, strategy, isolated.url);
             cells.push(cell);
-            if (persist && cell.ok) stores.cells.push({ sample, language, provider, strategy, url: isolated.url });
+            keep = holdForReads(sample, strategy) && cell.ok;
+            if (keep) held.push({ sample, language, provider, strategy, url: isolated.url, drop: isolated.drop });
           } catch (error) {
             cells.push({
               sample,
@@ -539,14 +503,52 @@ try {
               error: String(error.message || error),
             });
           } finally {
-            isolated.drop();
+            if (keep) current = null;
+            else {
+              try {
+                isolated.drop();
+                current = null;
+              } catch {
+                // finish() drops current.
+              }
+            }
           }
-          saveStores(stores);
           report(cells);
         }
+  for (const store of held) {
+    const { url, sample, language, provider, strategy } = store;
+    current = store;
+    try {
+      const cell = run(sample, language, provider, strategy, url, "read");
+      const index = cells.findIndex((item) => sameCell(item, store));
+      if (index >= 0) cells[index] = { ...cells[index], reads: cell.reads, ok: cell.ok, error: cell.error };
+      else cells.push(cell);
+    } catch (error) {
+      const index = cells.findIndex((item) => sameCell(item, store));
+      const failed = {
+        sample,
+        language,
+        provider,
+        strategy,
+        rows,
+        ok: false,
+        error: String(error.message || error),
+      };
+      if (index >= 0) cells[index] = { ...cells[index], ...failed };
+      else cells.push(failed);
+    } finally {
+      current = null;
+    }
+    report(cells);
+  }
+} catch (error) {
+  process.stderr.write(`${error.message || error}\n`);
+  process.exitCode = 1;
 } finally {
-  saveStores(stores);
+  finish();
 }
-report(cells);
-process.stderr.write(`report ${join(artifacts, "index.html")}\n`);
-if (cells.some((cell) => !cell.ok)) process.exit(1);
+if (cells.length) {
+  report(cells);
+  process.stderr.write(`report ${join(artifacts, "index.html")}\n`);
+}
+if (process.exitCode || cells.some((cell) => !cell.ok)) process.exit(1);
