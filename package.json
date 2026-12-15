@@ -18,7 +18,7 @@
     "test:samples": "npm test --prefix samples/typescript/user-roles-simple-cli && env -u CARGO_TARGET_DIR cargo test --manifest-path samples/rust/user-roles-simple-cli/Cargo.toml --lib && dotnet test samples/csharp/user-roles-simple-cli/UserRolesSimpleCli.Tests.csproj && npm test --prefix samples/typescript/contacts-crud-enriched-medium-rest && env -u CARGO_TARGET_DIR cargo test --manifest-path samples/rust/contacts-crud-enriched-medium-rest/Cargo.toml --lib && dotnet test samples/csharp/contacts-crud-enriched-medium-rest/ContactsCrudEnrichedMediumRest.Tests.csproj && npm test --prefix samples/typescript/complex-game-rest && env -u CARGO_TARGET_DIR cargo test --manifest-path samples/rust/complex-game-rest/Cargo.toml --lib && dotnet test samples/csharp/complex-game-rest/ComplexGameRest.Tests.csproj && npm test --prefix samples/typescript/outliers && env -u CARGO_TARGET_DIR cargo test --manifest-path samples/rust/outliers/Cargo.toml --lib && dotnet test samples/csharp/outliers/Outliers.Tests.csproj",
     "e2e-matrix": "node scripts/e2e-matrix.mjs",
     "test:perf": "node scripts/perf-matrix.mjs",
-    "test:perf:reads": "node scripts/perf-matrix.mjs --reads",
+    "test:perf:reads": "node scripts/perf-matrix.mjs",
     "test:perf:mapping": "bash scripts/perf-mapping-comparison.sh",
     "test:perf:mapping:local": "bash scripts/perf-mapping-comparison.sh --local",
     "prepare": "git config core.hooksPath .githooks",
