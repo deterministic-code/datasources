@@ -3,8 +3,10 @@ use crate::command::Command;
 use crate::command_middleware::CommandMiddleware;
 use crate::connection::Connection;
 use crate::enrichment_via::EnrichmentVia;
+use crate::converters::SchemaObject;
 use crate::entity::Entity;
 use crate::i_repository::IRepository;
+use crate::schema_of::SchemaOf;
 use crate::parameter::Parameter;
 use crate::readonly_enrichment_strategy::{ReadonlyEnrichmentStrategy, DEFAULT_FILL_BATCH_SIZE};
 use crate::readonly_repository_builder::ReadonlyRepositoryBuilder;
@@ -36,7 +38,7 @@ pub struct ReadonlyRepository<T: Entity = Row> {
     entity: PhantomData<T>,
 }
 
-impl<T: Entity> ReadonlyRepository<T> {
+impl ReadonlyRepository<Row> {
     pub fn new(
         connection: Arc<dyn Connection>,
         options: ReadonlyRepositoryMappingOptions,
@@ -45,7 +47,23 @@ impl<T: Entity> ReadonlyRepository<T> {
             connection, options,
         )?))
     }
+}
 
+impl<T: SchemaObject> ReadonlyRepository<T> {
+    pub fn new(
+        connection: Arc<dyn Connection>,
+        mut options: ReadonlyRepositoryMappingOptions,
+    ) -> Result<Self> {
+        if options.schema.columns.is_empty() {
+            options.schema = SchemaOf::from::<T>();
+        }
+        Ok(Self::from_built(ReadonlyRepositoryBuilder::parts(
+            connection, options,
+        )?))
+    }
+}
+
+impl<T: Entity> ReadonlyRepository<T> {
     pub fn schema(&self) -> &Schema {
         &self.read.schema
     }
