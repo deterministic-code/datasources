@@ -45,17 +45,23 @@ try
         EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string> { ["Phone"] = "phones" }),
         PropertyMappings = new DictionaryMapper<string>(new Dictionary<string, string> { ["contactId"] = "contact_id", ["phoneTypeId"] = "phone_type_id" })
     }, "bulk_create_phone", "bulk_update_phone", "bulk_delete_phone");
-    var contactsRepo = Repo<Contact>(connection, new()
+    void FillReads(BulkCRUDRepository<Contact> repo, IReadonlyEnrichmentStrategy<Contact> strategy)
     {
-        Entity = "Contact",
-        EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string> { ["Contact"] = "contacts" }),
-        PropertyMappings = new DictionaryMapper<string>(new Dictionary<string, string>
-        {
-            ["contactSourceId"] = "contact_source_id",
-            ["firstName"] = "first_name",
-            ["lastName"] = "last_name"
-        })
-    }, "bulk_create_contact", "bulk_update_contact", "bulk_delete_contact");
+        repo.AddEnriched(new("addresses", "id", "contactId", Type: EnrichmentPropertyType.List), addressesRepo, strategy);
+        repo.AddEnriched(new("phones", "id", "contactId", Type: EnrichmentPropertyType.List), phonesRepo, strategy);
+        repo.AddEnriched(new("settings", "id", "contactId", "value", EnrichmentPropertyType.Dictionary, DictionaryKey: "key"), settingsRepo, strategy);
+    }
+
+    BulkCRUDRepository<Contact> ReadContacts(
+        Func<BulkCRUDRepository<Contact>, IReadonlyEnrichmentStrategy<Contact>> strategy,
+        CRUDRepositoryOptions<Contact>? options = null)
+    {
+        var repo = Repo(connection, options ?? ContactOptions(), "bulk_create_contact", "bulk_update_contact", "bulk_delete_contact");
+        FillReads(repo, strategy(repo));
+        return repo;
+    }
+
+    var contactsRepo = Repo<Contact>(connection, ContactOptions(), "bulk_create_contact", "bulk_update_contact", "bulk_delete_contact");
     contactsRepo.AddEnriched(new("addresses", "id", "contactId", Type: EnrichmentPropertyType.List), addressesRepo);
     contactsRepo.AddEnriched(new("phones", "id", "contactId", Type: EnrichmentPropertyType.List), phonesRepo);
     contactsRepo.AddEnriched(new("settings", "id", "contactId", "value", EnrichmentPropertyType.Dictionary, DictionaryKey: "key"), settingsRepo);
@@ -111,38 +117,15 @@ try
         total = counts.contacts;
         if (total == 0) throw new InvalidOperationException("read store is empty; run npm run test:perf first");
     }
-    var hashsetRepo = Repo<Contact>(connection, new()
-    {
-        Entity = "Contact",
-        EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string> { ["Contact"] = "contacts" }),
-        PropertyMappings = new DictionaryMapper<string>(new Dictionary<string, string>
-        {
-            ["contactSourceId"] = "contact_source_id",
-            ["firstName"] = "first_name",
-            ["lastName"] = "last_name"
-        })
-    }, "bulk_create_contact", "bulk_update_contact", "bulk_delete_contact");
-    var hashset = new HashsetOptimizedReadonlyEnrichmentStrategy<Contact>();
-    hashsetRepo.AddEnriched(new("addresses", "id", "contactId", Type: EnrichmentPropertyType.List), addressesRepo, hashset);
-    hashsetRepo.AddEnriched(new("phones", "id", "contactId", Type: EnrichmentPropertyType.List), phonesRepo, hashset);
-    hashsetRepo.AddEnriched(new("settings", "id", "contactId", "value", EnrichmentPropertyType.Dictionary, DictionaryKey: "key"), settingsRepo, hashset);
-    var joinRepo = new CRUDRepository<Row>(connection, new()
-    {
-        Entity = "Contact",
-        EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string>
-        {
-            ["Contact"] = "contacts",
-            ["Address"] = "addresses",
-            ["Phone"] = "phones",
-            ["ContactSettings"] = "contact_settings"
-        }),
-        PropertyMappings = new DictionaryMapper<string>(new Dictionary<string, string>
-        {
-            ["firstName"] = "first_name",
-            ["contactId"] = "contact_id"
-        })
-    });
-    object? reads = reading ? await ProfileReads(contactsRepo, hashsetRepo, joinRepo, total, relatedCount) : null;
+    object? reads = reading
+        ? await ProfileReads(
+            ReadContacts(_ => new DefaultReadonlyEnrichmentStrategy<Contact>()),
+            ReadContacts(_ => new HashsetOptimizedReadonlyEnrichmentStrategy<Contact>()),
+            ReadContacts(_ => new LoadLevelOrderReadonlyEnrichmentStrategy<Contact>()),
+            ReadContacts(parent => new FlatToNestedEnrichmentStrategy<Contact>(parent), ContactJoinOptions()),
+            total,
+            relatedCount)
+        : null;
     Console.WriteLine(JsonSerializer.Serialize(new
     {
         sample = "contacts-crud-enriched-medium-rest",
@@ -189,6 +172,39 @@ List<Contact> LoadContacts()
         settings = Enumerable.Range(0, each).ToDictionary(n => $"k{n}", _ => "light")
     })];
 }
+
+CRUDRepositoryOptions<Contact> ContactOptions() => new()
+{
+    Entity = "Contact",
+    EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string> { ["Contact"] = "contacts" }),
+    PropertyMappings = new DictionaryMapper<string>(new Dictionary<string, string>
+    {
+        ["contactSourceId"] = "contact_source_id",
+        ["firstName"] = "first_name",
+        ["lastName"] = "last_name"
+    })
+};
+
+CRUDRepositoryOptions<Contact> ContactJoinOptions() => new()
+{
+    Entity = "Contact",
+    EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string>
+    {
+        ["Contact"] = "contacts",
+        ["Address"] = "addresses",
+        ["Phone"] = "phones",
+        ["Setting"] = "contact_settings",
+    }),
+    PropertyMappings = new DictionaryMapper<string>(new Dictionary<string, string>
+    {
+        ["contactSourceId"] = "contact_source_id",
+        ["firstName"] = "first_name",
+        ["lastName"] = "last_name",
+        ["contactId"] = "contact_id",
+        ["addressTypeId"] = "address_type_id",
+        ["phoneTypeId"] = "phone_type_id",
+    })
+};
 
 BulkCRUDRepository<T> Repo<T>(IConnection connection, CRUDRepositoryOptions<T> options, string create, string update, string delete)
     where T : new() =>
@@ -322,38 +338,28 @@ static async Task<int> Count(IConnection connection, string table)
 }
 
 async Task<object> ProfileReads(
-    BulkCRUDRepository<Contact> contactsRepo,
+    BulkCRUDRepository<Contact> defaultRepo,
     BulkCRUDRepository<Contact> hashsetRepo,
-    CRUDRepository<Row> joinRepo,
+    BulkCRUDRepository<Contact> loadLevelOrderRepo,
+    BulkCRUDRepository<Contact> flatToNestedRepo,
     int total,
     int relatedCount)
 {
     var items = Math.Min(int.Parse(Environment.GetEnvironmentVariable("PERF_READ_ITEMS") ?? "100"), total);
     var iters = int.Parse(Environment.GetEnvironmentVariable("PERF_READ_ITERS") ?? "5");
     var rng = new Random(42);
-    var mapper = new FlatToNestedMapper(new TypeMap
-    {
-        Key = "id",
-        Fields = new Dictionary<string, TypeMapField>
-        {
-            ["id"] = "id",
-            ["firstName"] = "firstName",
-            ["addresses"] = new TypeMapGroup { Key = "addressId", Fields = new Dictionary<string, TypeMapField> { ["id"] = "addressId" } },
-            ["phones"] = new TypeMapGroup { Key = "phoneId", Fields = new Dictionary<string, TypeMapField> { ["id"] = "phoneId" } },
-            ["settings"] = new TypeMapGroup { Key = "settingKey", Fields = new Dictionary<string, TypeMapField> { ["key"] = "settingKey", ["value"] = "settingValue" } }
-        }
-    });
     var times = new Dictionary<string, Dictionary<string, List<double>>>
     {
         ["default"] = Shapes(),
         ["hashset"] = Shapes(),
-        ["flat"] = Shapes()
+        ["loadLevelOrder"] = Shapes(),
+        ["flatToNested"] = Shapes()
     };
-    await RunReads(contactsRepo, hashsetRepo, joinRepo, mapper, Sample(rng, total, items, 0), relatedCount, false);
+    await RunReads(defaultRepo, hashsetRepo, loadLevelOrderRepo, flatToNestedRepo, Sample(rng, total, items, 0), relatedCount, false);
     for (var iter = 0; iter < iters; iter++)
     {
         var sample = Sample(rng, total, items, iter);
-        var measured = await RunReads(contactsRepo, hashsetRepo, joinRepo, mapper, sample, relatedCount, iter == 0);
+        var measured = await RunReads(defaultRepo, hashsetRepo, loadLevelOrderRepo, flatToNestedRepo, sample, relatedCount, iter == 0);
         foreach (var (mode, shapes) in measured)
             foreach (var (shape, ms) in shapes)
                 times[mode][shape].Add(ms);
@@ -379,10 +385,10 @@ static (int[] Ids, int Lo) Sample(Random rng, int total, int items, int iter)
 }
 
 async Task<Dictionary<string, Dictionary<string, double>>> RunReads(
-    BulkCRUDRepository<Contact> contactsRepo,
+    BulkCRUDRepository<Contact> defaultRepo,
     BulkCRUDRepository<Contact> hashsetRepo,
-    CRUDRepository<Row> joinRepo,
-    FlatToNestedMapper mapper,
+    BulkCRUDRepository<Contact> loadLevelOrderRepo,
+    BulkCRUDRepository<Contact> flatToNestedRepo,
     (int[] Ids, int Lo) sample,
     int relatedCount,
     bool check)
@@ -397,67 +403,30 @@ async Task<Dictionary<string, Dictionary<string, double>>> RunReads(
     {
         ["default"] = [],
         ["hashset"] = [],
-        ["flat"] = []
+        ["loadLevelOrder"] = [],
+        ["flatToNested"] = []
     };
     foreach (var (shape, where) in shapes)
     {
-        measured["default"][shape] = await Time(async () => CheckEnriched(await Collect(contactsRepo.Read(where)), sample.Ids.Length, relatedCount, check));
-        measured["hashset"][shape] = await Time(async () => CheckEnriched(await Collect(hashsetRepo.Read(where)), sample.Ids.Length, relatedCount, check));
-        measured["flat"][shape] = await Time(async () => CheckMapped(mapper.Map(await Collect(joinRepo.Read(JoinSelect(JoinWhere(shape, sample))))), sample.Ids.Length, relatedCount, check));
+        measured["default"][shape] = await Time(async () => CheckEnriched(await Collect(defaultRepo.Read(where)), sample.Ids.Length, relatedCount, check, "default"));
+        measured["hashset"][shape] = await Time(async () => CheckEnriched(await Collect(hashsetRepo.Read(where)), sample.Ids.Length, relatedCount, check, "hashset"));
+        measured["loadLevelOrder"][shape] = await Time(async () => CheckEnriched(await Collect(loadLevelOrderRepo.Read(where)), sample.Ids.Length, relatedCount, check, "loadLevelOrder"));
+        measured["flatToNested"][shape] = await Time(async () => CheckEnriched(await Collect(flatToNestedRepo.Read(where)), sample.Ids.Length, relatedCount, check, "flatToNested"));
     }
     return measured;
 }
 
-static IWhere JoinWhere(string shape, (int[] Ids, int Lo) sample) =>
-    shape switch
-    {
-        "ids" => new WhereText($"contacts.id IN ({string.Join(",", sample.Ids)})"),
-        "where" => new WhereText($"contacts.id > {sample.Lo} AND contacts.id <= {sample.Lo + sample.Ids.Length}"),
-        "firstName" => new WhereText($"contacts.first_name IN ({string.Join(",", sample.Ids.Select(id => $"'First{id}'"))})"),
-        _ => throw new InvalidOperationException(shape)
-    };
-
-static ISelectStatement JoinSelect(IWhere where) =>
-    new SelectStatement(new()
-    {
-        Table = "Contact",
-        Fields =
-        [
-            "Contact.id",
-            "Contact.firstName",
-            "Address.id",
-            "Phone.id",
-            "ContactSettings.key",
-            "ContactSettings.value"
-        ],
-        Aliases = ["id", "firstName", "addressId", "phoneId", "settingKey", "settingValue"],
-        Joins =
-        [
-            Join.Left("Address", "Contact.id", "Address.contactId"),
-            Join.Left("Phone", "Contact.id", "Phone.contactId"),
-            Join.Left("ContactSettings", "Contact.id", "ContactSettings.contactId")
-        ],
-        Where = where
-    });
-
-static void CheckEnriched(List<Contact> loaded, int expected, int relatedCount, bool check)
+static void CheckEnriched(List<Contact> loaded, int expected, int relatedCount, bool check, string mode)
 {
     if (!check) return;
-    if (loaded.Count != expected) throw new InvalidOperationException($"read count {loaded.Count}");
+    if (loaded.Count != expected) throw new InvalidOperationException($"{mode} read count {loaded.Count}");
     if (loaded.Any(contact => contact.addresses.Count != relatedCount || contact.phones.Count != relatedCount || contact.settings.Count != relatedCount))
-        throw new InvalidOperationException("read related");
+    {
+        var sampleContact = loaded.First(contact => contact.addresses.Count != relatedCount || contact.phones.Count != relatedCount || contact.settings.Count != relatedCount);
+        throw new InvalidOperationException(
+            $"{mode} related addresses={sampleContact.addresses.Count} phones={sampleContact.phones.Count} settings={sampleContact.settings.Count} expected={relatedCount} id={sampleContact.id}");
+    }
 }
-
-static void CheckMapped(IReadOnlyList<Dictionary<string, MappedValue>> loaded, int expected, int relatedCount, bool check)
-{
-    if (!check) return;
-    if (loaded.Count != expected) throw new InvalidOperationException($"flat count {loaded.Count}");
-    if (loaded.Any(row => CountMany(row, "addresses") != relatedCount || CountMany(row, "phones") != relatedCount || CountMany(row, "settings") != relatedCount))
-        throw new InvalidOperationException("flat related");
-}
-
-static int CountMany(Dictionary<string, MappedValue> row, string name) =>
-    row.TryGetValue(name, out var value) && value is MappedValue.Many many ? many.Items.Count : 0;
 
 static async Task<List<T>> Collect<T>(IAsyncEnumerable<T> items)
 {

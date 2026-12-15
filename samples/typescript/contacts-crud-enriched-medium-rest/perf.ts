@@ -1,14 +1,12 @@
 import {
   BatchCommandIBulkWriteStrategy,
   BulkCRUDRepository,
-  CRUDRepository,
+  DefaultReadonlyEnrichmentStrategy,
   DictionaryMapper,
-  FlatToNestedMapper,
+  FlatToNestedEnrichmentStrategy,
   HashsetOptimizedReadonlyEnrichmentStrategy,
-  Identifier,
+  LoadLevelOrderReadonlyEnrichmentStrategy,
   Native,
-  Operator,
-  SelectStatement,
   StoredProcedureBulkWriteStrategy,
   WhereText,
   collectAsync,
@@ -21,9 +19,9 @@ import {
   type Column,
   type IBulkWriteStrategy,
   type IConnection,
+  type IReadonlyEnrichmentStrategy,
   type RoutineParameter,
   type IWhere,
-  type TypeMap,
 } from "@deterministic-code/datasources";
 import { MysqlDriver } from "@deterministic-code/datasources-mysql";
 import { PostgresDriver } from "@deterministic-code/datasources-postgres";
@@ -262,7 +260,7 @@ try {
   const contactColumns = [
     "id", "uuid", "created", "updated", "version", "contactSourceId", "firstName", "lastName", "email", "notes",
   ];
-  const contactsRepo = new BulkCRUDRepository(connection, {
+  const contactOptions = () => ({
     type: Contact,
     entity: "Contact",
     entityMapper: new DictionaryMapper([["Contact", "contacts"]]),
@@ -272,7 +270,42 @@ try {
       ["lastName", "last_name"],
     ]),
     readProperties: contactColumns,
-  }, of<Contact>("bulk_create_contact", "bulk_update_contact", "bulk_delete_contact"));
+  });
+  const contactJoinOptions = () => ({
+    ...contactOptions(),
+    entityMapper: new DictionaryMapper([
+      ["Contact", "contacts"],
+      ["Address", "addresses"],
+      ["Phone", "phones"],
+      ["Setting", "contact_settings"],
+    ]),
+    propertyMappings: new DictionaryMapper([
+      ["contactSourceId", "contact_source_id"],
+      ["firstName", "first_name"],
+      ["lastName", "last_name"],
+      ["contactId", "contact_id"],
+      ["addressTypeId", "address_type_id"],
+      ["phoneTypeId", "phone_type_id"],
+    ]),
+  });
+  const fillReads = (repo: BulkCRUDRepository<Contact>, strategy: IReadonlyEnrichmentStrategy<Contact>) => {
+    repo.addEnriched({ destinationProperty: "addresses", sourceProperty: "id", relatedKey: "contactId", type: "list" }, addressesRepo, strategy);
+    repo.addEnriched({ destinationProperty: "phones", sourceProperty: "id", relatedKey: "contactId", type: "list" }, phonesRepo, strategy);
+    repo.addEnriched(
+      { destinationProperty: "settings", sourceProperty: "id", relatedKey: "contactId", relatedProperty: "value", dictionaryKey: "key", type: "dictionary" },
+      settingsRepo,
+      strategy,
+    );
+  };
+  const readContacts = (
+    strategy: (repo: BulkCRUDRepository<Contact>) => IReadonlyEnrichmentStrategy<Contact>,
+    options = contactOptions(),
+  ) => {
+    const repo = new BulkCRUDRepository(connection, options, of<Contact>("bulk_create_contact", "bulk_update_contact", "bulk_delete_contact"));
+    fillReads(repo, strategy(repo));
+    return repo;
+  };
+  const contactsRepo = new BulkCRUDRepository(connection, contactOptions(), of<Contact>("bulk_create_contact", "bulk_update_contact", "bulk_delete_contact"));
   contactsRepo.addEnriched({ destinationProperty: "addresses", sourceProperty: "id", relatedKey: "contactId", type: "list" }, addressesRepo);
   contactsRepo.addEnriched({ destinationProperty: "phones", sourceProperty: "id", relatedKey: "contactId", type: "list" }, phonesRepo);
   contactsRepo.addEnriched(
@@ -344,40 +377,15 @@ try {
     total = counts.contacts;
     if (total === 0) throw new Error("read store is empty; run npm run test:perf first");
   }
-  const hashsetRepo = new BulkCRUDRepository(connection, {
-    type: Contact,
-    entity: "Contact",
-    entityMapper: new DictionaryMapper([["Contact", "contacts"]]),
-    propertyMappings: new DictionaryMapper([
-      ["contactSourceId", "contact_source_id"],
-      ["firstName", "first_name"],
-      ["lastName", "last_name"],
-    ]),
-    readProperties: contactColumns,
-  });
-  const hashset = new HashsetOptimizedReadonlyEnrichmentStrategy<Contact>();
-  hashsetRepo.addEnriched({ destinationProperty: "addresses", sourceProperty: "id", relatedKey: "contactId", type: "list" }, addressesRepo, hashset);
-  hashsetRepo.addEnriched({ destinationProperty: "phones", sourceProperty: "id", relatedKey: "contactId", type: "list" }, phonesRepo, hashset);
-  hashsetRepo.addEnriched(
-    { destinationProperty: "settings", sourceProperty: "id", relatedKey: "contactId", relatedProperty: "value", dictionaryKey: "key", type: "dictionary" },
-    settingsRepo,
-    hashset,
-  );
-  const joinRepo = new CRUDRepository(connection, {
-    entity: "Contact",
-    entityMapper: new DictionaryMapper([
-      ["Contact", "contacts"],
-      ["Address", "addresses"],
-      ["Phone", "phones"],
-      ["ContactSettings", "contact_settings"],
-    ]),
-    propertyMappings: new DictionaryMapper([
-      ["firstName", "first_name"],
-      ["contactId", "contact_id"],
-    ]),
-  });
   const reads = reading
-    ? await profileReads(contactsRepo, hashsetRepo, joinRepo, total, relatedCount)
+    ? await profileReads(
+        readContacts(() => new DefaultReadonlyEnrichmentStrategy<Contact>()),
+        readContacts(() => new HashsetOptimizedReadonlyEnrichmentStrategy<Contact>()),
+        readContacts(() => new LoadLevelOrderReadonlyEnrichmentStrategy<Contact>()),
+        readContacts((parent) => new FlatToNestedEnrichmentStrategy<Contact>(parent), contactJoinOptions()),
+        total,
+        relatedCount,
+      )
     : undefined;
   process.stdout.write(
     `${JSON.stringify({
@@ -398,15 +406,6 @@ try {
 } finally {
   await connection.close().catch(() => undefined);
 }
-
-type FlatContact = {
-  id: number;
-  firstName: string;
-  addresses: { id: number }[];
-  phones: { id: number }[];
-  settings: { key: string; value: string }[];
-};
-
 
 function next(state: { n: number }) {
   state.n = (Math.imul(1664525, state.n) + 1013904223) >>> 0;
@@ -434,77 +433,33 @@ async function time(work: () => Promise<void>) {
   return performance.now() - started;
 }
 
-function joinWhere(shape: string, picked: { ids: number[]; lo: number }): IWhere {
-  return ({
-    ids: () => new WhereText(`contacts.id IN (${picked.ids.join(",")})`),
-    where: () => new WhereText(`contacts.id > ${picked.lo} AND contacts.id <= ${picked.lo + picked.ids.length}`),
-    firstName: () => new WhereText(`contacts.first_name IN (${picked.ids.map((id) => `'First${id}'`).join(",")})`),
-  }[shape] ?? (() => { throw new Error(shape); }))();
-}
-
-function joinSelect(where: IWhere) {
-  return new SelectStatement({
-    table: "Contact",
-    fields: [
-      "Contact.id",
-      "Contact.firstName",
-      "Address.id",
-      "Phone.id",
-      "ContactSettings.key",
-      "ContactSettings.value",
-    ],
-    aliases: ["id", "firstName", "addressId", "phoneId", "settingKey", "settingValue"],
-    joins: [
-      { kind: "left", table: "Address", on: new Operator.Equals(new Identifier("Contact.id"), new Identifier("Address.contactId")) },
-      { kind: "left", table: "Phone", on: new Operator.Equals(new Identifier("Contact.id"), new Identifier("Phone.contactId")) },
-      { kind: "left", table: "ContactSettings", on: new Operator.Equals(new Identifier("Contact.id"), new Identifier("ContactSettings.contactId")) },
-    ],
-    where,
-  });
-}
-
 function checkEnriched(loaded: Contact[], expected: number, relatedCount: number, check: boolean) {
   if (!check) return;
   if (loaded.length !== expected) throw new Error(`read count ${loaded.length}`);
-  if (loaded.some((contact) => contact.addresses.length !== relatedCount || contact.phones.length !== relatedCount || Object.keys(contact.settings).length !== relatedCount))
-    throw new Error("read related");
-}
-
-function checkMapped(loaded: FlatContact[], expected: number, relatedCount: number, check: boolean) {
-  if (!check) return;
-  if (loaded.length !== expected) throw new Error(`flat count ${loaded.length}`);
-  if (loaded.some((row) => row.addresses.length !== relatedCount || row.phones.length !== relatedCount || row.settings.length !== relatedCount))
-    throw new Error("flat related");
-}
-
-function contactView(): TypeMap<FlatContact> {
-  return {
-  key: "id",
-  fields: {
-    id: "id",
-    firstName: "firstName",
-    addresses: { key: "addressId", fields: { id: "addressId" } },
-    phones: { key: "phoneId", fields: { id: "phoneId" } },
-    settings: { key: "settingKey", fields: { key: "settingKey", value: "settingValue" } },
-  },
-  };
+  if (loaded.some((contact) => contact.addresses.length !== relatedCount || contact.phones.length !== relatedCount || Object.keys(contact.settings).length !== relatedCount)) {
+    const sampleContact = loaded[0];
+    throw new Error(
+      `read related addresses=${sampleContact.addresses.length} phones=${sampleContact.phones.length} settings=${Object.keys(sampleContact.settings).length} expected=${relatedCount}`,
+    );
+  }
 }
 
 async function profileReads(
-  contactsRepo: BulkCRUDRepository<Contact>,
+  defaultRepo: BulkCRUDRepository<Contact>,
   hashsetRepo: BulkCRUDRepository<Contact>,
-  joinRepo: CRUDRepository,
+  loadLevelOrderRepo: BulkCRUDRepository<Contact>,
+  flatToNestedRepo: BulkCRUDRepository<Contact>,
   total: number,
   relatedCount: number,
 ) {
   const items = Math.min(Number(process.env.PERF_READ_ITEMS ?? 100), total);
   const iters = Number(process.env.PERF_READ_ITERS ?? 5);
   const state = { n: 42 };
-  const mapper = new FlatToNestedMapper(contactView());
   const times: Record<string, Record<string, number[]>> = {
     default: { ids: [], where: [], firstName: [] },
     hashset: { ids: [], where: [], firstName: [] },
-    flat: { ids: [], where: [], firstName: [] },
+    loadLevelOrder: { ids: [], where: [], firstName: [] },
+    flatToNested: { ids: [], where: [], firstName: [] },
   };
   const run = async (picked: { ids: number[]; lo: number }, check: boolean) => {
     const shapes: Record<string, IWhere> = {
@@ -512,11 +467,12 @@ async function profileReads(
       where: new WhereText(`id > ${picked.lo} AND id <= ${picked.lo + picked.ids.length}`),
       firstName: new WhereText(`first_name IN (${picked.ids.map((id) => `'First${id}'`).join(",")})`),
     };
-    const measured: Record<string, Record<string, number>> = { default: {}, hashset: {}, flat: {} };
+    const measured: Record<string, Record<string, number>> = { default: {}, hashset: {}, loadLevelOrder: {}, flatToNested: {} };
     for (const [shape, where] of Object.entries(shapes)) {
-      measured.default[shape] = await time(async () => checkEnriched(await collectAsync(contactsRepo.read(where)), picked.ids.length, relatedCount, check));
+      measured.default[shape] = await time(async () => checkEnriched(await collectAsync(defaultRepo.read(where)), picked.ids.length, relatedCount, check));
       measured.hashset[shape] = await time(async () => checkEnriched(await collectAsync(hashsetRepo.read(where)), picked.ids.length, relatedCount, check));
-      measured.flat[shape] = await time(async () => checkMapped(mapper.map(await collectAsync(joinRepo.read(joinSelect(joinWhere(shape, picked))))), picked.ids.length, relatedCount, check));
+      measured.loadLevelOrder[shape] = await time(async () => checkEnriched(await collectAsync(loadLevelOrderRepo.read(where)), picked.ids.length, relatedCount, check));
+      measured.flatToNested[shape] = await time(async () => checkEnriched(await collectAsync(flatToNestedRepo.read(where)), picked.ids.length, relatedCount, check));
     }
     return measured;
   };

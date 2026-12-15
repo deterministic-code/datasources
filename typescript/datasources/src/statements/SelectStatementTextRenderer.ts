@@ -32,8 +32,15 @@ export class SelectStatementTextRenderer {
   }
 
   protected fieldSql(field: string, alias?: string): string {
-    const rendered = asIndexOf(field) >= 0 || field.includes("(") ? field : this.quotePath(field);
-    return alias !== undefined ? `${rendered} AS ${this.quote(alias)}` : rendered;
+    const asAt = asIndexOf(field);
+    if (asAt >= 0) {
+      const path = field.slice(0, asAt).trimEnd();
+      const baked = field.slice(asAt + 4).trimStart();
+      const rendered = path.includes("(") ? path : this.quotePath(path);
+      return `${rendered} AS ${this.quote(baked)}`;
+    }
+    const quoted = field.includes("(") ? field : this.quotePath(field);
+    return alias !== undefined ? `${quoted} AS ${this.quote(alias)}` : quoted;
   }
 
   protected whereSql(where?: IWhere): string {

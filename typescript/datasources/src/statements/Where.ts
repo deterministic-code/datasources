@@ -37,7 +37,7 @@ const parameterName = (name: string): string =>
         ? part.slice(1, -1).replace(/""/g, '"')
         : part,
     )
-    .join(".");
+    .join("_");
 
 const parts = (name: string): string[] => {
   const found: string[] = [];

@@ -52,7 +52,7 @@ public sealed class FlatToNestedEnrichmentStrategy<T> : DefaultReadonlyEnrichmen
         var parentName = parent.Type.Name;
         var relatedName = via.Type.Name;
         var related = Columns(via.Type, via.Schema);
-        var childKey = related.Contains("Id") ? "Id" : enrichment.RelatedKey;
+        var childKey = ChildKey(via, enrichment, related);
         var list = enrichment.Type is EnrichmentPropertyType.List or EnrichmentPropertyType.Dictionary;
         return new NestedSelectBuilder().Build(
             new NestedSelectType
@@ -65,9 +65,12 @@ public sealed class FlatToNestedEnrichmentStrategy<T> : DefaultReadonlyEnrichmen
                     new NestedSelectRelation
                     {
                         Name = enrichment.DestinationProperty,
-                        Kind = list ? NestedSelectRelationKind.List : NestedSelectRelationKind.Object,
+                        Kind = enrichment.Type is EnrichmentPropertyType.Dictionary
+                            ? NestedSelectRelationKind.Dictionary
+                            : list ? NestedSelectRelationKind.List : NestedSelectRelationKind.Object,
                         From = enrichment.SourceProperty,
                         To = enrichment.RelatedKey,
+                        Value = enrichment.RelatedProperty,
                         Target = new NestedSelectType
                         {
                             Name = relatedName,
@@ -104,6 +107,20 @@ public sealed class FlatToNestedEnrichmentStrategy<T> : DefaultReadonlyEnrichmen
                 && typeof(T).GetProperty(enrichment.DestinationProperty) is { PropertyType: var type })
                 Set(parents[i], enrichment.DestinationProperty, Activator.CreateInstance(type));
         }
+    }
+
+    static string ChildKey<TRelated>(
+        IReadonlyRepository<TRelated> via,
+        Enrichment enrichment,
+        IReadOnlyList<string> related)
+    {
+        if (enrichment.Type is EnrichmentPropertyType.Dictionary && enrichment.DictionaryKey is { } dictionary)
+            return dictionary;
+        var fromSchema = Identity.Ids(via.Schema).FirstOrDefault(related.Contains);
+        if (fromSchema is not null) return fromSchema;
+        return via is ICRUDRepository<TRelated> crud
+            ? crud.Ids.FirstOrDefault(related.Contains) ?? enrichment.RelatedKey
+            : enrichment.RelatedKey;
     }
 
     static IReadOnlyList<string> Columns(Type type, Schema schema) =>

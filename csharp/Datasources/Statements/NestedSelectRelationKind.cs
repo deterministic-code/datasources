@@ -4,4 +4,5 @@ public enum NestedSelectRelationKind
 {
     Object,
     List,
+    Dictionary,
 }

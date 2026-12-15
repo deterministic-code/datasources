@@ -8,6 +8,7 @@ pub struct NestedSelectRelation {
     pub from: String,
     pub to: String,
     pub target: NestedSelectType,
+    pub value: Option<String>,
 }
 
 impl NestedSelectRelation {
@@ -24,6 +25,12 @@ impl NestedSelectRelation {
             from: from.into(),
             to: to.into(),
             target,
+            value: None,
         }
+    }
+
+    pub fn with_value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
     }
 }

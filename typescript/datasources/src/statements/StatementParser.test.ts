@@ -109,7 +109,7 @@ describe("StatementParser", () => {
       "SELECT DISTINCT status FROM orders GROUP BY status HAVING status = $status ORDER BY status ASC LIMIT 10 OFFSET 5",
       'SELECT "user".id AS user_id FROM "user"',
       "SELECT id FROM users WHERE 'a' = 'b'",
-      "SELECT id FROM users FULL JOIN profiles ON users.id = profiles.user_id AND profiles.active = $profiles.active",
+      "SELECT id FROM users FULL JOIN profiles ON users.id = profiles.user_id AND profiles.active = $profiles_active",
       "SELECT id FROM users WHERE EXISTS (SELECT id FROM posts WHERE posts.user_id = users.id)",
       "SELECT id FROM users CROSS JOIN tags",
       "SELECT id FROM users WHERE id IS NULL",

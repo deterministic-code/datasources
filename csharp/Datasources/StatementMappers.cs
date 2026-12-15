@@ -28,7 +28,7 @@ public sealed class StatementMappers : IMapper<string, string>
         if (parts.Count < 2) return reversed;
         var column = parts[^1];
         var name = propertyMappers.ReverseMap(column);
-        return name != column && propertyMappers.Map(name) == column ? name : reversed;
+        return name != column && propertyMappers.Map(name) == column ? name : column;
     }
 
     internal string Column(string property) => Map(property);

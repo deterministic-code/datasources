@@ -18,8 +18,16 @@ public class SelectStatementTextRenderer(StatementTextRenderer text)
 
     string FieldSql(string field, string? alias)
     {
-        var rendered = SelectFieldAliases.AsIndex(field) >= 0 || field.Contains('(') ? field : QuotePath(field);
-        return alias is { } name ? $"{rendered} AS {Quote(name)}" : rendered;
+        var asAt = SelectFieldAliases.AsIndex(field);
+        if (asAt >= 0)
+        {
+            var path = field[..asAt].TrimEnd();
+            var baked = field[(asAt + 4)..].TrimStart();
+            var rendered = path.Contains('(') ? path : QuotePath(path);
+            return $"{rendered} AS {Quote(baked)}";
+        }
+        var quoted = field.Contains('(') ? field : QuotePath(field);
+        return alias is { } name ? $"{quoted} AS {Quote(name)}" : quoted;
     }
 
     protected virtual string WhereSql(IWhere? where) =>

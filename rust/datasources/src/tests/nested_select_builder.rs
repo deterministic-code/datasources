@@ -61,10 +61,20 @@ fn builds_contact_joins_and_map() {
     assert_eq!(nested.select.fields.len(), 17);
     assert_eq!(nested.select.joins.len(), 6);
     assert_eq!(nested.map.key, "Id");
-    assert!(nested.map.fields.iter().any(|(name, field)| {
-        name == "Addresses"
-            && matches!(field, TypeMapField::Group(group) if group.key == "AddressId")
+    let addresses = nested
+        .map
+        .fields
+        .iter()
+        .find_map(|(name, field)| match (name.as_str(), field) {
+            ("Addresses", TypeMapField::Group(group)) => Some(group),
+            _ => None,
+        })
+        .expect("Addresses");
+    assert_eq!(addresses.key, "AddressId");
+    assert!(addresses.fields.iter().any(|(name, field)| {
+        name == "Id" && matches!(field, TypeMapField::Column(source) if source == "AddressId")
     }));
+    assert!(addresses.fields.iter().all(|(name, _)| name != "AddressId"));
 }
 
 #[test]
@@ -130,4 +140,34 @@ fn procedure_ands_onto_existing_where() {
     );
     let sql = DefaultStatementTextRenderer::instance().render(&procedure.select());
     assert!(sql.contains(" AND "));
+}
+
+#[test]
+fn maps_dictionary_relation_onto_key_and_value_aliases() {
+    let setting = NestedSelectType::new("Setting", "key", vec!["key".into(), "value".into()], vec![]);
+    let nested = NestedSelectBuilder::build(
+        &NestedSelectType::new(
+            "Contact",
+            "Id",
+            vec!["Id".into()],
+            vec![NestedSelectRelation::new(
+                "Settings",
+                NestedSelectRelationKind::Dictionary,
+                "Id",
+                "ContactId",
+                setting,
+            )],
+        ),
+        NestedSelectBuilderOptions::default(),
+    );
+    let settings = nested
+        .map
+        .fields
+        .iter()
+        .find_map(|(name, field)| match (name.as_str(), field) {
+            ("Settings", TypeMapField::Dictionary { key, value }) => Some((key.as_str(), value.as_str())),
+            _ => None,
+        })
+        .expect("Settings");
+    assert_eq!(settings, ("key", "value"));
 }

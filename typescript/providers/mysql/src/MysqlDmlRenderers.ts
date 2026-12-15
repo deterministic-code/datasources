@@ -65,6 +65,6 @@ export class MysqlExpressionRenderer extends ExpressionRenderer {
     return quote(name);
   }
   protected override parameter(name: string): string {
-    return parameter(name);
+    return `:${super.parameter(name).slice(1)}`;
   }
 }

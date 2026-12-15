@@ -7,4 +7,5 @@ export type NestedSelectRelation = {
   from: string;
   to: string;
   target: NestedSelectType;
+  value?: string;
 };

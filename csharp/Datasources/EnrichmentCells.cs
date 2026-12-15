@@ -11,8 +11,8 @@ static class EnrichmentCells
 
     internal static object? Get<TItem>(TItem obj, string name) =>
         obj is IDictionary dict
-            ? dict.Contains(name) ? dict[name] : null
-            : obj!.GetType().GetProperty(name)?.GetValue(obj);
+            ? dict.Contains(name) ? dict[name] : Entry(dict, name)
+            : PropertyOf(obj!.GetType(), name)?.GetValue(obj);
 
     internal static TItem CopyExcept<TItem>(TItem item, string dest)
     {
@@ -157,7 +157,7 @@ static class EnrichmentCells
 
     static bool TrySet(object obj, string name, object? value)
     {
-        var prop = obj.GetType().GetProperty(name);
+        var prop = PropertyOf(obj.GetType(), name);
         if (prop is null) return false;
         Write(prop, obj, value);
         return true;
@@ -179,8 +179,20 @@ static class EnrichmentCells
         return args.Length == 2 ? Activator.CreateInstance(args[1]) : null;
     }
 
+    static object? Entry(IDictionary dict, string name)
+    {
+        foreach (DictionaryEntry entry in dict)
+            if (entry.Key is string key && key.Equals(name, StringComparison.OrdinalIgnoreCase))
+                return entry.Value;
+        return null;
+    }
+
+    static PropertyInfo? PropertyOf(Type type, string name) =>
+        type.GetProperty(name)
+        ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+
     static PropertyInfo Prop<TItem>(TItem obj, string name) =>
-        obj!.GetType().GetProperty(name)
+        PropertyOf(obj!.GetType(), name)
         ?? throw new DatasourceException($"Unknown property \"{name}\"");
 
     internal static string MapKey(Enrichment enrichment) =>

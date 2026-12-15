@@ -16,6 +16,7 @@ import type { Parameter } from "./Parameter.ts";
 import type { IReader } from "./IReader.ts";
 import type { Row } from "./Row.ts";
 import { ReadonlyRepository } from "./ReadonlyRepository.ts";
+import { Schema } from "./Schema.ts";
 import { RepositoryTreeNode } from "./RepositoryTreeNode.ts";
 import { ChangeCasingMapper } from "./mappers/ChangeCasingMapper.ts";
 import { DictionaryMapper } from "./mappers/DictionaryMapper.ts";
@@ -69,8 +70,14 @@ const columns: IMapper<string, string> = new TransformMapper(
   },
 );
 
-const repo = <T>(type: new () => T, connection: IConnection) =>
-  new ReadonlyRepository(connection, { type, propertyMappings: columns });
+const childSchema = new Schema({
+  Id: { type: "integer", nullable: false, hasDefault: false, isId: true },
+  ParentId: { type: "integer", nullable: false, hasDefault: false },
+  Label: { type: "string", nullable: false, hasDefault: false },
+});
+
+const repo = <T>(type: new () => T, connection: IConnection, schema?: Schema) =>
+  new ReadonlyRepository(connection, { type, propertyMappings: columns, schema });
 
 const setup = async (rows: Seed[] = []): Promise<IConnection> => {
   const connection = new MemoryDriver().connection();
@@ -340,7 +347,7 @@ describe("ReadonlyRepository", () => {
     const command = new QueueCommand(connection, [{ Id: 1 }], joinRows());
     connection.command = command;
     const parentsRepo = repo(Parent, connection);
-    const childrenRepo = repo(Child, connection);
+    const childrenRepo = repo(Child, connection, childSchema);
     parentsRepo.addEnriched(
       { destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" },
       childrenRepo,
@@ -352,12 +359,35 @@ describe("ReadonlyRepository", () => {
     expect(command.texts[1]).toContain("Parent");
   });
 
+  it("flat to nested join uses related entity mapper on the parent", async () => {
+    const connection = new MockConnection();
+    const command = new QueueCommand(connection, [{ Id: 1 }], joinRows());
+    connection.command = command;
+    const parentsRepo = new ReadonlyRepository(connection, {
+      type: Parent,
+      propertyMappings: columns,
+      entityMapper: new DictionaryMapper([
+        ["Parent", "parents"],
+        ["Child", "children"],
+      ]),
+    });
+    const childrenRepo = repo(Child, connection, childSchema);
+    parentsRepo.addEnriched(
+      { destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" },
+      childrenRepo,
+      new FlatToNestedEnrichmentStrategy(parentsRepo),
+    );
+    await parentsRepo.readSingle();
+    expect(command.texts[1]).toContain("parents");
+    expect(command.texts[1]).toContain("children");
+  });
+
   it("fills lists with injected mapper", async () => {
     const connection = new MockConnection();
     const command = new QueueCommand(connection, [{ Id: 1 }], joinRows());
     connection.command = command;
     const parentsRepo = repo(Parent, connection);
-    const childrenRepo = repo(Child, connection);
+    const childrenRepo = repo(Child, connection, childSchema);
     const nested = new FlatToNestedMapper<Parent>({
       key: "Id",
       fields: {

@@ -29,7 +29,7 @@ public sealed class MetaDataRowTypeConverter<T> : TypeConverter<T, Row> where T 
         }
         foreach (var (key, value) in from)
         {
-            var prop = typeof(T).GetProperty(key);
+            var prop = PropertyOf(typeof(T), key);
             if (prop is null || !prop.CanWrite || prop.GetIndexParameters().Length > 0) continue;
             if (References.Contains(prop.Name))
             {
@@ -143,6 +143,10 @@ public sealed class MetaDataRowTypeConverter<T> : TypeConverter<T, Row> where T 
         return type == typeof(string) || type == typeof(byte[])
             || type.IsValueType && !typeof(IEnumerable).IsAssignableFrom(type);
     }
+
+    static PropertyInfo? PropertyOf(Type type, string name) =>
+        type.GetProperty(name)
+        ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
 
     static PropertyInfo[] Props(Type type) =>
         typeof(IDictionary).IsAssignableFrom(type)

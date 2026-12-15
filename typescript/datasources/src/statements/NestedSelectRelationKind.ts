@@ -1,1 +1,1 @@
-export type NestedSelectRelationKind = "object" | "list";
+export type NestedSelectRelationKind = "object" | "list" | "dictionary";

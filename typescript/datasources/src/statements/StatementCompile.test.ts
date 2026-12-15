@@ -83,7 +83,7 @@ describe("statement compile", () => {
       ],
     });
     expect(DefaultStatementTextRenderer.instance.render(query)).toBe(
-      "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users.id",
+      "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users_id",
     );
   });
 
@@ -323,6 +323,11 @@ describe("statement compile", () => {
     const inIds = new Where(new Operator.In("id", [1, 2]));
     expect(DefaultStatementTextRenderer.instance.render(where)).toBe("id = $id AND age > $age");
     expect(DefaultStatementTextRenderer.instance.render(inIds)).toBe("id IN ($id_0, $id_1)");
+    const qualified = new Where(new Operator.In("contacts.id", [1, 2]));
+    expect(DefaultStatementTextRenderer.instance.render(qualified)).toBe(
+      "contacts.id IN ($contacts_id_0, $contacts_id_1)",
+    );
+    expect(qualified.parameters.map((parameter) => parameter.name)).toEqual(["contacts_id_0", "contacts_id_1"]);
   });
 
   it("compare tree", () => {

@@ -18,6 +18,7 @@ public sealed class NestedSelectBuilder
             {
                 Table = root.Name,
                 Fields = fields,
+                Aliases = aliases,
                 Joins = joins,
                 Where = chosen.Where,
             }),
@@ -41,7 +42,7 @@ public sealed class NestedSelectBuilder
         {
             var path = stopPrefix.Length == 0 ? relation.Name : $"{stopPrefix}.{relation.Name}";
             if (Stopped(stopAt, path)) continue;
-            var list = relation.Kind == NestedSelectRelationKind.List;
+            var list = relation.Kind is NestedSelectRelationKind.List or NestedSelectRelationKind.Dictionary;
             joins.Add(list || outer
                 ? Join.Left(relation.Target.Name, $"{joinEntity}.{relation.From}", $"{relation.Target.Name}.{relation.To}")
                 : Join.Inner(relation.Target.Name, $"{joinEntity}.{relation.From}", $"{relation.Target.Name}.{relation.To}"));
@@ -58,7 +59,7 @@ public sealed class NestedSelectBuilder
         new()
         {
             Key = aliases[$"{fieldPrefix}.{type.Key}"],
-            Fields = FieldsOf(type, fieldPrefix, stopPrefix, stopAt, aliases),
+            Fields = FieldsOf(type, fieldPrefix, stopPrefix, stopAt, aliases, true),
         };
 
     static Dictionary<string, TypeMapField> FieldsOf(
@@ -66,13 +67,14 @@ public sealed class NestedSelectBuilder
         string fieldPrefix,
         string stopPrefix,
         IReadOnlyList<string> stopAt,
-        IReadOnlyDictionary<string, string> aliases)
+        IReadOnlyDictionary<string, string> aliases,
+        bool propertyDest)
     {
         var fields = new Dictionary<string, TypeMapField>(StringComparer.Ordinal);
         foreach (var property in type.Properties)
         {
             var alias = aliases[$"{fieldPrefix}.{property}"];
-            fields[alias] = alias;
+            fields[propertyDest ? property : alias] = alias;
         }
         foreach (var relation in type.Relations)
         {
@@ -84,11 +86,18 @@ public sealed class NestedSelectBuilder
                 fields[relation.Name] = new TypeMapGroup
                 {
                     Key = aliases[$"{childPrefix}.{relation.Target.Key}"],
-                    Fields = FieldsOf(relation.Target, childPrefix, path, stopAt, aliases),
+                    Fields = FieldsOf(relation.Target, childPrefix, path, stopAt, aliases, true),
                 };
                 continue;
             }
-            foreach (var pair in FieldsOf(relation.Target, childPrefix, path, stopAt, aliases))
+            if (relation.Kind == NestedSelectRelationKind.Dictionary)
+            {
+                fields[relation.Name] = new TypeMapField.Dictionary(
+                    aliases[$"{childPrefix}.{relation.Target.Key}"],
+                    aliases[$"{childPrefix}.{relation.Value ?? "value"}"]);
+                continue;
+            }
+            foreach (var pair in FieldsOf(relation.Target, childPrefix, path, stopAt, aliases, false))
                 fields[pair.Key] = pair.Value;
         }
         return fields;

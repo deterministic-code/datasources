@@ -36,6 +36,9 @@ public class NestedSelectBuilderTests
         Assert.Equal("Id", nested.Map.Key);
         Assert.Contains("FirstName", nested.Map.Fields.Keys);
         Assert.True(nested.Map.Fields["Addresses"] is TypeMapField.Group group && group.Map.Key == "AddressId");
+        Assert.True(nested.Map.Fields["Addresses"] is TypeMapField.Group addresses
+            && addresses.Map.Fields["Id"] is TypeMapField.Column { Source: "AddressId" }
+            && !addresses.Map.Fields.ContainsKey("AddressId"));
         Assert.True(nested.Map.Fields["Phones"] is TypeMapField.Group phones && phones.Map.Key == "PhoneId");
     }
 
@@ -75,5 +78,106 @@ public class NestedSelectBuilderTests
             nested,
             [new NestedWhereArgument("Contact.Email", new RoutineParameter("email", "varchar"))]);
         Assert.Contains(" AND ", DefaultStatementTextRenderer.Instance.Render(procedure.Select));
+    }
+
+    [Fact]
+    public void MapsDictionaryRelationOntoKeyAndValueAliases()
+    {
+        var nested = new NestedSelectBuilder().Build(new NestedSelectType
+        {
+            Name = "Contact",
+            Key = "Id",
+            Properties = ["Id"],
+            Relations =
+            [
+                new NestedSelectRelation
+                {
+                    Name = "Settings",
+                    Kind = NestedSelectRelationKind.Dictionary,
+                    From = "Id",
+                    To = "ContactId",
+                    Target = new NestedSelectType
+                    {
+                        Name = "Setting",
+                        Key = "key",
+                        Properties = ["key", "value"],
+                    },
+                },
+            ],
+        });
+        Assert.True(nested.Map.Fields["Settings"] is TypeMapField.Dictionary { Key: "key", Value: "value" });
+    }
+
+    [Fact]
+    public async Task ListGroupKeyIsOwnerPlusPropertyWhenIdCollides()
+    {
+        var nested = new NestedSelectBuilder().Build(new NestedSelectType
+        {
+            Name = "Contact",
+            Key = "id",
+            Properties = ["id", "firstName"],
+            Relations =
+            [
+                new NestedSelectRelation
+                {
+                    Name = "addresses",
+                    Kind = NestedSelectRelationKind.List,
+                    From = "id",
+                    To = "contactId",
+                    Target = new NestedSelectType
+                    {
+                        Name = "Address",
+                        Key = "id",
+                        Properties = ["id", "contactId", "line1"],
+                    },
+                },
+            ],
+        });
+        var group = Assert.IsType<TypeMapField.Group>(nested.Map.Fields["addresses"]);
+        Assert.Equal("Addressid", group.Map.Key);
+        Assert.Equal("Addressid", Assert.IsType<TypeMapField.Column>(group.Map.Fields["id"]).Source);
+        var mapped = new FlatToNestedMapper(nested.Map).Map(
+        [
+            new Row
+            {
+                ["id"] = 1,
+                ["firstName"] = "First1",
+                ["Addressid"] = 10,
+                ["contactId"] = 1,
+                ["line1"] = "1 Main",
+            },
+        ]);
+        var addresses = Assert.IsType<MappedValue.Many>(Assert.Single(mapped)["addresses"]);
+        Assert.Equal(10L, Assert.IsType<MappedValue.Cell>(Assert.Single(addresses.Items)["id"]).Value.ToObject());
+        IList<ListContact> parents = [];
+        await new NestedToObjectEnrichmentStrategy<ListContact>(nested.Map).Apply<ListAddress>(
+            null!,
+            new Enrichment("addresses", "id", "contactId", Type: EnrichmentPropertyType.List),
+            parents,
+            [
+                new Row
+                {
+                    ["id"] = 1,
+                    ["firstName"] = "First1",
+                    ["Addressid"] = 10,
+                    ["contactId"] = 1,
+                    ["line1"] = "1 Main",
+                },
+            ]);
+        Assert.Equal(10, Assert.Single(parents).addresses[0].id);
+    }
+
+    sealed class ListContact
+    {
+        public int id { get; set; }
+        public string firstName { get; set; } = "";
+        public List<ListAddress> addresses { get; set; } = [];
+    }
+
+    sealed class ListAddress
+    {
+        public int id { get; set; }
+        public int contactId { get; set; }
+        public string line1 { get; set; } = "";
     }
 }

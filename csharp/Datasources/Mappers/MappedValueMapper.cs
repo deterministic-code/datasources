@@ -16,10 +16,10 @@ public sealed class MappedValueMapper<T> : IMapper<Dictionary<string, MappedValu
         foreach (var (key, mapped) in value)
             if (mapped is MappedValue.Cell(var cell))
                 row[key] = cell;
-        var item = new MetaDataRowTypeConverter<TItem>().Convert(row);
+        var item = new MetaDataRowTypeConverter<TItem> { ShouldCoerceId = true }.Convert(row);
         foreach (var (key, mapped) in value)
             if (mapped is MappedValue.Many(var items)
-                && typeof(TItem).GetProperty(key) is { CanWrite: true } list
+                && PropertyOf(typeof(TItem), key) is { CanWrite: true } list
                 && Element(list.PropertyType) is { } element)
                 list.SetValue(item, Children(element, items));
             else if (mapped is MappedValue.Map(var entries))
@@ -29,7 +29,7 @@ public sealed class MappedValueMapper<T> : IMapper<Dictionary<string, MappedValu
 
     static void SetMap<TItem>(TItem item, string key, Dictionary<string, Value> entries)
     {
-        var prop = typeof(TItem).GetProperty(key)
+        var prop = PropertyOf(typeof(TItem), key)
             ?? throw new DatasourceException($"Unknown property \"{key}\"");
         if (!prop.CanWrite || Arguments(prop.PropertyType) is not (var mapKey, var mapValue)
             || mapKey != typeof(string) || !IsColumn(mapValue))
@@ -60,6 +60,10 @@ public sealed class MappedValueMapper<T> : IMapper<Dictionary<string, MappedValu
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>)
             ? (type.GetGenericArguments()[0], type.GetGenericArguments()[1])
             : null;
+
+    static PropertyInfo? PropertyOf(Type type, string name) =>
+        type.GetProperty(name)
+        ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
 
     static bool IsColumn(Type type)
     {

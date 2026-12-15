@@ -232,7 +232,7 @@ impl Mapper<String, String> for StatementMappers {
         if name != column && Mapper::map(&self.property_mappers, name.clone()) == column {
             name
         } else {
-            reversed
+            column.to_string()
         }
     }
 }

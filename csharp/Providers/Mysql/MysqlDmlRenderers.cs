@@ -45,5 +45,5 @@ internal sealed class MysqlBulkDeleteStatementTextRenderer : BulkDeleteStatement
 internal sealed class MysqlExpressionRenderer(StatementTextRenderer text) : ExpressionRenderer(text)
 {
     protected override string Quote(string name) => MysqlDriver.Quote(name);
-    protected override string Parameter(string name) => MysqlDriver.Parameter(name);
+    protected override string Parameter(string name) => MysqlDriver.Parameter(ParameterName(name));
 }

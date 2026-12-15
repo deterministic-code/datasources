@@ -2,4 +2,5 @@
 pub enum NestedSelectRelationKind {
     Object,
     List,
+    Dictionary,
 }

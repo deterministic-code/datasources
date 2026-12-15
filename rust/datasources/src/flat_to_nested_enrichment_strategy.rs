@@ -2,6 +2,7 @@ use crate::enrichment::Enrichment;
 use crate::enrichment_property_type::EnrichmentPropertyType;
 use crate::enrichment_selection::EnrichmentSelection;
 use crate::entity::Entity;
+use crate::identity::ids_from_schema;
 use crate::mappers::Mapper;
 use crate::nested_to_object_enrichment_strategy::NestedToObjectEnrichmentStrategy;
 use crate::readonly_enrichment_strategy::{distinct_keys, match_key, source_at, ReadonlyEnrichmentStrategy};
@@ -101,6 +102,24 @@ impl<TRelated: Entity> ReadonlyEnrichmentStrategy<Row, TRelated> for MapJoinRows
     }
 }
 
+fn dictionary_relation(
+    enrichment: &Enrichment,
+    kind: NestedSelectRelationKind,
+    target: NestedSelectType,
+) -> NestedSelectRelation {
+    let relation = NestedSelectRelation::new(
+        enrichment.destination_property.clone(),
+        kind,
+        enrichment.source_property.clone(),
+        enrichment.related_key.clone(),
+        target,
+    );
+    match &enrichment.related_property {
+        Some(value) => relation.with_value(value.clone()),
+        None => relation,
+    }
+}
+
 fn select_join<TParent: Entity, TRelated: Entity>(
     parent: &dyn IReadonlyRepository<TParent>,
     via: &dyn IReadonlyRepository<TRelated>,
@@ -108,12 +127,8 @@ fn select_join<TParent: Entity, TRelated: Entity>(
     keys: Vec<Value>,
 ) -> NestedSelectStatement {
     let parent_name = entity_of(parent);
-    let related = columns(via.schema());
-    let child_key = if related.iter().any(|name| name == "Id") {
-        "Id".to_string()
-    } else {
-        enrichment.related_key.clone()
-    };
+    let related = columns(via.schema(), &enrichment.related_key);
+    let child_key = child_key(via.schema(), enrichment, &related);
     let list = matches!(
         enrichment.r#type,
         EnrichmentPropertyType::List | EnrichmentPropertyType::Dictionary
@@ -121,16 +136,16 @@ fn select_join<TParent: Entity, TRelated: Entity>(
     let root = NestedSelectType::new(
         parent_name.clone(),
         enrichment.source_property.clone(),
-        columns(parent.schema()),
-        vec![NestedSelectRelation::new(
-            enrichment.destination_property.clone(),
-            if list {
+        columns(parent.schema(), &enrichment.source_property),
+        vec![dictionary_relation(
+            enrichment,
+            if enrichment.r#type == EnrichmentPropertyType::Dictionary {
+                NestedSelectRelationKind::Dictionary
+            } else if list {
                 NestedSelectRelationKind::List
             } else {
                 NestedSelectRelationKind::Object
             },
-            enrichment.source_property.clone(),
-            enrichment.related_key.clone(),
             NestedSelectType::new(entity_of(via), child_key, related, vec![]),
         )],
     );
@@ -177,11 +192,24 @@ fn assign(
     Ok(())
 }
 
-fn columns(schema: &Schema) -> Vec<String> {
+fn child_key(schema: &Schema, enrichment: &Enrichment, related: &[String]) -> String {
+    if enrichment.r#type == EnrichmentPropertyType::Dictionary {
+        return enrichment
+            .dictionary_key
+            .clone()
+            .unwrap_or_else(|| enrichment.related_key.clone());
+    }
+    ids_from_schema(schema)
+        .into_iter()
+        .find(|name| related.iter().any(|column| column == name))
+        .unwrap_or_else(|| enrichment.related_key.clone())
+}
+
+fn columns(schema: &Schema, key: &str) -> Vec<String> {
     let mut names: Vec<String> = schema.columns.keys().cloned().collect();
     names.sort();
     if names.is_empty() {
-        vec!["Id".into()]
+        vec![key.to_string()]
     } else {
         names
     }
