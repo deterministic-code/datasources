@@ -102,12 +102,12 @@ public class ExpressionRenderer(StatementTextRenderer text)
 
     protected virtual string Quote(string name) => name;
 
-    protected virtual string Parameter(string name) => $"${name}";
+    protected virtual string Parameter(string name) => $"${ParameterName(name)}";
 
     string QuotePath(string name) => string.Join(".", Parts(name).Select(Quote));
 
-    static string ParameterName(string name) =>
-        string.Join(".", Parts(name).Select(part =>
+    protected static string ParameterName(string name) =>
+        string.Join("_", Parts(name).Select(part =>
             part.Length >= 2 && part[0] == '"' && part[^1] == '"'
                 ? part[1..^1].Replace("\"\"", "\"")
                 : part));

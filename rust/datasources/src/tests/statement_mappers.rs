@@ -87,7 +87,7 @@ fn maps_select() {
     assert_eq!(names.property("full_name"), "Name");
     assert_eq!(names.property("people.full_name"), "Name");
     assert_eq!(names.property("other"), "other");
-    assert_eq!(names.property("people.missing"), "people.missing");
+    assert_eq!(names.property("people.missing"), "missing");
 }
 
 #[test]
@@ -265,7 +265,7 @@ fn maps_contacts_select() {
     let mapped = mappings.apply_select(&select, &mapper).unwrap();
     assert_eq!(
         stmt_text(&mapped),
-        "SELECT DISTINCT contacts_base.first_name AS FirstName, contacts_base.last_name AS LastName, contacts_base.email AS Email, contact_source.name AS Name, address.line1 AS Line1, address.city AS City, phone.number AS Number FROM contacts_base INNER JOIN contact_source ON contacts_base.contact_source_id = contact_source.id INNER JOIN contact_type ON contacts_base.contact_type_id = contact_type.id LEFT JOIN address ON contacts_base.id = address.contact_id LEFT JOIN address_type ON address.address_type_id = address_type.id LEFT JOIN phone ON contacts_base.id = phone.contact_id LEFT JOIN phone_type ON phone.phone_type_id = phone_type.id WHERE contacts_base.email = $contacts_base.email AND address.city > $address.city GROUP BY contacts_base.last_name HAVING contact_type.name = $contact_type.name ORDER BY contacts_base.last_name ASC, contacts_base.first_name DESC LIMIT 20 OFFSET 1"
+        "SELECT DISTINCT contacts_base.first_name AS FirstName, contacts_base.last_name AS LastName, contacts_base.email AS Email, contact_source.name AS Name, address.line1 AS Line1, address.city AS City, phone.number AS Number FROM contacts_base INNER JOIN contact_source ON contacts_base.contact_source_id = contact_source.id INNER JOIN contact_type ON contacts_base.contact_type_id = contact_type.id LEFT JOIN address ON contacts_base.id = address.contact_id LEFT JOIN address_type ON address.address_type_id = address_type.id LEFT JOIN phone ON contacts_base.id = phone.contact_id LEFT JOIN phone_type ON phone.phone_type_id = phone_type.id WHERE contacts_base.email = $contacts_base_email AND address.city > $address_city GROUP BY contacts_base.last_name HAVING contact_type.name = $contact_type_name ORDER BY contacts_base.last_name ASC, contacts_base.first_name DESC LIMIT 20 OFFSET 1"
     );
     let parameters = mapped.predicate().unwrap().parameters();
     assert_eq!(

@@ -1153,7 +1153,7 @@ fn statements_and_builders() {
             ],
             ..SelectStatementOptions::new("users", &["users.id"])
         })),
-        "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users.id"
+        "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users_id"
     );
     assert_eq!(
         stmt_text(&SelectStatement::new(SelectStatementOptions {

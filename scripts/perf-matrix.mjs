@@ -276,6 +276,28 @@ const report = (cells) => {
           }),
         )
         .join("");
+      const readModes = [
+        {
+          key: "default",
+          name: "DefaultReadonlyEnrichmentStrategy",
+          description: "Chunked IN for lookups, lists, and dictionaries. Linked fills stay per parent.",
+        },
+        {
+          key: "hashset",
+          name: "HashsetOptimizedReadonlyEnrichmentStrategy",
+          description: "One IN query for the parent key set. Lookups and lists share that query; dictionaries stay chunked.",
+        },
+        {
+          key: "loadLevelOrder",
+          name: "LoadLevelOrderReadonlyEnrichmentStrategy",
+          description: "One chunked IN per enrichment level, including links. Nested fills run on the whole batch.",
+        },
+        {
+          key: "flatToNested",
+          name: "FlatToNestedEnrichmentStrategy",
+          description: "One parent-rooted join per fill, then nested children from those rows.",
+        },
+      ];
       const readTables =
         sample === "contacts-crud-enriched-medium-rest" && cells.some((item) => item.reads)
           ? ["ids", "where", "firstName"]
@@ -284,11 +306,11 @@ const report = (cells) => {
                   .flatMap((language) =>
                     providers.map((provider) => {
                       const found = cell(sample, language, provider, "batch");
-                      const tds = ["default", "hashset", "flat"]
+                      const tds = readModes
                         .map((mode) => {
                           if (!found) return "<td></td>";
                           if (!found.ok) return `<td class="fail">${escape(found.error || "failed")}</td>`;
-                          const stat = found.reads?.[mode]?.[shape];
+                          const stat = found.reads?.[mode.key]?.[shape];
                           if (!stat) return "<td></td>";
                           return `<td class="ok">${Math.round(stat.ms)}<sub>ms</sub><br>${Math.round(stat.perSec)}<sub>parents p/s</sub></td>`;
                         })
@@ -297,9 +319,12 @@ const report = (cells) => {
                     }),
                   )
                   .join("");
+                const heads = readModes
+                  .map((mode) => `<th>${mode.name}<div class="desc">${escape(mode.description)}</div></th>`)
+                  .join("");
                 return `<h3>${shape}</h3>
-<p>median ms and parents/s after the batch write. default, hashset, flat-to-nested.</p>
-<table><thead><tr><th>language</th><th>provider</th><th>default</th><th>hashset</th><th>flat</th></tr></thead><tbody>${body}</tbody></table>`;
+<p>median ms and parents/s after the batch write.</p>
+<table><thead><tr><th>language</th><th>provider</th>${heads}</tr></thead><tbody>${body}</tbody></table>`;
               })
               .join("\n")
           : "";
@@ -317,6 +342,7 @@ body{font-family:system-ui,sans-serif;margin:2rem;background:#111;color:#eee}
 table{border-collapse:collapse;margin:1rem 0}
 th,td{border:1px solid #444;padding:.65rem 1rem;vertical-align:top;white-space:nowrap}
 th:nth-child(n+3),td.ok,td.fail{min-width:11rem}
+th .desc{font-weight:400;white-space:normal;max-width:14rem;margin-top:.35rem;line-height:1.35;color:#aaa}
 .ok{background:#143;font-variant-numeric:tabular-nums;line-height:1.55}
 .fail{background:#411}
 .skip{background:#333;color:#aaa}

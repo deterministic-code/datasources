@@ -67,7 +67,7 @@ export class ExpressionRenderer {
   }
 
   protected parameter(name: string): string {
-    return `$${name}`;
+    return `$${parameterName(name)}`;
   }
 
   protected quotePath(name: string): string {
@@ -128,14 +128,14 @@ const pair = (expression: Operator): { left: IExpression; right: IExpression } |
     ? expression
     : undefined;
 
-const parameterName = (name: string): string =>
+export const parameterName = (name: string): string =>
   parts(name)
     .map((part) =>
       part.length >= 2 && part.startsWith('"') && part.endsWith('"')
         ? part.slice(1, -1).replace(/""/g, '"')
         : part,
     )
-    .join(".");
+    .join("_");
 
 const parts = (name: string): string[] => {
   const found: string[] = [];

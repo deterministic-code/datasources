@@ -154,14 +154,24 @@ impl<'a> SelectStatementTextRenderer<'a> {
     }
 
     fn field_sql(&self, field: &str, alias: Option<&str>) -> String {
-        let rendered = if as_index(field).is_some() || field.contains('(') {
+        if let Some(as_at) = as_index(field) {
+            let path = field[..as_at].trim_end();
+            let baked = field[as_at + 4..].trim_start();
+            let rendered = if path.contains('(') {
+                path.to_string()
+            } else {
+                self.quote_path(path)
+            };
+            return format!("{} AS {}", rendered, self.quote(baked));
+        }
+        let quoted = if field.contains('(') {
             field.to_string()
         } else {
             self.quote_path(field)
         };
         match alias {
-            Some(name) => format!("{} AS {}", rendered, self.quote(name)),
-            None => rendered,
+            Some(name) => format!("{} AS {}", quoted, self.quote(name)),
+            None => quoted,
         }
     }
 }

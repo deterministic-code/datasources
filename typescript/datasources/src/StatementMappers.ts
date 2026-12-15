@@ -35,7 +35,7 @@ export class StatementMappers implements IMapper<string, string> {
     if (parts.length < 2) return reversed;
     const column = parts[parts.length - 1];
     const name = this.propertyMappers.reverseMap(column);
-    return name !== column && this.propertyMappers.map(name) === column ? name : reversed;
+    return name !== column && this.propertyMappers.map(name) === column ? name : column;
   };
 
   column = (property: string): string => this.map(property);

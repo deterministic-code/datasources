@@ -70,6 +70,11 @@ pub(crate) fn assemble(
     if schema.type_name.is_empty() {
         schema.type_name = table.clone();
     }
+    for id in &ids {
+        if let Some(column) = schema.columns.get_mut(id) {
+            column.is_id = true;
+        }
+    }
     Ok(BuiltRepository {
         connection,
         row_converter,

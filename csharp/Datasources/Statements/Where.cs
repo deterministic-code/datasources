@@ -147,7 +147,7 @@ public sealed record Where(IExpression Condition) : IWhere
     };
 
     static string ParameterName(string name) =>
-        string.Join(".", Parts(name).Select(part =>
+        string.Join("_", Parts(name).Select(part =>
             part.Length >= 2 && part[0] == '"' && part[^1] == '"'
                 ? part[1..^1].Replace("\"\"", "\"")
                 : part));

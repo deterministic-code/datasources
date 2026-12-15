@@ -8,7 +8,7 @@ public sealed class StatementParserTests
     [InlineData("SELECT DISTINCT status FROM orders GROUP BY status HAVING status = $status ORDER BY status ASC LIMIT 10 OFFSET 5")]
     [InlineData("SELECT \"user\".id AS user_id FROM \"user\"")]
     [InlineData("SELECT id FROM users WHERE 'a' = 'b'")]
-    [InlineData("SELECT id FROM users FULL JOIN profiles ON users.id = profiles.user_id AND profiles.active = $profiles.active")]
+    [InlineData("SELECT id FROM users FULL JOIN profiles ON users.id = profiles.user_id AND profiles.active = $profiles_active")]
     [InlineData("SELECT id FROM users WHERE EXISTS (SELECT id FROM posts WHERE posts.user_id = users.id)")]
     [InlineData("SELECT id FROM users CROSS JOIN tags")]
     [InlineData("SELECT id FROM users WHERE id IS NULL")]

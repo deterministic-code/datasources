@@ -73,7 +73,10 @@ fn walk(
         if stopped(stop_at, &path) {
             continue;
         }
-        let list = relation.kind == NestedSelectRelationKind::List;
+        let list = matches!(
+            relation.kind,
+            NestedSelectRelationKind::List | NestedSelectRelationKind::Dictionary
+        );
         joins.push(if list || outer {
             Join::left(
                 relation.target.name.clone(),
@@ -112,7 +115,7 @@ fn map_of(
             .get(&format!("{field_prefix}.{}", type_def.key))
             .cloned()
             .unwrap_or_else(|| type_def.key.clone()),
-        fields_of(type_def, field_prefix, stop_prefix, stop_at, aliases),
+        fields_of(type_def, field_prefix, stop_prefix, stop_at, aliases, true),
     )
 }
 
@@ -122,6 +125,7 @@ fn fields_of(
     stop_prefix: &str,
     stop_at: &[String],
     aliases: &HashMap<String, String>,
+    property_dest: bool,
 ) -> Vec<(String, TypeMapField)> {
     let mut fields = Vec::new();
     for property in &type_def.properties {
@@ -129,7 +133,12 @@ fn fields_of(
             .get(&format!("{field_prefix}.{property}"))
             .cloned()
             .unwrap_or_else(|| property.clone());
-        fields.push((alias.clone(), TypeMapField::column(alias)));
+        let dest = if property_dest {
+            property.clone()
+        } else {
+            alias.clone()
+        };
+        fields.push((dest, TypeMapField::column(alias)));
     }
     for relation in &type_def.relations {
         let path = if stop_prefix.is_empty() {
@@ -151,8 +160,23 @@ fn fields_of(
                     relation.name.clone(),
                     TypeMapField::Group(TypeMapGroup::new(
                         key,
-                        fields_of(&relation.target, &child_prefix, &path, stop_at, aliases),
+                        fields_of(&relation.target, &child_prefix, &path, stop_at, aliases, true),
                     )),
+                ));
+            }
+            NestedSelectRelationKind::Dictionary => {
+                let key = aliases
+                    .get(&format!("{child_prefix}.{}", relation.target.key))
+                    .cloned()
+                    .unwrap_or_else(|| relation.target.key.clone());
+                let value_name = relation.value.as_deref().unwrap_or("value");
+                let value = aliases
+                    .get(&format!("{child_prefix}.{value_name}"))
+                    .cloned()
+                    .unwrap_or_else(|| value_name.to_string());
+                fields.push((
+                    relation.name.clone(),
+                    TypeMapField::dictionary(key, value),
                 ));
             }
             NestedSelectRelationKind::Object => {
@@ -162,6 +186,7 @@ fn fields_of(
                     &path,
                     stop_at,
                     aliases,
+                    false,
                 ));
             }
         }

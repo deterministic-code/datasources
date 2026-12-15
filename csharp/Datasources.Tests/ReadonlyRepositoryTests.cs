@@ -237,7 +237,7 @@ public class ReadonlyRepositoryTests
         var command = new QueueCommand(connection, [new Row { ["Id"] = 1L }], JoinRows());
         connection.Command = command;
         var parentsRepo = Open<Parent>(connection);
-        var childrenRepo = Open<Child>(connection);
+        var childrenRepo = Open<Child>(connection, ChildSchema);
         parentsRepo.AddEnriched(
             new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List),
             childrenRepo,
@@ -249,13 +249,42 @@ public class ReadonlyRepositoryTests
     }
 
     [Fact]
+    public async Task FlatToNestedJoinUsesRelatedEntityMapper()
+    {
+        var connection = new MockConnection { Provider = "memory" };
+        var command = new QueueCommand(connection, [new Row { ["Id"] = 1L }], JoinRows());
+        connection.Command = command;
+        var parentsRepo = new ReadonlyRepository<Parent>(connection, new()
+        {
+            PropertyMappings = Columns,
+            EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string>
+            {
+                ["Parent"] = "parents",
+                ["Child"] = "children",
+            }),
+        });
+        var childrenRepo = new ReadonlyRepository<Child>(connection, new()
+        {
+            PropertyMappings = Columns,
+            Schema = ChildSchema,
+        });
+        parentsRepo.AddEnriched(
+            new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List),
+            childrenRepo,
+            new FlatToNestedEnrichmentStrategy<Parent>(parentsRepo));
+        await parentsRepo.ReadSingle();
+        Assert.Contains("parents", command.Texts[1], StringComparison.Ordinal);
+        Assert.Contains("children", command.Texts[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FlatToNestedFillsListsWithInjectedMapper()
     {
         var connection = new MockConnection { Provider = "memory" };
         var command = new QueueCommand(connection, [new Row { ["Id"] = 1L }], JoinRows());
         connection.Command = command;
         var parentsRepo = Open<Parent>(connection);
-        var childrenRepo = Open<Child>(connection);
+        var childrenRepo = Open<Child>(connection, ChildSchema);
         parentsRepo.AddEnriched(
             new("Children", "Id", "ParentId", Type: EnrichmentPropertyType.List),
             childrenRepo,
@@ -323,8 +352,15 @@ public class ReadonlyRepositoryTests
             }))!.Label);
     }
 
-    static ReadonlyRepository<T> Open<T>(IConnection connection) where T : new() =>
-        new(connection, new ReadonlyRepositoryMappingOptions<T> { PropertyMappings = Columns });
+    static readonly Schema ChildSchema = new(new Dictionary<string, SchemaColumn>
+    {
+        ["Id"] = new("integer", IsId: true),
+        ["ParentId"] = new("integer"),
+        ["Label"] = new("string"),
+    });
+
+    static ReadonlyRepository<T> Open<T>(IConnection connection, Schema? schema = null) where T : new() =>
+        new(connection, new ReadonlyRepositoryMappingOptions<T> { PropertyMappings = Columns, Schema = schema });
 
     static async Task<IConnection> Setup(params Row[] rows)
     {

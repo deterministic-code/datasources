@@ -12,6 +12,7 @@ import type { IReadonlyEnrichmentStrategy } from "./IReadonlyEnrichmentStrategy.
 import type { IReadonlyRepository } from "./IReadonlyRepository.ts";
 import type { Row } from "./Row.ts";
 import type { Schema } from "./Schema.ts";
+import { idsFromSchema } from "./identity.ts";
 import { NestedSelectBuilder } from "./statements/NestedSelectBuilder.ts";
 import type { NestedSelectStatement } from "./statements/NestedSelectStatement.ts";
 import { Operator, Where } from "./statements/index.ts";
@@ -53,7 +54,7 @@ export class FlatToNestedEnrichmentStrategy<T extends object> extends DefaultRea
     const parentName = this.parent.type.name;
     const relatedName = via.type.name;
     const related = columns(via.type, via.schema);
-    const childKey = related.includes("Id") ? "Id" : enrichment.relatedKey;
+    const childKey = childKeyOf(via, enrichment, related);
     const list =
       enrichment.type === EnrichmentPropertyType.List || enrichment.type === EnrichmentPropertyType.Dictionary;
     return new NestedSelectBuilder().build(
@@ -64,9 +65,15 @@ export class FlatToNestedEnrichmentStrategy<T extends object> extends DefaultRea
         relations: [
           {
             name: enrichment.destinationProperty,
-            kind: list ? "list" : "object",
+            kind:
+              enrichment.type === EnrichmentPropertyType.Dictionary
+                ? "dictionary"
+                : list
+                  ? "list"
+                  : "object",
             from: enrichment.sourceProperty,
             to: enrichment.relatedKey,
+            value: enrichment.relatedProperty,
             target: {
               name: relatedName,
               key: childKey,
@@ -122,6 +129,24 @@ class MapJoinRows<T extends object> extends DefaultReadonlyEnrichmentStrategy<T>
 function* rows(sources?: (Row | undefined)[]): Iterable<Row> {
   for (const source of sources ?? []) if (source) yield source;
 }
+
+const childKeyOf = <TRelated extends object>(
+  via: IReadonlyRepository<TRelated>,
+  enrichment: Enrichment,
+  related: string[],
+): string => {
+  if (enrichment.type === EnrichmentPropertyType.Dictionary && enrichment.dictionaryKey)
+    return enrichment.dictionaryKey;
+  const fromSchema = idsFromSchema(via.schema).find((name) => related.includes(name));
+  if (fromSchema !== undefined) return fromSchema;
+  return idsOf(via).find((name) => related.includes(name)) ?? enrichment.relatedKey;
+};
+
+const idsOf = <TRelated extends object>(repo: IReadonlyRepository<TRelated>): readonly string[] => {
+  if (!("ids" in repo)) return [];
+  const ids = (repo as { ids: unknown }).ids;
+  return Array.isArray(ids) ? ids : [];
+};
 
 const columns = (type: Constructable, schema: Schema): string[] => {
   const named = Object.keys(schema.columns);

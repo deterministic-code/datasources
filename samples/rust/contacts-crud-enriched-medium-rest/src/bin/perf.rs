@@ -1,12 +1,12 @@
 use chrono::{DateTime, Utc};
 use datasources::{
-    decode_rows, encode_rows, BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepository,
+    decode_rows, encode_rows, BatchCommandIBulkWriteStrategy, BulkCRUDRepository,
     CreateBulkCreateStoredProcedureStatement, CreateBulkDeleteStoredProcedureStatement,
-    CreateBulkUpdateStoredProcedureStatement, RoutineParameter,
-    CRUDRepositoryOptions, Connection, DictionaryMapper, Enrichment, EnrichmentPropertyType,
-    FlatToNestedMapper, HashsetOptimizedReadonlyEnrichmentStrategy, IReadonlyRepository, Join,
-    MappedValue, Mapper, Native, Result, Row, RowTypeConverter, SelectStatement,
-    SelectStatementOptions,     StoredProcedureBulkWriteStrategy, TypeMap, TypeMapField, TypeMapGroup, Value, WhereText,
+    CreateBulkUpdateStoredProcedureStatement, CRUDRepositoryOptions, Connection,
+    DefaultReadonlyEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType,
+    FlatToNestedEnrichmentStrategy, HashsetOptimizedReadonlyEnrichmentStrategy, IReadonlyRepository,
+    LoadLevelOrderReadonlyEnrichmentStrategy, Native, Result, Row, RowTypeConverter,
+    StoredProcedureBulkWriteStrategy, Value, WhereText, RoutineParameter,
 };
 use futures_util::TryStreamExt;
 use serde::Deserialize;
@@ -96,8 +96,7 @@ async fn main() -> Result<()> {
         Arc::clone(&connection),
         &strategy_name,
         batched,
-        "ContactSettings",
-        "contact_settings",
+        &[("ContactSettings", "contact_settings")],
         &[("contactId", "contact_id")],
         &["contactId", "key", "value"],
         &["contactId", "key"],
@@ -109,8 +108,7 @@ async fn main() -> Result<()> {
         Arc::clone(&connection),
         &strategy_name,
         batched,
-        "Address",
-        "addresses",
+        &[("Address", "addresses")],
         &[("contactId", "contact_id"), ("addressTypeId", "address_type_id")],
         &["id", "uuid", "created", "updated", "version", "contactId", "addressTypeId", "line1", "city"],
         &["id"],
@@ -122,8 +120,7 @@ async fn main() -> Result<()> {
         Arc::clone(&connection),
         &strategy_name,
         batched,
-        "Phone",
-        "phones",
+        &[("Phone", "phones")],
         &[("contactId", "contact_id"), ("phoneTypeId", "phone_type_id")],
         &["id", "uuid", "created", "updated", "version", "contactId", "phoneTypeId", "number", "label"],
         &["id"],
@@ -131,34 +128,7 @@ async fn main() -> Result<()> {
         "bulk_update_phone",
         "bulk_delete_phone",
     )?);
-    let mut contacts_repo = repo(
-        Arc::clone(&connection),
-        &strategy_name,
-        batched,
-        "Contact",
-        "contacts",
-        &[
-            ("contactSourceId", "contact_source_id"),
-            ("firstName", "first_name"),
-            ("lastName", "last_name"),
-        ],
-        &[
-            "id",
-            "uuid",
-            "created",
-            "updated",
-            "version",
-            "contactSourceId",
-            "firstName",
-            "lastName",
-            "email",
-            "notes",
-        ],
-        &["id"],
-        "bulk_create_contact",
-        "bulk_update_contact",
-        "bulk_delete_contact",
-    )?;
+    let mut contacts_repo = contact_repo(Arc::clone(&connection), &strategy_name, batched)?;
     enrich(&mut contacts_repo, &addresses_repo, &phones_repo, &settings_repo, None);
     let contacts_repo = Arc::new(contacts_repo);
     let mut create_ms = 0.0;
@@ -233,46 +203,55 @@ async fn main() -> Result<()> {
         "phones": count(connection.as_ref(), "phones").await?,
         "settings": count(connection.as_ref(), "contact_settings").await?,
     });
-    let mut hashset_repo = repo(
-        Arc::clone(&connection),
-        &strategy_name,
-        batched,
-        "Contact",
-        "contacts",
-        &[
-            ("contactSourceId", "contact_source_id"),
-            ("firstName", "first_name"),
-            ("lastName", "last_name"),
-        ],
-        &[
-            "id",
-            "uuid",
-            "created",
-            "updated",
-            "version",
-            "contactSourceId",
-            "firstName",
-            "lastName",
-            "email",
-            "notes",
-        ],
-        &["id"],
-        "bulk_create_contact",
-        "bulk_update_contact",
-        "bulk_delete_contact",
-    )?;
-    let hashset = Arc::new(HashsetOptimizedReadonlyEnrichmentStrategy);
-    enrich(
-        &mut hashset_repo,
-        &addresses_repo,
-        &phones_repo,
-        &settings_repo,
-        Some(hashset),
-    );
-    let hashset_repo = Arc::new(hashset_repo);
-    let join_repo = join_repo(Arc::clone(&connection))?;
     let reads = if reading {
-        Some(profile_reads(contacts_repo.as_ref(), hashset_repo.as_ref(), &join_repo, total as usize, related as usize).await?)
+        let default_repo = read_contacts(
+            Arc::clone(&connection),
+            &strategy_name,
+            batched,
+            &addresses_repo,
+            &phones_repo,
+            &settings_repo,
+            Arc::new(DefaultReadonlyEnrichmentStrategy),
+        )?;
+        let hashset_repo = read_contacts(
+            Arc::clone(&connection),
+            &strategy_name,
+            batched,
+            &addresses_repo,
+            &phones_repo,
+            &settings_repo,
+            Arc::new(HashsetOptimizedReadonlyEnrichmentStrategy),
+        )?;
+        let load_level_order_repo = read_contacts(
+            Arc::clone(&connection),
+            &strategy_name,
+            batched,
+            &addresses_repo,
+            &phones_repo,
+            &settings_repo,
+            Arc::new(LoadLevelOrderReadonlyEnrichmentStrategy::new()),
+        )?;
+        let join_parent: Arc<dyn IReadonlyRepository> =
+            Arc::new(contact_join_repo(Arc::clone(&connection), &strategy_name, batched)?);
+        let mut flat_to_nested_repo = contact_repo(Arc::clone(&connection), &strategy_name, batched)?;
+        enrich(
+            &mut flat_to_nested_repo,
+            &addresses_repo,
+            &phones_repo,
+            &settings_repo,
+            Some(Arc::new(FlatToNestedEnrichmentStrategy::new(join_parent))),
+        );
+        Some(
+            profile_reads(
+                &default_repo,
+                &hashset_repo,
+                &load_level_order_repo,
+                &flat_to_nested_repo,
+                total as usize,
+                related as usize,
+            )
+            .await?,
+        )
     } else {
         None
     };
@@ -327,6 +306,96 @@ fn enrich(
             Arc::clone(settings),
             strategy,
         );
+}
+
+fn contact_repo(
+    connection: Arc<dyn Connection>,
+    strategy_name: &str,
+    batched: bool,
+) -> Result<BulkCRUDRepository> {
+    contact_repo_mapped(
+        connection,
+        strategy_name,
+        batched,
+        &[("Contact", "contacts")],
+        &[
+            ("contactSourceId", "contact_source_id"),
+            ("firstName", "first_name"),
+            ("lastName", "last_name"),
+        ],
+    )
+}
+
+fn contact_join_repo(
+    connection: Arc<dyn Connection>,
+    strategy_name: &str,
+    batched: bool,
+) -> Result<BulkCRUDRepository> {
+    contact_repo_mapped(
+        connection,
+        strategy_name,
+        batched,
+        &[
+            ("Contact", "contacts"),
+            ("Address", "addresses"),
+            ("Phone", "phones"),
+            ("ContactSettings", "contact_settings"),
+        ],
+        &[
+            ("contactSourceId", "contact_source_id"),
+            ("firstName", "first_name"),
+            ("lastName", "last_name"),
+            ("contactId", "contact_id"),
+            ("addressTypeId", "address_type_id"),
+            ("phoneTypeId", "phone_type_id"),
+        ],
+    )
+}
+
+fn contact_repo_mapped(
+    connection: Arc<dyn Connection>,
+    strategy_name: &str,
+    batched: bool,
+    entities: &[(&str, &str)],
+    properties: &[(&str, &str)],
+) -> Result<BulkCRUDRepository> {
+    repo(
+        connection,
+        strategy_name,
+        batched,
+        entities,
+        properties,
+        &[
+            "id",
+            "uuid",
+            "created",
+            "updated",
+            "version",
+            "contactSourceId",
+            "firstName",
+            "lastName",
+            "email",
+            "notes",
+        ],
+        &["id"],
+        "bulk_create_contact",
+        "bulk_update_contact",
+        "bulk_delete_contact",
+    )
+}
+
+fn read_contacts(
+    connection: Arc<dyn Connection>,
+    strategy_name: &str,
+    batched: bool,
+    addresses: &Arc<BulkCRUDRepository>,
+    phones: &Arc<BulkCRUDRepository>,
+    settings: &Arc<BulkCRUDRepository>,
+    strategy: Arc<dyn datasources::ReadonlyEnrichmentStrategy<Row>>,
+) -> Result<BulkCRUDRepository> {
+    let mut contacts = contact_repo(connection, strategy_name, batched)?;
+    enrich(&mut contacts, addresses, phones, settings, Some(strategy));
+    Ok(contacts)
 }
 
 async fn procedures(command: &dyn datasources::Command) -> Result<()> {
@@ -513,8 +582,7 @@ fn repo(
     connection: Arc<dyn Connection>,
     strategy_name: &str,
     batched: bool,
-    entity: &str,
-    table: &str,
+    entities: &[(&str, &str)],
     properties: &[(&str, &str)],
     columns: &[&str],
     ids: &[&str],
@@ -522,13 +590,15 @@ fn repo(
     update: &str,
     delete: &str,
 ) -> Result<BulkCRUDRepository> {
+    let (entity, _) = entities.first().copied().unwrap_or(("Contact", "contacts"));
     let mut options = CRUDRepositoryOptions::default();
     options.entity = entity.into();
     options.ids = ids.iter().map(|id| (*id).to_string()).collect();
-    options.entity_mapper = Some(Arc::new(DictionaryMapper::new([(
-        entity.to_string(),
-        table.to_string(),
-    )])));
+    options.entity_mapper = Some(Arc::new(DictionaryMapper::new(
+        entities
+            .iter()
+            .map(|(from, to)| ((*from).to_string(), (*to).to_string())),
+    )));
     options.property_mappings = Some(Arc::new(DictionaryMapper::new(
         properties
             .iter()
@@ -550,22 +620,6 @@ fn repo(
         ),
         other => Err(datasources::DatasourceError::message(other)),
     }
-}
-
-fn join_repo(connection: Arc<dyn Connection>) -> Result<CRUDRepository> {
-    let mut options = CRUDRepositoryOptions::default();
-    options.entity = "Contact".into();
-    options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
-        ("Contact".into(), "contacts".into()),
-        ("Address".into(), "addresses".into()),
-        ("Phone".into(), "phones".into()),
-        ("ContactSettings".into(), "contact_settings".into()),
-    ])));
-    options.property_mappings = Some(Arc::new(DictionaryMapper::new([
-        ("firstName".to_string(), "first_name".to_string()),
-        ("contactId".to_string(), "contact_id".to_string()),
-    ])));
-    CRUDRepository::<Row>::new(connection, options)
 }
 
 fn load_contacts(rows: i64) -> Vec<Row> {
@@ -735,57 +789,37 @@ async fn count(connection: &dyn Connection, table: &str) -> Result<i64> {
 }
 
 async fn profile_reads(
-    contacts_repo: &BulkCRUDRepository,
+    default_repo: &BulkCRUDRepository,
     hashset_repo: &BulkCRUDRepository,
-    join_repo: &CRUDRepository,
+    load_level_order_repo: &BulkCRUDRepository,
+    flat_to_nested_repo: &BulkCRUDRepository,
     total: usize,
     related: usize,
 ) -> Result<serde_json::Value> {
     let items = env("PERF_READ_ITEMS", "100").parse::<usize>().expect("items").min(total);
     let iters = env("PERF_READ_ITERS", "5").parse::<usize>().expect("iters");
     let mut state = 42u32;
-    let mapper = FlatToNestedMapper::new(TypeMap::new(
-        "id",
-        vec![
-            ("id".into(), TypeMapField::column("id")),
-            ("firstName".into(), TypeMapField::column("firstName")),
-            (
-                "addresses".into(),
-                TypeMapField::Group(TypeMapGroup::new(
-                    "addressId",
-                    vec![("id".into(), TypeMapField::column("addressId"))],
-                )),
-            ),
-            (
-                "phones".into(),
-                TypeMapField::Group(TypeMapGroup::new(
-                    "phoneId",
-                    vec![("id".into(), TypeMapField::column("phoneId"))],
-                )),
-            ),
-            (
-                "settings".into(),
-                TypeMapField::Group(TypeMapGroup::new(
-                    "settingKey",
-                    vec![
-                        ("key".into(), TypeMapField::column("settingKey")),
-                        ("value".into(), TypeMapField::column("settingValue")),
-                    ],
-                )),
-            ),
-        ],
-    ));
-    let mut times: HashMap<&str, HashMap<&str, Vec<f64>>> = ["default", "hashset", "flat"]
+    let modes = ["default", "hashset", "loadLevelOrder", "flatToNested"];
+    let mut times: HashMap<&str, HashMap<&str, Vec<f64>>> = modes
         .into_iter()
         .map(|mode| (mode, ["ids", "where", "firstName"].into_iter().map(|shape| (shape, Vec::new())).collect()))
         .collect();
-    run_reads(contacts_repo, hashset_repo, join_repo, &mapper, sample(&mut state, total, items, 0), related, false).await?;
+    run_reads(
+        default_repo,
+        hashset_repo,
+        load_level_order_repo,
+        flat_to_nested_repo,
+        sample(&mut state, total, items, 0),
+        related,
+        false,
+    )
+    .await?;
     for iter in 0..iters {
         let measured = run_reads(
-            contacts_repo,
+            default_repo,
             hashset_repo,
-            join_repo,
-            &mapper,
+            load_level_order_repo,
+            flat_to_nested_repo,
             sample(&mut state, total, items, iter),
             related,
             iter == 0,
@@ -800,7 +834,8 @@ async fn profile_reads(
     Ok(serde_json::json!({
         "default": summary(&times["default"], items),
         "hashset": summary(&times["hashset"], items),
-        "flat": summary(&times["flat"], items),
+        "loadLevelOrder": summary(&times["loadLevelOrder"], items),
+        "flatToNested": summary(&times["flatToNested"], items),
     }))
 }
 
@@ -840,10 +875,10 @@ fn next(state: &mut u32) -> f64 {
 }
 
 async fn run_reads(
-    contacts_repo: &BulkCRUDRepository,
+    default_repo: &BulkCRUDRepository,
     hashset_repo: &BulkCRUDRepository,
-    join_repo: &CRUDRepository,
-    mapper: &FlatToNestedMapper,
+    load_level_order_repo: &BulkCRUDRepository,
+    flat_to_nested_repo: &BulkCRUDRepository,
     sample: (Vec<i64>, i64),
     related: usize,
     check: bool,
@@ -863,75 +898,34 @@ async fn run_reads(
         "first_name IN ({})",
         ids.iter().map(|id| format!("'First{id}'")).collect::<Vec<_>>().join(",")
     ));
+    let repos: [(&str, &BulkCRUDRepository); 4] = [
+        ("default", default_repo),
+        ("hashset", hashset_repo),
+        ("loadLevelOrder", load_level_order_repo),
+        ("flatToNested", flat_to_nested_repo),
+    ];
     for (shape, where_clause) in [
         ("ids", &ids_where),
         ("where", &range_where),
         ("firstName", &name_where),
     ] {
-        let default_ms = time(|| async {
-            check_enriched(&contacts_repo.read_where(where_clause, None).try_collect::<Vec<_>>().await?, expected, related, check)
-        })
-        .await?;
-        let hashset_ms = time(|| async {
-            check_enriched(&hashset_repo.read_where(where_clause, None).try_collect::<Vec<_>>().await?, expected, related, check)
-        })
-        .await?;
-        let fields = [
-            "Contact.id",
-            "Contact.firstName",
-            "Address.id",
-            "Phone.id",
-            "ContactSettings.key",
-            "ContactSettings.value",
-        ];
-        let aliases = [
-            Some("id"),
-            Some("firstName"),
-            Some("addressId"),
-            Some("phoneId"),
-            Some("settingKey"),
-            Some("settingValue"),
-        ];
-        let joins = [
-            Join::left("Address", "Contact.id", "Address.contactId"),
-            Join::left("Phone", "Contact.id", "Phone.contactId"),
-            Join::left("ContactSettings", "Contact.id", "ContactSettings.contactId"),
-        ];
-        let join_where = match shape {
-            "ids" => WhereText::new(format!(
-                "contacts.id IN ({})",
-                ids.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
-            )),
-            "where" => WhereText::new(format!(
-                "contacts.id > {lo} AND contacts.id <= {}",
-                lo + expected as i64
-            )),
-            _ => WhereText::new(format!(
-                "contacts.first_name IN ({})",
-                ids.iter().map(|id| format!("'First{id}'")).collect::<Vec<_>>().join(",")
-            )),
-        };
-        let mut options = SelectStatementOptions::new("Contact", &fields);
-        options.aliases = &aliases;
-        options.joins = &joins;
-        options.where_clause = Some(&join_where);
-        let select = SelectStatement::new(options);
-        let flat_ms = time(|| async {
-            check_mapped(
-                &mapper.map(join_repo.read(Some(&select), None).try_collect::<Vec<_>>().await?),
-                expected,
-                related,
-                check,
-            )
-        })
-        .await?;
-        measured.insert(
-            shape,
-            HashMap::from([("default", default_ms), ("hashset", hashset_ms), ("flat", flat_ms)]),
-        );
+        let mut modes = HashMap::new();
+        for (mode, repo) in repos {
+            let ms = time(|| async {
+                check_enriched(
+                    &repo.read_where(where_clause, None).try_collect::<Vec<_>>().await?,
+                    expected,
+                    related,
+                    check,
+                )
+            })
+            .await?;
+            modes.insert(mode, ms);
+        }
+        measured.insert(shape, modes);
     }
     let mut by_mode = HashMap::new();
-    for mode in ["default", "hashset", "flat"] {
+    for mode in ["default", "hashset", "loadLevelOrder", "flatToNested"] {
         by_mode.insert(
             mode,
             measured
@@ -957,29 +951,8 @@ fn check_enriched(loaded: &[Row], expected: usize, related: usize, check: bool) 
     Ok(())
 }
 
-fn check_mapped(loaded: &[datasources::MappedRow], expected: usize, related: usize, check: bool) -> Result<()> {
-    if !check {
-        return Ok(());
-    }
-    if loaded.len() != expected {
-        return Err(datasources::DatasourceError::message(format!("flat count {}", loaded.len())));
-    }
-    if loaded.iter().any(|row| many_count(row, "addresses") != related || many_count(row, "phones") != related || many_count(row, "settings") != related)
-    {
-        return Err(datasources::DatasourceError::message("flat related"));
-    }
-    Ok(())
-}
-
 fn encoded_count(row: &Row, name: &str) -> usize {
     decode_rows(row.get(name)).len()
-}
-
-fn many_count(row: &datasources::MappedRow, name: &str) -> usize {
-    match row.get(name) {
-        Some(MappedValue::Many(items)) => items.len(),
-        _ => 0,
-    }
 }
 
 fn env(name: &str, fallback: &str) -> String {

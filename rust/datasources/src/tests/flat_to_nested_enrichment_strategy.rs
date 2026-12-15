@@ -6,7 +6,8 @@ use crate::connection::Connection;
 use crate::decode_rows;
 use crate::encode_rows;
 use crate::mappers::{
-    FlatToNestedMapper, MappedRow, MappedValue, Mapper, TypeMap, TypeMapField, TypeMapGroup,
+    DictionaryMapper, FlatToNestedMapper, MappedRow, MappedValue, Mapper, TypeMap, TypeMapField,
+    TypeMapGroup,
 };
 use crate::mocks::MockConnection;
 use crate::native::Native;
@@ -115,6 +116,15 @@ fn parent_options() -> ReadonlyRepositoryMappingOptions {
     options
 }
 
+fn parent_join_options() -> ReadonlyRepositoryMappingOptions {
+    let mut options = parent_options();
+    options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
+        ("Parent".to_string(), "parents".to_string()),
+        ("Child".to_string(), "children".to_string()),
+    ])));
+    options
+}
+
 fn child_options() -> ReadonlyRepositoryMappingOptions {
     let mut options = ReadonlyRepositoryMappingOptions::default();
     options.entity = "Child".into();
@@ -122,7 +132,13 @@ fn child_options() -> ReadonlyRepositoryMappingOptions {
     options.schema = Schema {
         type_name: "Child".into(),
         columns: HashMap::from([
-            ("Id".into(), SchemaColumn::new("integer")),
+            (
+                "Id".into(),
+                SchemaColumn {
+                    is_id: true,
+                    ..SchemaColumn::new("integer")
+                },
+            ),
             ("ParentId".into(), SchemaColumn::new("integer")),
             ("Label".into(), SchemaColumn::new("string")),
         ]),
@@ -242,6 +258,36 @@ async fn fills_lists_and_read_single_is_enriched() {
     let texts = command.texts.lock().expect("texts").clone();
     assert!(texts[1].to_uppercase().contains("JOIN"));
     assert!(texts[1].contains("Parent"));
+}
+
+#[tokio::test]
+async fn join_uses_related_entity_mapper_on_the_parent() {
+    let command = QueueCommand::new(vec![vec![record(&[("Id", Value::Int(1))])], join_rows()]);
+    let connection = MockConnection::with_command(command.clone());
+    let mut parents_repo =
+        ReadonlyRepository::<Row>::new(connection.clone(), parent_join_options()).unwrap();
+    let children_repo =
+        Arc::new(ReadonlyRepository::<Row>::new(connection.clone(), child_options()).unwrap());
+    let join_parent =
+        Arc::new(ReadonlyRepository::<Row>::new(connection, parent_join_options()).unwrap());
+    parents_repo.add_enriched(
+        Enrichment::new(
+            "Children",
+            "Id",
+            "ParentId",
+            None,
+            EnrichmentPropertyType::List,
+        ),
+        children_repo,
+        Some(Arc::new(FlatToNestedEnrichmentStrategy::new(join_parent))),
+    );
+    IReadonlyRepository::read_single(&parents_repo, None, None)
+        .await
+        .unwrap()
+        .expect("parent");
+    let texts = command.texts.lock().expect("texts").clone();
+    assert!(texts[1].contains("parents"));
+    assert!(texts[1].contains("children"));
 }
 
 #[tokio::test]

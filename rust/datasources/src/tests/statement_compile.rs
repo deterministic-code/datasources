@@ -52,7 +52,7 @@ fn joins_tables() {
     });
     assert_eq!(
         stmt_text(&query),
-        "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users.id"
+        "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users_id"
     );
 }
 
@@ -444,6 +444,21 @@ fn renders_compare_groups_not_and_in() {
     let in_ids = Where::new(Operator::in_list("id", vec![Value::Int(1), Value::Int(2)]));
     assert_eq!(where_sql(&where_clause), "id = $id AND age > $age");
     assert_eq!(where_sql(&in_ids), "id IN ($id_0, $id_1)");
+    let qualified = Where::new(Operator::in_list(
+        "contacts.id",
+        vec![Value::Int(1), Value::Int(2)],
+    ));
+    assert_eq!(
+        where_sql(&qualified),
+        "contacts.id IN ($contacts_id_0, $contacts_id_1)"
+    );
+    assert_eq!(
+        IWhere::parameters(&qualified)
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>(),
+        ["contacts_id_0", "contacts_id_1"]
+    );
 }
 
 #[test]

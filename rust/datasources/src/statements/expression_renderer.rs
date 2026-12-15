@@ -28,7 +28,7 @@ impl ExpressionRenderer {
     }
 
     pub fn parameter(&self, name: &str) -> String {
-        (self.parameter)(name)
+        (self.parameter)(&parameter_name(name))
     }
 
     fn quote_path(&self, name: &str) -> String {
@@ -260,7 +260,7 @@ pub(crate) fn parameter_name(name: &str) -> String {
             }
         })
         .collect::<Vec<_>>()
-        .join(".")
+        .join("_")
 }
 
 fn parts(name: &str) -> Vec<String> {

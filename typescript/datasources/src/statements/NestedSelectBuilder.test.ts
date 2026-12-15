@@ -31,7 +31,10 @@ describe("NestedSelectBuilder", () => {
     ]);
     expect(nested.select.joins).toHaveLength(6);
     expect(nested.map.key).toBe("Id");
-    expect((nested.map.fields.Addresses as { key: string }).key).toBe("AddressId");
+    const addresses = nested.map.fields.Addresses as { key: string; fields: Record<string, string> };
+    expect(addresses.key).toBe("AddressId");
+    expect(addresses.fields.Id).toBe("AddressId");
+    expect(addresses.fields.AddressId).toBeUndefined();
     expect((nested.map.fields.Phones as { key: string }).key).toBe("PhoneId");
   });
 
@@ -62,5 +65,23 @@ describe("NestedSelectBuilder", () => {
       { path: "Contact.Email", parameter: { name: "email", type: "varchar" } },
     ]);
     expect(DefaultStatementTextRenderer.instance.render(procedure.select)).toContain(" AND ");
+  });
+
+  it("maps a dictionary relation onto key and value aliases", () => {
+    const nested = new NestedSelectBuilder().build({
+      name: "Contact",
+      key: "Id",
+      properties: ["Id"],
+      relations: [
+        {
+          name: "Settings",
+          kind: "dictionary",
+          from: "Id",
+          to: "ContactId",
+          target: { name: "Setting", key: "key", properties: ["key", "value"], relations: [] },
+        },
+      ],
+    });
+    expect(nested.map.fields.Settings).toEqual({ key: "key", value: "value" });
   });
 });

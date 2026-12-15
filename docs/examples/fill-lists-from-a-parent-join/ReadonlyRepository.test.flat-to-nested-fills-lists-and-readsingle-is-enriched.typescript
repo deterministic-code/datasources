@@ -2,7 +2,7 @@ const connection = new MockConnection();
 const command = new QueueCommand(connection, [{ Id: 1 }], joinRows());
 connection.command = command;
 const parentsRepo = repo(Parent, connection);
-const childrenRepo = repo(Child, connection);
+const childrenRepo = repo(Child, connection, childSchema);
 parentsRepo.addEnriched(
   { destinationProperty: "Children", sourceProperty: "Id", relatedKey: "ParentId", type: "list" },
   childrenRepo,

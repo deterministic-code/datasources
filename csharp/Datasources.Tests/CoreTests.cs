@@ -120,6 +120,9 @@ public class CoreTests
         var inIds = new Where(new Operator.In("id", [1, 2]));
         Assert.Equal("id IN ($id_0, $id_1)", DefaultStatementTextRenderer.Instance.Render(inIds));
         Assert.Equal(["id_0", "id_1"], inIds.Parameters.Select(parameter => parameter.Name));
+        var qualified = new Where(new Operator.In("contacts.id", [1, 2]));
+        Assert.Equal("contacts.id IN ($contacts_id_0, $contacts_id_1)", DefaultStatementTextRenderer.Instance.Render(qualified));
+        Assert.Equal(["contacts_id_0", "contacts_id_1"], qualified.Parameters.Select(parameter => parameter.Name));
         Assert.Equal(new Value.Int(1), inIds.Parameters[0].Value);
         Assert.Equal(new Value.Int(2), inIds.Parameters[1].Value);
         var and = Assert.IsType<Operator.And>(where.Condition);
@@ -143,7 +146,7 @@ public class CoreTests
                 Joins = [Join.Inner("orders", "users.id", "orders.user_id")],
             })));
         Assert.Equal(
-            "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users.id",
+            "SELECT users.id FROM users INNER JOIN orders ON users.id = orders.user_id LEFT JOIN payments ON orders.id = payments.order_id RIGHT JOIN profiles ON users.id = profiles.user_id WHERE users.id = $users_id",
             DefaultStatementTextRenderer.Instance.Render(new SelectStatement(new()
             {
                 Table = "users",

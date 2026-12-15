@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Datasources;
 using SqliteCmd = global::Microsoft.Data.Sqlite.SqliteCommand;
 
@@ -166,7 +167,7 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
 
     async Task<IReader<Row>> Open(string sql, Row parameters, Schema? schema = null)
     {
-        var command = Bind(sql, parameters);
+        var command = BindPositional(sql, parameters);
         try
         {
             var reader = await command.ExecuteReaderAsync();
@@ -207,15 +208,14 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
         var names = new string[reader.FieldCount];
         for (var i = 0; i < names.Length; i++)
             names[i] = reader.GetName(i);
-        var table = reader.GetSchemaTable();
-        if (table is null) return names;
         var duplicated = names.GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
         if (duplicated.Count == 0) return names;
+        var schema = reader.GetColumnSchema();
         for (var i = 0; i < names.Length; i++)
         {
             if (!duplicated.Contains(names[i])) continue;
-            var baseTable = table.Rows[i]["BaseTableName"]?.ToString();
-            var column = table.Rows[i]["BaseColumnName"]?.ToString();
+            var baseTable = schema[i].BaseTableName;
+            var column = schema[i].BaseColumnName;
             if (!string.IsNullOrEmpty(baseTable) && !string.IsNullOrEmpty(column))
                 names[i] = $"{baseTable}.{column}";
         }
