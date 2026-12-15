@@ -156,7 +156,7 @@ impl MemoryEngine {
         parameters: Option<&[Parameter]>,
         where_text: Option<String>,
     ) -> Result<Response> {
-        let obj = parameters_to_map(parameters);
+        let obj = Row::from(parameters_to_map(parameters));
         match op {
             "insert" => self.insert_row(obj, &self.collection_name()),
             "update" => {
@@ -193,7 +193,7 @@ impl MemoryEngine {
         } else {
             insert.table().to_string()
         };
-        self.insert_row(parameters_to_map(parameters), &table)
+        self.insert_row(Row::from(parameters_to_map(parameters)), &table)
     }
 
     fn insert_row(&self, mut obj: Row, table: &str) -> Result<Response> {
@@ -213,7 +213,7 @@ impl MemoryEngine {
         parameters: Option<&[Parameter]>,
         where_clause: Option<&dyn IWhere>,
     ) -> Result<Response> {
-        let obj = parameters_to_map(parameters);
+        let obj = Row::from(parameters_to_map(parameters));
         let key = self.table_key(table, false);
         if let Some(clause) = where_clause.and_then(|w| w.as_any().downcast_ref::<Where>()) {
             let names = set_names(parameters, clause);
@@ -255,7 +255,7 @@ impl MemoryEngine {
         parameters: Option<&[Parameter]>,
         where_clause: Option<&dyn IWhere>,
     ) -> Result<Response> {
-        let obj = parameters_to_map(parameters);
+        let obj = Row::from(parameters_to_map(parameters));
         let key = self.table_key(table, false);
         if let Some(clause) = where_clause.and_then(|w| w.as_any().downcast_ref::<Where>()) {
             let affected = self.collection(&key, |items| {
@@ -353,7 +353,7 @@ impl MemoryEngine {
 }
 
 fn bound_match(where_clause: &Where, row: &Row, parameters: Option<&[Parameter]>) -> bool {
-    let bound = parameters_to_map(parameters);
+    let bound = Row::from(parameters_to_map(parameters));
     match_expr(&where_clause.condition, row, &bound, parameters)
 }
 
@@ -436,7 +436,7 @@ fn named_op(text: &str) -> Option<(String, Option<String>)> {
 }
 
 fn context(row: &Row, parameters: Option<&[Parameter]>) -> Row {
-    let mut ctx = parameters_to_map(parameters);
+    let mut ctx = Row::from(parameters_to_map(parameters));
     ctx.extend(row.clone());
     ctx
 }

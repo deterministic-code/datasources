@@ -227,18 +227,19 @@ pub(crate) async fn resolve_lookups<T: Entity>(
         let found = entry
             .lookup(related, name.clone(), &enrichment.related_key)
             .await?;
-        let id = found
-            .filter(|value| !missing(value))
-            .ok_or_else(|| {
-                DatasourceError::message(format!("Unknown {dest} \"{}\"", name.wire_text()))
-            })?;
+        let id = found.filter(|value| !missing(value)).ok_or_else(|| {
+            DatasourceError::message(format!("Unknown {dest} \"{}\"", name.wire_text()))
+        })?;
         set(record, &enrichment.source_property, id)?;
     }
     Ok(())
 }
 
 fn source_nullable(schema: &Schema, name: &str) -> bool {
-    schema.columns.get(name).is_some_and(|column| column.nullable)
+    schema
+        .columns
+        .get(name)
+        .is_some_and(|column| column.nullable)
 }
 
 /// Fills the missing related keys of every item's linked rows from their names, with one
@@ -333,7 +334,7 @@ mod tests {
     async fn lookup_restores_property_keys_then_reverse_convert() {
         let columns = [("Type".into(), "type_id".into())];
         let mut items: [Row; 0] = [];
-        let mut record = HashMap::from([
+        let mut record = Row::from([
             ("type_id".into(), Value::Int(7)),
             ("Active".into(), Value::Bool(true)),
         ]);

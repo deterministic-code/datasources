@@ -8,6 +8,9 @@ use std::pin::Pin;
 #[async_trait]
 pub trait Reader<T: Send = Row>: Send + Sync {
     fn current(&self) -> Option<T>;
+    fn take_current(&self) -> Option<T> {
+        self.current()
+    }
     async fn next(&self) -> Result<bool>;
     async fn next_result(&self) -> Result<bool> {
         Ok(false)
@@ -23,7 +26,7 @@ pub trait Reader<T: Send = Row>: Send + Sync {
                 if !reader.next().await? {
                     return Ok(None);
                 }
-                if let Some(current) = reader.current() {
+                if let Some(current) = reader.take_current() {
                     return Ok(Some((current, reader)));
                 }
             }

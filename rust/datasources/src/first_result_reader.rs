@@ -4,11 +4,15 @@ use crate::row::Row;
 use async_trait::async_trait;
 use std::sync::Mutex;
 
-pub struct FirstResultReader {
+struct State {
     sets: Vec<Vec<Row>>,
-    set: Mutex<usize>,
-    index: Mutex<isize>,
-    current: Mutex<Option<Row>>,
+    set: usize,
+    index: isize,
+    current: Option<Row>,
+}
+
+pub struct FirstResultReader {
+    state: Mutex<State>,
 }
 
 impl FirstResultReader {
@@ -18,7 +22,7 @@ impl FirstResultReader {
             loop {
                 let mut rows = Vec::new();
                 while live.next().await? {
-                    if let Some(row) = live.current() {
+                    if let Some(row) = live.take_current() {
                         rows.push(row);
                     }
                 }
@@ -35,10 +39,12 @@ impl FirstResultReader {
         let first = sets.first().cloned().unwrap_or_default();
         Ok((
             Box::new(Self {
-                sets,
-                set: Mutex::new(0),
-                index: Mutex::new(-1),
-                current: Mutex::new(None),
+                state: Mutex::new(State {
+                    sets,
+                    set: 0,
+                    index: -1,
+                    current: None,
+                }),
             }) as Box<dyn Reader>,
             first,
         ))
@@ -48,33 +54,37 @@ impl FirstResultReader {
 #[async_trait]
 impl Reader for FirstResultReader {
     fn current(&self) -> Option<Row> {
-        self.current.lock().expect("reader").clone()
+        self.state.lock().expect("reader").current.clone()
+    }
+
+    fn take_current(&self) -> Option<Row> {
+        self.state.lock().expect("reader").current.take()
     }
 
     async fn next(&self) -> Result<bool> {
-        let set = *self.set.lock().expect("reader");
-        if set >= self.sets.len() {
-            *self.current.lock().expect("reader") = None;
+        let mut state = self.state.lock().expect("reader");
+        if state.set >= state.sets.len() {
+            state.current = None;
             return Ok(false);
         }
-        let mut index = self.index.lock().expect("reader");
-        *index += 1;
-        let i = *index as usize;
-        if i < self.sets[set].len() {
-            *self.current.lock().expect("reader") = Some(self.sets[set][i].clone());
+        state.index += 1;
+        let i = state.index as usize;
+        let set = state.set;
+        if i < state.sets[set].len() {
+            state.current = Some(std::mem::take(&mut state.sets[set][i]));
             Ok(true)
         } else {
-            *self.current.lock().expect("reader") = None;
+            state.current = None;
             Ok(false)
         }
     }
 
     async fn next_result(&self) -> Result<bool> {
-        *self.current.lock().expect("reader") = None;
-        *self.index.lock().expect("reader") = -1;
-        let mut set = self.set.lock().expect("reader");
-        *set += 1;
-        Ok(*set < self.sets.len())
+        let mut state = self.state.lock().expect("reader");
+        state.current = None;
+        state.index = -1;
+        state.set += 1;
+        Ok(state.set < state.sets.len())
     }
 }
 

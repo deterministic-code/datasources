@@ -2,19 +2,26 @@ use crate::reader::Reader;
 use crate::result::Result;
 use crate::row::Row;
 use async_trait::async_trait;
+use std::sync::Mutex;
+
+struct State<T> {
+    rows: Vec<Option<T>>,
+    index: isize,
+    current: Option<T>,
+}
 
 pub struct ArrayReader<T = Row> {
-    rows: Vec<T>,
-    index: std::sync::Mutex<isize>,
-    current: std::sync::Mutex<Option<T>>,
+    state: Mutex<State<T>>,
 }
 
 impl<T> ArrayReader<T> {
     pub fn new(rows: Vec<T>) -> Self {
         Self {
-            rows,
-            index: std::sync::Mutex::new(-1),
-            current: std::sync::Mutex::new(None),
+            state: Mutex::new(State {
+                rows: rows.into_iter().map(Some).collect(),
+                index: -1,
+                current: None,
+            }),
         }
     }
 }
@@ -25,18 +32,22 @@ where
     T: Clone + Send + Sync,
 {
     fn current(&self) -> Option<T> {
-        self.current.lock().expect("reader").clone()
+        self.state.lock().expect("reader").current.clone()
+    }
+
+    fn take_current(&self) -> Option<T> {
+        self.state.lock().expect("reader").current.take()
     }
 
     async fn next(&self) -> Result<bool> {
-        let mut index = self.index.lock().expect("reader");
-        *index += 1;
-        let i = *index as usize;
-        if i < self.rows.len() {
-            *self.current.lock().expect("reader") = Some(self.rows[i].clone());
+        let mut state = self.state.lock().expect("reader");
+        state.index += 1;
+        let i = state.index as usize;
+        if i < state.rows.len() {
+            state.current = state.rows[i].take();
             Ok(true)
         } else {
-            *self.current.lock().expect("reader") = None;
+            state.current = None;
             Ok(false)
         }
     }

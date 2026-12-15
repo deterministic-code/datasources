@@ -90,7 +90,10 @@ impl RepositoryFactory {
         &self,
         type_name: impl Into<String>,
         plural_name: impl Into<String>,
-        create: impl Fn(Arc<dyn Connection>) -> Result<Arc<dyn ICRUDRepository<T>>> + Send + Sync + 'static,
+        create: impl Fn(Arc<dyn Connection>) -> Result<Arc<dyn ICRUDRepository<T>>>
+            + Send
+            + Sync
+            + 'static,
         create_readonly: impl Fn(Arc<dyn Connection>) -> Arc<dyn IReadonlyRepository<T>>
             + Send
             + Sync
@@ -175,9 +178,7 @@ impl Named {
 impl ReadonlyRepositoryFactory for RepositoryFactory {
     fn register<T: Entity>(&self, repository: Arc<dyn IReadonlyRepository<T>>) {
         let type_id = TypeId::of::<T>();
-        self.lock()
-            .readonly
-            .insert(type_id, Arc::new(repository));
+        self.lock().readonly.insert(type_id, Arc::new(repository));
     }
 
     fn create<T: Entity>(&self) -> Result<Arc<dyn IReadonlyRepository<T>>> {
@@ -249,7 +250,7 @@ mod tests {
         assert!(ReadonlyRepositoryFactory::create::<Row>(&factory).is_ok());
         match factory.create::<Row>() {
             Ok(_) => panic!("expected missing crud"),
-            Err(err) => assert!(err.to_string().contains("HashMap")),
+            Err(err) => assert!(err.to_string().contains("Row")),
         }
     }
 
@@ -258,7 +259,7 @@ mod tests {
         let factory = RepositoryFactory::new();
         match factory.create::<Row>() {
             Ok(_) => panic!("expected missing type"),
-            Err(err) => assert_eq!(err.to_string(), "CRUDRepository \"HashMap\" is not registered"),
+            Err(err) => assert_eq!(err.to_string(), "CRUDRepository \"Row\" is not registered"),
         }
     }
 

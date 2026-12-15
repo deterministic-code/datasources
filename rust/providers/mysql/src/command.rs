@@ -395,13 +395,23 @@ pub(crate) fn named_params(params: &HashMap<String, Value>) -> Params {
 }
 
 pub(crate) fn row_record(row: Row) -> datasources::Row {
-    let columns = row.columns_ref().to_vec();
-    let mut record = datasources::Row::new();
-    for (index, column) in columns.iter().enumerate() {
-        let value = row.as_ref(index).cloned().unwrap_or(MysqlValue::NULL);
-        record.insert(column.name_str().into_owned(), from_mysql_value(value));
-    }
-    record
+    let names = Arc::new(
+        row.columns_ref()
+            .iter()
+            .map(|column| column.name_str().into_owned())
+            .collect::<Vec<_>>(),
+    );
+    row_record_with_names(row, names)
+}
+
+pub(crate) fn row_record_with_names(row: Row, names: Arc<Vec<String>>) -> datasources::Row {
+    let cells = (0..names.len())
+        .map(|index| {
+            let value = row.as_ref(index).cloned().unwrap_or(MysqlValue::NULL);
+            from_mysql_value(value)
+        })
+        .collect();
+    datasources::Row::from_shared_names(names, cells)
 }
 
 fn cannot_prepare(error: &mysql_async::Error) -> bool {

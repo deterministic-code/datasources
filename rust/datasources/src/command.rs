@@ -90,7 +90,7 @@ pub trait Command: Send + Sync {
             ))
         } else {
             let row = reader
-                .current()
+                .take_current()
                 .ok_or_else(|| DatasourceError::message("Reader current must be a row"))?;
             let cell = row.into_values().next().unwrap_or(Value::Null);
             Ok(Response::new(cell, 1, parameters.map(|list| list.to_vec())))

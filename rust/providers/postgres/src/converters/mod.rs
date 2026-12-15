@@ -19,7 +19,10 @@ pub use integer_converter::IntegerConverter;
 pub use string_converter::StringConverter;
 pub use uuid_converter::UuidConverter;
 
-fn catalog() -> Vec<(&'static str, Box<dyn TypeConverter<Value, Value> + Send + Sync>)> {
+fn catalog() -> Vec<(
+    &'static str,
+    Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+)> {
     vec![
         ("boolean", Box::new(BoolConverter)),
         ("datetime", Box::new(DateTimeConverter)),
@@ -82,14 +85,14 @@ mod tests {
 
     #[test]
     fn row_converter_reverses_text_uuid() {
-        use datasources::RowTypeConverter;
+        use datasources::{Row, RowTypeConverter};
         use std::collections::HashMap;
         let text = "550e8400-e29b-41d4-a716-446655440000";
         let converter = RowTypeConverter::from(
             row_type_converters,
             &HashMap::from([("uuid".into(), "uuid".into())]),
         );
-        let row = HashMap::from([("uuid".into(), Value::from(text))]);
+        let row = Row::from([("uuid".into(), Value::from(text))]);
         assert_eq!(
             converter.reverse_convert(&row).unwrap()["uuid"],
             Value::from(text)
