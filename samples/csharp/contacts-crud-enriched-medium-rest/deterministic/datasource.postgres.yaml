@@ -16,9 +16,20 @@ types:
         - version:
             include_in_create: false
   - contact_source:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
       fields:
         - name:
             is_unique: true
+  - address_type:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+  - phone_type:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
   - contacts_base:
       mapping: contacts
   - address_base:

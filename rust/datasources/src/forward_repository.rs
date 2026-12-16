@@ -270,23 +270,15 @@ macro_rules! forward_repository {
         $self.inner.as_ref().read_single($query, $options).await
     };
     (@read_single cache, $repo:ident, $entity:ty, $self:ident, $query:ident, $options:ident) => {{
-        let _ = $options;
-        Ok($crate::cache_items(
-            $repo::cached(),
-            $query.and_then(|statement| $crate::Statement::predicate(statement)),
-        )?
-        .into_iter()
-        .next())
+        let _ = ($query, $options);
+        Ok($crate::cache_items($repo::cached(), None)?.into_iter().next())
     }};
     (@read forward, $repo:ident, $entity:ty, $self:ident, $query:ident, $options:ident) => {
         $crate::IReadonlyRepository::read($self.inner.as_ref(), $query, $options)
     };
     (@read cache, $repo:ident, $entity:ty, $self:ident, $query:ident, $options:ident) => {{
-        let _ = $options;
-        $crate::cache_stream($crate::cache_items(
-            $repo::cached(),
-            $query.and_then(|statement| $crate::Statement::predicate(statement)),
-        ))
+        let _ = ($query, $options);
+        $crate::cache_stream($crate::cache_items($repo::cached(), None))
     }};
     (@read_single_where forward, $repo:ident, $entity:ty, $self:ident, $clause:ident, $options:ident) => {
         $self.inner.as_ref().read_single_where($clause, $options).await
@@ -358,7 +350,7 @@ mod tests {
     use crate::value::Value;
     use crate::{
         CRUDRepository, ICRUDRepository, IReadonlyRepository, Operator, ReadonlyRepository, Row,
-        Where,
+        SelectStatement, SelectStatementOptions, Where,
     };
     use facet::Facet;
     use futures_util::TryStreamExt;
@@ -455,6 +447,19 @@ mod tests {
         assert_eq!(home.unwrap().id, 1);
         let first = repo.read_single(None, None).await.unwrap().unwrap();
         assert_eq!(first.name, "Home");
+        let home = Where::new(Operator::equals("name", "Home"));
+        let select = SelectStatement::new(SelectStatementOptions {
+            where_clause: Some(&home),
+            ..SelectStatementOptions::new("Label", &["id", "name"])
+        });
+        let from_select = repo
+            .read(Some(&select), None)
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap();
+        assert_eq!(from_select.len(), 2);
+        let from_select_single = repo.read_single(Some(&select), None).await.unwrap().unwrap();
+        assert_eq!(from_select_single.name, "Home");
         let work = repo
             .read_where(&Where::new(Operator::equals("name", "Work")), None)
             .try_collect::<Vec<_>>()

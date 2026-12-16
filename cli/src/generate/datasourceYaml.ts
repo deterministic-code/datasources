@@ -1,6 +1,6 @@
 import type { IDeterministicReader } from "@deterministic-code/generators-common/deterministic-reader";
 
-const known = ["sqlite", "mysql", "postgres", "sqlserver", "oracle"];
+export const datasourceEngines = ["sqlite", "mysql", "postgres", "sqlserver", "oracle"] as const;
 
 export const overlayDatasource = (reader: IDeterministicReader, yaml: string): IDeterministicReader => ({
   read: (name) => (name === "datasource.yaml" ? Promise.resolve(yaml) : reader.read(name)),
@@ -22,7 +22,7 @@ export const datasourceEnginesOf = async (
     const key = name.trim();
     if (key !== "") engines.add(key);
   }
-  for (const name of known) {
+  for (const name of datasourceEngines) {
     if (await reader.exists(`datasource.${name}.yaml`)) engines.add(name);
   }
   return [...engines];

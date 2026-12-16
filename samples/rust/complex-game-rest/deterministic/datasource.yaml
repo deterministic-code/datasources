@@ -42,3 +42,15 @@ types:
       mapping: categories
   - address_base:
       mapping: addresses
+  - contact_source:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+  - address_type:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+  - phone_type:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true

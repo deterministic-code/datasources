@@ -1,0 +1,48 @@
+contacts-crud-enriched-medium-rest-types.yaml:
+  types:
+    changed:
+      - contact_source:
+          tags:
+            - datasource_type
+          removed:
+            - options
+      - address_type:
+          tags:
+            - datasource_type
+          removed:
+            - options
+      - phone_type:
+          tags:
+            - datasource_type
+          removed:
+            - options
+datasource.sqlite.yaml:
+  types:
+    added:
+      - contact_source:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - address_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - phone_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+datasource.yaml:
+  types:
+    added:
+      - contact_source:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - address_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - phone_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true

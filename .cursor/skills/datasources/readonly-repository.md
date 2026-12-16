@@ -1546,7 +1546,7 @@ parents_repo.add_enriched(
 );
 ```
 
-#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/datasources/src/ReadonlyRepository.test.ts#L103-L115)
+#### TypeScript [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/typescript/datasources/src/ReadonlyRepository.test.ts#L110-L122)
 
 ```typescript
 const person: Seed = { name: "person" };

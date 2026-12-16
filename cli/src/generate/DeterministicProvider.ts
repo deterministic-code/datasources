@@ -30,18 +30,18 @@ const context = (request: GenerateRequest): GenerateContext => ({ reader: reques
 const withProviderWrites = async (
   request: GenerateRequest,
   models: RepositoryModel[],
-  typeOptions: Awaited<ReturnType<typeof typeOptionsOf>>,
   ignoredRepositories: Set<string>,
 ): Promise<RepositoryModel[]> => {
   const byProvider: Record<string, RepositoryModel[]> = {};
   for (const engine of await datasourceEnginesOf(request.reader, request.settings)) {
     const yaml = await engineDatasourceOf(request.reader, engine);
     if (yaml === undefined) continue;
+    const overlay = overlayDatasource(request.reader, yaml);
     byProvider[engine] = planRepositories(
-      await DeterministicParser(overlayDatasource(request.reader, yaml)).parse(request.settings),
+      await DeterministicParser(overlay).parse(request.settings),
       request.dialect,
       request.settings,
-      typeOptions,
+      await typeOptionsOf(overlay),
       ignoredRepositories,
     );
   }
@@ -69,7 +69,7 @@ const planned = async (request: GenerateRequest) => {
     spec,
     ignore,
     casing: createCasingStrategy(request.dialect, request.settings),
-    models: await withProviderWrites(request, models, typeOptions, ignore.repositories),
+    models: await withProviderWrites(request, models, ignore.repositories),
   };
 };
 

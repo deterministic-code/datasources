@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { memoryReader } from "@deterministic-code/generators-common/deterministic-reader";
@@ -24,9 +23,6 @@ types:
             is_id: true
         - name:
             type: string
-      options:
-        - readonly_lookup: true
-        - cache_lookup: true
   - phone_type:
       tags: [datasource_type, readonly_lookup]
       fields:
@@ -36,6 +32,14 @@ types:
         - name:
             type: string
 `;
+
+const lookupOptions = `  - gender:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+`;
+
+const datasourceYaml = (listed: string): string => defaultDatasourceYaml.replace("types: []", `types:\n${listed}`);
 
 const seeds = `version: 1.0.0
 seeds:
@@ -48,7 +52,7 @@ seeds:
 
 const files = (): Record<string, string> => ({
   "types.yaml": types,
-  "datasource.yaml": defaultDatasourceYaml,
+  "datasource.yaml": datasourceYaml(lookupOptions),
   "datasource_seeds.yaml": seeds,
 });
 
@@ -60,7 +64,7 @@ const textOf = (entries: { kind: string; filename: string; contents?: string }[]
 
 describe("type options", () => {
   it("parses readonly_lookup and cache_lookup", () => {
-    const opts = parseTypeOptions(types);
+    const opts = parseTypeOptions(datasourceYaml(lookupOptions));
     expect(opts.get("gender")).toEqual({ readonlyLookup: true, cacheLookup: true });
     expect(opts.has("phone_type")).toBe(false);
   });
@@ -158,7 +162,7 @@ types:
 
   it("treats the readonly_lookup option as the existing tag", async () => {
     const spec = await DeterministicParser(memoryReader(files())).parse({});
-    const options = parseTypeOptions(types);
+    const options = parseTypeOptions(datasourceYaml(lookupOptions));
     const models = planRepositories(spec, "csharp", {}, options);
     expect(models.find((model) => model.specName === "gender")?.readonly).toBe(true);
     expect(models.find((model) => model.specName === "phone_type")?.readonly).toBe(true);
@@ -166,7 +170,9 @@ types:
 
   it("plans cache rows from seeds", async () => {
     const spec = await DeterministicParser(memoryReader(files())).parse({});
-    const model = planRepositories(spec, "csharp", {}, parseTypeOptions(types)).find((item) => item.specName === "gender");
+    const model = planRepositories(spec, "csharp", {}, parseTypeOptions(datasourceYaml(lookupOptions))).find(
+      (item) => item.specName === "gender",
+    );
     expect(model?.cacheRows).toEqual([
       expect.arrayContaining([
         expect.objectContaining({ field: "id", type: "integer", value: 1 }),
@@ -192,46 +198,60 @@ types:
             is_id: true
         - name:
             type: string
+`;
+    const datasource = datasourceYaml(`  - gender:
       options:
         - cache_lookup: true
-`;
+`);
     const spec = await DeterministicParser(
       memoryReader({
         "types.yaml": yaml,
-        "datasource.yaml": defaultDatasourceYaml,
+        "datasource.yaml": datasource,
         "datasource_seeds.yaml": seeds,
       }),
     ).parse({});
-    expect(() => planRepositories(spec, "csharp", {}, parseTypeOptions(yaml))).toThrow("cache_lookup requires readonly_lookup");
+    expect(() => planRepositories(spec, "csharp", {}, parseTypeOptions(datasource))).toThrow(
+      "cache_lookup requires readonly_lookup",
+    );
   });
 
   it("fails cache_lookup without seeds", async () => {
     const spec = await DeterministicParser(
       memoryReader({
         "types.yaml": types,
-        "datasource.yaml": defaultDatasourceYaml,
+        "datasource.yaml": datasourceYaml(lookupOptions),
       }),
     ).parse({});
-    expect(() => planRepositories(spec, "csharp", {}, parseTypeOptions(types))).toThrow("cache_lookup needs seed rows");
+    expect(() => planRepositories(spec, "csharp", {}, parseTypeOptions(datasourceYaml(lookupOptions)))).toThrow(
+      "cache_lookup needs seed rows",
+    );
   });
 
   it("emits in-memory Read from seeds and no CreateCommand", async () => {
     const spec = await DeterministicParser(memoryReader(files())).parse({});
-    const models = planRepositories(spec, "csharp", {}, parseTypeOptions(types));
+    const models = planRepositories(spec, "csharp", {}, parseTypeOptions(datasourceYaml(lookupOptions)));
     const csharp = textOf(csharpRepositoryGenerators.generate(models, {}, spec), "GendersRepository.cs");
     expect(csharp).toContain("private static readonly Backend.Types.Datasource.Gender[] Cached");
     expect(csharp).toContain('Name = "Male"');
     expect(csharp).toContain("public override async IAsyncEnumerable");
     expect(csharp).not.toContain("CreateCommand");
     const typescript = textOf(
-      typescriptRepositoryGenerators.generate(planRepositories(spec, "typescript", {}, parseTypeOptions(types)), {}, spec),
+      typescriptRepositoryGenerators.generate(
+        planRepositories(spec, "typescript", {}, parseTypeOptions(datasourceYaml(lookupOptions))),
+        {},
+        spec,
+      ),
       "gendersRepository.ts",
     );
     expect(typescript).toContain('name: "Male"');
     expect(typescript).toContain("override async *read");
     expect(typescript).not.toContain("createCommand");
     const rust = textOf(
-      rustRepositoryGenerators.generate(planRepositories(spec, "rust", {}, parseTypeOptions(types)), {}, spec),
+      rustRepositoryGenerators.generate(
+        planRepositories(spec, "rust", {}, parseTypeOptions(datasourceYaml(lookupOptions))),
+        {},
+        spec,
+      ),
       "gendersRepository.rs",
     );
     expect(rust).toContain('name: String::from("Male")');
@@ -265,10 +285,12 @@ types:
         - hint:
             type: string
             is_nullable: true
+`;
+    const datasource = datasourceYaml(`  - stamp:
       options:
         - readonly_lookup: true
         - cache_lookup: true
-`;
+`);
     const seedYaml = `version: 1.0.0
 seeds:
   - stamp:
@@ -283,11 +305,11 @@ seeds:
     const spec = await DeterministicParser(
       memoryReader({
         "types.yaml": yaml,
-        "datasource.yaml": defaultDatasourceYaml,
+        "datasource.yaml": datasource,
         "datasource_seeds.yaml": seedYaml,
       }),
     ).parse({});
-    const opts = parseTypeOptions(yaml);
+    const opts = parseTypeOptions(datasource);
     const settings = { "backend.datasources": "sqlite" };
     const csharp = textOf(
       csharpRepositoryGenerators.generate(planRepositories(spec, "csharp", settings, opts), settings, spec),
@@ -327,16 +349,10 @@ types:
             type: string
         - name:
             type: string
-      options:
-        - readonly_lookup: true
-        - cache_lookup: true
   - token_card:
       tags: [view_type]
       inherits: token
       fields: []
-      options:
-        - readonly_lookup: true
-        - cache_lookup: true
   - key:
       tags: [datasource_type]
       fields:
@@ -345,10 +361,20 @@ types:
             is_id: true
         - name:
             type: string
+`;
+    const datasource = datasourceYaml(`  - token:
       options:
         - readonly_lookup: true
         - cache_lookup: true
-`;
+  - token_card:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+  - key:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+`);
     const seedYaml = `version: 1.0.0
 seeds:
   - token:
@@ -366,11 +392,11 @@ seeds:
     const spec = await DeterministicParser(
       memoryReader({
         "types.yaml": yaml,
-        "datasource.yaml": defaultDatasourceYaml,
+        "datasource.yaml": datasource,
         "datasource_seeds.yaml": seedYaml,
       }),
     ).parse({});
-    const opts = parseTypeOptions(yaml);
+    const opts = parseTypeOptions(datasource);
     const models = planRepositories(spec, "csharp", {}, opts);
     const token = models.find((item) => item.specName === "token");
     expect(token?.cacheRows?.[0]).toEqual(
@@ -399,16 +425,20 @@ seeds:
     expect(csharp).toContain("Backend.Types.View.TokenCard");
   });
 
-  it("reads options from an included types file", async () => {
+  it("reads options from an included datasource file", async () => {
     const reader = memoryReader({
-      "types.yaml": `version: 1.0.0
+      "datasource.yaml": `version: 1.0.0
 includes:
+  - not-a-map
+  - []
   - file: lookups.yaml
 types: []
 `,
+      "datasource.sqlite.yaml": "version: 1.0.0\n",
       "lookups.yaml": `version: 1.0.0
 includes:
   - null
+  - true
   - file: 1
   - other: x
 types:
@@ -424,22 +454,10 @@ types:
 
   it("plans cache_lookup for contacts and complex-game lookup types", async () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const filesOf = (dir: string, names: string[]): Record<string, string> =>
-      Object.fromEntries(names.filter((name) => existsSync(join(dir, name))).map((name) => [name, readFileSync(join(dir, name), "utf8")]));
     const planSample = async (dir: string, names: Record<string, number>): Promise<void> => {
       const loaded = await loadSpec(nodeFs, dir);
       const spec = await DeterministicParser(memoryReader(loaded.files)).parse(loaded.settings);
-      const opts = await typeOptionsOf(
-        memoryReader(
-          filesOf(dir, [
-            "types.yaml",
-            "lookups.yaml",
-            "base.yaml",
-            "contacts-crud-enriched-medium-rest-types.yaml",
-            "user-roles-simple-cli-types.yaml",
-          ]),
-        ),
-      );
+      const opts = await typeOptionsOf(memoryReader(loaded.files));
       const models = planRepositories(spec, "csharp", loaded.settings, opts);
       for (const [name, count] of Object.entries(names)) {
         expect(models.find((model) => model.specName === name)?.cacheRows).toHaveLength(count);
