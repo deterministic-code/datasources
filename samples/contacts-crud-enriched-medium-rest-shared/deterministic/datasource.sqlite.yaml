@@ -12,9 +12,20 @@ types:
             include_in_create: false
             include_in_update: false
   - contact_source:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
       fields:
         - name:
             is_unique: true
+  - address_type:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+  - phone_type:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
   - contacts_base:
       mapping: contacts
       fields:

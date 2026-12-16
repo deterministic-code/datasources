@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { memoryReader } from "@deterministic-code/generators-common/deterministic-reader";
-import { DatasourceFactory, Native, Operator, Where, type IConnection } from "@deterministic-code/datasources";
+import { DatasourceFactory, Native, Operator, SelectStatement, Where, type IConnection } from "@deterministic-code/datasources";
 import { SqliteDriver } from "@deterministic-code/datasources-sqlite";
 import { describe, expect, it } from "vitest";
 import { deterministic } from "./DeterministicProvider.ts";
-import { defaultDatasourceYaml } from "./defaultDatasourceYaml.ts";
 import { nodeFs } from "../io.ts";
 import { writeEntries } from "./writeEntries.ts";
 import type { Dialect } from "./GenerateRequest.ts";
@@ -22,10 +21,6 @@ types:
   - lookup:
       tags:
         - datasource_type
-        - readonly_lookup
-      options:
-        - readonly_lookup: true
-        - cache_lookup: true
       fields:
         - id:
             type: integer
@@ -55,7 +50,16 @@ types:
         name: lookup_name
       fields: []
 `,
-  "datasource.yaml": defaultDatasourceYaml,
+  "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type" || tag == "view_type"
+types:
+  - lookup:
+      options:
+        - readonly_lookup: true
+        - cache_lookup: true
+`,
   "datasource_seeds.yaml": `version: 1.0.0
 seeds:
   - lookup:
@@ -171,6 +175,10 @@ describe("cache_lookup sqlite", () => {
       expect(byId).toHaveLength(1);
       expect(byId[0]?.name).toBe("Home");
       expect(await lookups.readSingle(new Where(new Operator.Equals("name", "Missing")))).toBeUndefined();
+      const fromSelect = await collect(
+        lookups.read(new SelectStatement({ table: "Lookup", fields: ["id", "name"], where: new Where(new Operator.Equals("name", "Home")) })),
+      );
+      expect(fromSelect).toHaveLength(2);
       expect(connection.commands).toBe(0);
 
       const items = new ItemsRepository(connection);
@@ -261,6 +269,8 @@ ${statementsOf(sql)
         var byId = await Collect(lookups.Read(new Where(new Datasources.Operator.In("Id", new List<Value> { 1 }))));
         if (byId.Count != 1 || byId[0].Name != "Home") throw new Exception("where id");
         if (await lookups.ReadSingle(new Where(new Datasources.Operator.Equals("Name", "Missing"))) is not null) throw new Exception("missing");
+        var fromSelect = await Collect(lookups.Read(new SelectStatement(new() { Table = "Lookup", Fields = ["Id", "Name"], Where = new Where(new Datasources.Operator.Equals("Name", "Home")) })));
+        if (fromSelect.Count != 2) throw new Exception("select statement");
         if (connection.Commands != 0) throw new Exception("lookup command after where");
         var items = new ItemsRepository(connection);
         var item = await items.ReadSingle();
@@ -318,7 +328,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
   writeFileSync(
     join(dir, "src/main.rs"),
     `use datasources::{
-    async_trait, Command, Connection, IsolationLevel, Native, Operator, Result, Transaction, Value, Where,
+    async_trait, Command, Connection, IsolationLevel, Native, Operator, Result, SelectStatement,
+    SelectStatementOptions, Transaction, Value, Where,
 };
 use datasources_sqlite::SqliteDriver;
 use futures_util::TryStreamExt;
@@ -405,6 +416,15 @@ ${creates}
         .is_some()
     {
         return Err(datasources::DatasourceError::message("missing"));
+    }
+    let home_where = Where::new(Operator::equals("name", "Home"));
+    let select = SelectStatement::new(SelectStatementOptions {
+        where_clause: Some(&home_where),
+        ..SelectStatementOptions::new("Lookup", &["id", "name"])
+    });
+    let from_select = lookups.read(Some(&select), None).try_collect::<Vec<_>>().await?;
+    if from_select.len() != 2 {
+        return Err(datasources::DatasourceError::message("select statement"));
     }
     if commands.load(Ordering::SeqCst) != 0 {
         return Err(datasources::DatasourceError::message("lookup command after where"));

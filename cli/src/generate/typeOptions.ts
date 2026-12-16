@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import type { IDeterministicReader } from "@deterministic-code/generators-common/deterministic-reader";
+import { datasourceEngines } from "./datasourceYaml.ts";
 
 const KNOWN = new Set(["readonly_lookup", "cache_lookup"]);
 
@@ -46,15 +47,25 @@ const includeFiles = (text: string): string[] => {
   const root = parseYaml(text) as { includes?: unknown };
   if (!Array.isArray(root.includes)) return [];
   return root.includes.flatMap((item) => {
-    if (item === null || typeof item !== "object" || !("file" in item)) return [];
+    if (item === null) return [];
+    if (typeof item !== "object") return [];
+    if (!("file" in item)) return [];
     const file = (item as { file: unknown }).file;
     return typeof file === "string" ? [file] : [];
   });
 };
 
-export const typeOptionsOf = async (reader: IDeterministicReader): Promise<Map<string, TypeOptions>> => {
-  const out = new Map<string, TypeOptions>();
-  const queue = ["types.yaml"];
+const datasourceFiles = (): string[] => [
+  "datasource.yaml",
+  ...datasourceEngines.map((engine) => `datasource.${engine}.yaml`),
+];
+
+const mergeTypeOptions = async (
+  reader: IDeterministicReader,
+  start: string,
+  out: Map<string, TypeOptions>,
+): Promise<void> => {
+  const queue = [start];
   const seen = new Set<string>();
   while (queue.length > 0) {
     const file = queue.pop()!;
@@ -64,6 +75,11 @@ export const typeOptionsOf = async (reader: IDeterministicReader): Promise<Map<s
     for (const [name, opts] of parseTypeOptions(text)) out.set(name, opts);
     queue.push(...includeFiles(text));
   }
+};
+
+export const typeOptionsOf = async (reader: IDeterministicReader): Promise<Map<string, TypeOptions>> => {
+  const out = new Map<string, TypeOptions>();
+  for (const file of datasourceFiles()) await mergeTypeOptions(reader, file, out);
   return out;
 };
 

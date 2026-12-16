@@ -1,0 +1,100 @@
+contacts-crud-enriched-medium-rest-types.yaml:
+  types:
+    changed:
+      - contact_source:
+          tags:
+            - datasource_type
+      - address_type:
+          tags:
+            - datasource_type
+      - phone_type:
+          tags:
+            - datasource_type
+datasource.sqlite.yaml:
+  types:
+    added:
+      - contact_source:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - address_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - phone_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+datasource.yaml:
+  types:
+    added:
+      - contact_source:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - address_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+      - phone_type:
+          options:
+            - readonly_lookup: true
+            - cache_lookup: true
+types.yaml:
+  types:
+    added:
+      - role_create:
+          tags:
+            - view_type
+            - create_input
+          inherits: role
+          remove_fields:
+            - id
+            - uuid
+            - created
+            - updated
+            - version
+services.yaml:
+  added: true
+  content:
+    version: 1.0.0
+    services:
+      - roles:
+          tags:
+            - crud_service
+          types:
+            - role
+          methods:
+            - create:
+                input: role_create
+                output: role
+                options:
+                  - name: create_model
+                    value: role_create
+            - get_by_name:
+                input: string
+                output: role[]
+            - get_single_by_uuid:
+                input: uuid
+                output: role
+            - get_by_is_enabled:
+                input: boolean
+                output: role[]
+            - get_by_greater_than_id:
+                input: biginteger
+                output: role[]
+            - get_name_by_id:
+                input: biginteger
+                output: string[]
+            - get_count_by_greater_than_id:
+                input: biginteger
+                output: integer
+            - update_by:
+                input: role
+                output: role
+                options:
+                  - name: optimistic_concurrency
+                    value: version
+            - delete_by_name:
+                input: string
+                output: role

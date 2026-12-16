@@ -111,11 +111,10 @@ types:
 
 Rust wrappers generated before CLI 0.1.89 must be regenerated when moving to crate 0.1.87. The older wrappers omit `create_row` / `update_row` / `delete_row`, so child inserts fill `uuid`, `created`, and `version` with type zeros instead of leaving those columns to the database.
 
-Tag a type `readonly_lookup` when the generated repository is read-only. Create, update, and delete stay off that class. Rows for a `datasource_type` with that tag come from `datasource_seeds.yaml`, not from repository writes.
-
-Author the same flags as `options` on the type body (a list of single-key boolean maps). Unknown option names fail generate. `readonly_lookup: true` is the same as the tag; keep the tag so existing samples stay valid. `cache_lookup: true` compiles those seed rows into the generated repository: `Read` / `read` / `read` and `ReadSingle` / `readSingle` / `read_single` return that list and do not open a command. Parameterless or empty query returns every cached row; a `Where` / `where` / `where` filters the list in memory. `cache_lookup` requires readonly (option or tag) and seed rows for that type. `created` / DateAdded and `version` are set on a cached object only when that seed row has those keys.
+Author `readonly_lookup` and `cache_lookup` as `options` on the matching type in `datasource.yaml` (a list of single-key boolean maps). Unknown option names fail generate. `readonly_lookup: true` makes the generated repository read-only. Create, update, and delete stay off that class. Rows for a `datasource_type` with that option come from `datasource_seeds.yaml`, not from repository writes. `cache_lookup: true` compiles those seed rows into the generated repository: `Read` / `read` / `read` and `ReadSingle` / `readSingle` / `read_single` return that list and do not open a command. Parameterless or empty query returns every cached row; a `Where` / `where` / `where` filters the list in memory. `cache_lookup` requires `readonly_lookup: true` and seed rows for that type. `created` / DateAdded and `version` are set on a cached object only when that seed row has those keys. A `readonly_lookup` tag on the type is the same as the option.
 
 ```yaml
+# types.yaml
 - gender:
     tags: [datasource_type]
     fields:
@@ -124,6 +123,11 @@ Author the same flags as `options` on the type body (a list of single-key boolea
           is_id: true
       - name:
           type: string
+```
+
+```yaml
+# datasource.yaml
+- gender:
     options:
       - readonly_lookup: true
       - cache_lookup: true
@@ -546,7 +550,7 @@ Copy `hooks/block-generated.mjs` from the same directory as this file to `.curso
 
 ## Spec tags and dialect files
 
-A tag named `readonly` does nothing. `readonly_lookup` is the tag that takes effect: the generated class is read-only. A table that is not a readonly lookup still gets a full CRUD class plus `createReadonly()`. Optimistic concurrency is a service concern: `update_by` and `delete_by` enforce a token when a method option `name` is `optimistic_concurrency` and `value` is the token field.
+A tag named `readonly` does nothing. `readonly_lookup: true` on `options` in `datasource.yaml` makes the generated class read-only. A `readonly_lookup` tag on the type is the same flag. A table that is not a readonly lookup still gets a full CRUD class plus `createReadonly()`. Optimistic concurrency is a service concern: `update_by` and `delete_by` enforce a token when a method option `name` is `optimistic_concurrency` and `value` is the token field.
 
 `datasource.sqlite.yaml` replaces `datasource.yaml` for the sqlite generate. It does not merge. Every `mapping` that runtime needs has to be in that file too. A missing one fails with `no such table`.
 

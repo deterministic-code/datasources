@@ -20,11 +20,7 @@ types:
   - contact_source:
       tags:
         - datasource_type
-        - readonly_lookup
       inherits: base
-      options:
-        - readonly_lookup: true
-        - cache_lookup: true
       fields:
         - name:
             type: string
@@ -36,11 +32,7 @@ types:
   - address_type:
       tags:
         - datasource_type
-        - readonly_lookup
       inherits: base
-      options:
-        - readonly_lookup: true
-        - cache_lookup: true
       fields:
         - name:
             type: string
@@ -52,11 +44,7 @@ types:
   - phone_type:
       tags:
         - datasource_type
-        - readonly_lookup
       inherits: base
-      options:
-        - readonly_lookup: true
-        - cache_lookup: true
       fields:
         - name:
             type: string
