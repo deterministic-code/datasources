@@ -20,6 +20,7 @@ public class SchemaOfTests
         Assert.Equal("boolean", schema.Types["IsEnabled"]);
         Assert.Equal("datetime", schema.Types["Created"]);
         Assert.Equal("uuid", schema.Types["Key"]);
+        Assert.Same(schema.Types, schema.Types);
         Assert.True(schema.Columns["Key"].Nullable);
     }
 
