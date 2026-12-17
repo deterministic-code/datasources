@@ -253,8 +253,13 @@ types:
     );
     const rust = textOf(rustFiles, "gendersRepository.rs");
     expect(rust).toContain('name: String::from("Male")');
-    expect(rust).toContain("fn cached()");
-    expect(rust).toContain('datasources::forward_repository!(cache GendersRepository, Gender, "Gender");');
+    expect(rust).toContain("pub fn read<'a>");
+    expect(rust).toContain("impl IReadonlyRepository<Gender> for GendersRepository");
+    expect(rust).toContain("async fn read_rows_where");
+    expect(rust).toContain("pub fn create_readonly(connection: Arc<dyn Connection>) -> Result<Self>");
+    expect(rust).toContain("Self::new(connection)");
+    expect(rust).not.toContain("fn cached()");
+    expect(rust).not.toContain("forward_repository!(cache");
     expect(rust).toContain("pub fn genders_row_repository(connection: Arc<dyn Connection>) -> Result<GendersRepository>");
     expect(rust).toContain("GendersRepository::new(connection)");
     expect(rust).not.toContain("fn cache_items");

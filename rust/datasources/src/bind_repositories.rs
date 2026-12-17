@@ -1,6 +1,5 @@
 use crate::connection::Connection;
 use crate::entity::Entity;
-use crate::readonly_repository::ReadonlyRepository;
 use crate::repository::ICRUDRepository;
 use crate::repository_factory::RepositoryFactory;
 use crate::result::Result;
@@ -10,7 +9,9 @@ use std::sync::Arc;
 pub trait BindRepository: Sized + Send + Sync + 'static {
     type Entity: Entity;
     fn open(connection: Arc<dyn Connection>) -> Result<Self>;
-    fn open_readonly(connection: Arc<dyn Connection>) -> Result<ReadonlyRepository<Self::Entity>>;
+    fn open_readonly(
+        connection: Arc<dyn Connection>,
+    ) -> Result<Arc<dyn crate::IReadonlyRepository<Self::Entity>>>;
     fn as_crud(self: Arc<Self>) -> Result<Arc<dyn ICRUDRepository<Self::Entity>>>;
 }
 
@@ -20,10 +21,7 @@ impl RepositoryFactory {
             type_name,
             plural,
             |connection| R::open(connection).and_then(|repo| Arc::new(repo).as_crud()),
-            |connection| {
-                Arc::new(R::open_readonly(connection).expect("repository"))
-                    as Arc<dyn crate::IReadonlyRepository<R::Entity>>
-            },
+            |connection| R::open_readonly(connection).expect("repository"),
         );
     }
 }
@@ -40,8 +38,9 @@ macro_rules! bind_generated {
 
             fn open_readonly(
                 connection: std::sync::Arc<dyn $crate::Connection>,
-            ) -> $crate::Result<$crate::ReadonlyRepository<Self::Entity>> {
-                Self::create_readonly(connection)
+            ) -> $crate::Result<std::sync::Arc<dyn $crate::IReadonlyRepository<Self::Entity>>> {
+                Ok(std::sync::Arc::new(Self::create_readonly(connection)?)
+                    as std::sync::Arc<dyn $crate::IReadonlyRepository<Self::Entity>>)
             }
 
             fn as_crud(
@@ -61,8 +60,9 @@ macro_rules! bind_generated {
 
             fn open_readonly(
                 connection: std::sync::Arc<dyn $crate::Connection>,
-            ) -> $crate::Result<$crate::ReadonlyRepository<Self::Entity>> {
-                Self::create_readonly(connection)
+            ) -> $crate::Result<std::sync::Arc<dyn $crate::IReadonlyRepository<Self::Entity>>> {
+                Ok(std::sync::Arc::new(Self::create_readonly(connection)?)
+                    as std::sync::Arc<dyn $crate::IReadonlyRepository<Self::Entity>>)
             }
 
             fn as_crud(

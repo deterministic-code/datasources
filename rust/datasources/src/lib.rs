@@ -2,7 +2,6 @@ pub use async_trait::async_trait;
 pub use futures_core::Stream;
 
 mod array_reader;
-mod cache_repository;
 mod first_result_reader;
 mod forward_repository;
 mod association;
@@ -136,7 +135,6 @@ pub use cascade_delete_enrichment_strategy::CascadeDeleteEnrichmentStrategy;
 pub use cascade_delete_update_enrichment_strategy::CascadeDeleteUpdateEnrichmentStrategy;
 pub use create_enrichment_strategy::CreateEnrichmentStrategy;
 pub use default_create_enrichment_strategy::DefaultCreateEnrichmentStrategy;
-pub use cache_repository::{cache_items, cache_rows, cache_stream};
 pub use command::Command;
 pub use command_middleware::CommandMiddleware;
 pub use command_middleware_host::CommandMiddlewareHost;
