@@ -1516,7 +1516,16 @@ services: []
     expect(textOf(typescript, "addressTypesRepository.ts")).toContain('name: "Home"');
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain("fn cached()");
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain('name: String::from("Manual")');
+    expect(textOf(rust, "contactSourcesRepository.rs")).toContain(
+      "pub fn contact_sources_row_repository(connection: Arc<dyn Connection>) -> Result<ContactSourcesRepository>",
+    );
     expect(textOf(rust, "phoneTypesRepository.rs")).toContain('name: String::from("Mobile")');
+    expect(textOf(rust, "phoneTypesRepository.rs")).toContain(
+      "pub fn phone_types_row_repository(connection: Arc<dyn Connection>) -> Result<PhoneTypesRepository>",
+    );
+    expect(textOf(rust, "contactsRepository.rs")).toContain(
+      "pub fn contacts_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>>",
+    );
     expect(textOf(typescript, "contactsRepository.ts")).toContain("extends CRUDRepository<Contact>");
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain("Arc<ReadonlyRepository<ContactSource>>");
     expect(textOf(rust, "contactSourcesRepository.rs")).not.toContain("Arc<CRUDRepository<ContactSource>>");

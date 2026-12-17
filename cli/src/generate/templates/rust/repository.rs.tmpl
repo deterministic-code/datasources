@@ -80,10 +80,12 @@ impl Clone for {{className}} {
 
 {{#cache}}
 datasources::forward_repository!(cache {{className}}, {{entityType}}, "{{typeName}}");
+pub fn {{rowFn}}(connection: Arc<dyn Connection>) -> Result<{{className}}> {
+    {{className}}::new(connection)
+}
 {{/cache}}
 {{^cache}}
 datasources::forward_repository!({{#readonly}}readonly{{/readonly}}{{^readonly}}crud{{/readonly}} {{className}}, {{entityType}}, "{{typeName}}");
-{{/cache}}
 pub fn {{rowFn}}(connection: Arc<dyn Connection>) -> Result<{{#readonly}}ReadonlyRepository{{/readonly}}{{^readonly}}CRUDRepository{{/readonly}}<datasources::Row>> {
 {{#setup}}
 {{#readonly}}
@@ -108,3 +110,4 @@ pub fn {{rowFn}}(connection: Arc<dyn Connection>) -> Result<{{#readonly}}Readonl
     {{#readonly}}ReadonlyRepository{{/readonly}}{{^readonly}}CRUDRepository{{/readonly}}::<datasources::Row>::new(connection, options)
 {{/setup}}
 }
+{{/cache}}

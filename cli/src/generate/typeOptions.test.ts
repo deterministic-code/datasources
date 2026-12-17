@@ -246,20 +246,23 @@ types:
     expect(typescript).toContain('name: "Male"');
     expect(typescript).toContain("override async *read");
     expect(typescript).not.toContain("createCommand");
-    const rust = textOf(
-      rustRepositoryGenerators.generate(
-        planRepositories(spec, "rust", {}, parseTypeOptions(datasourceYaml(lookupOptions))),
-        {},
-        spec,
-      ),
-      "gendersRepository.rs",
+    const rustFiles = rustRepositoryGenerators.generate(
+      planRepositories(spec, "rust", {}, parseTypeOptions(datasourceYaml(lookupOptions))),
+      {},
+      spec,
     );
+    const rust = textOf(rustFiles, "gendersRepository.rs");
     expect(rust).toContain('name: String::from("Male")');
     expect(rust).toContain("fn cached()");
     expect(rust).toContain('datasources::forward_repository!(cache GendersRepository, Gender, "Gender");');
+    expect(rust).toContain("pub fn genders_row_repository(connection: Arc<dyn Connection>) -> Result<GendersRepository>");
+    expect(rust).toContain("GendersRepository::new(connection)");
     expect(rust).not.toContain("fn cache_items");
     expect(rust).not.toContain("struct CacheRead");
     expect(rust).not.toContain("create_command");
+    expect(textOf(rustFiles, "phoneTypesRepository.rs")).toContain(
+      "pub fn phone_types_row_repository(connection: Arc<dyn Connection>) -> Result<ReadonlyRepository<datasources::Row>>",
+    );
   });
 
   it("emits cache cells through each language default value converter", async () => {

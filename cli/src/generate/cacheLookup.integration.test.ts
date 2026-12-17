@@ -429,7 +429,7 @@ ${creates}
     if commands.load(Ordering::SeqCst) != 0 {
         return Err(datasources::DatasourceError::message("lookup command after where"));
     }
-    let items = cache_lookup_check::repositories::itemsRepository::ItemsRepository::new(connection)?;
+    let items = cache_lookup_check::repositories::itemsRepository::ItemsRepository::new(Arc::clone(&connection))?;
     let item = items.read_single(None, None).await?.expect("item");
     if item.title != "Ada" || item.lookup_name != "Home" {
         return Err(datasources::DatasourceError::message(format!(
@@ -437,8 +437,41 @@ ${creates}
             item.title, item.lookup_name
         )));
     }
-    if commands.load(Ordering::SeqCst) == 0 {
+    let typed_commands = commands.load(Ordering::SeqCst);
+    if typed_commands == 0 {
         return Err(datasources::DatasourceError::message("item command"));
+    }
+    let lookup_rows = cache_lookup_check::repositories::lookupsRepository::lookups_row_repository(Arc::clone(&connection))?;
+    commands.store(0, Ordering::SeqCst);
+    let row_all = lookup_rows.read(None, None).try_collect::<Vec<_>>().await?;
+    let mut row_names: Vec<_> = row_all.iter().map(|row| row.name.clone()).collect();
+    row_names.sort();
+    if row_names != ["Home".to_string(), "Work".to_string()] {
+        return Err(datasources::DatasourceError::message("cached row read"));
+    }
+    let home_rows = lookup_rows
+        .read_where(&Where::new(Operator::equals("name", "Home")), None)
+        .try_collect::<Vec<_>>()
+        .await?;
+    if home_rows.len() != 1 {
+        return Err(datasources::DatasourceError::message("cached row where"));
+    }
+    if commands.load(Ordering::SeqCst) != 0 {
+        return Err(datasources::DatasourceError::message("lookup row command"));
+    }
+    let item_rows = cache_lookup_check::repositories::itemsRepository::items_row_repository(connection)?;
+    commands.store(0, Ordering::SeqCst);
+    let row_item = item_rows.read_single(None, None).await?.expect("row item");
+    if row_item.get("title") != Some(&Value::Text("Ada".into()))
+        || row_item.get("lookup_name") != Some(&Value::Text("Home".into()))
+    {
+        return Err(datasources::DatasourceError::message(format!("row fill {row_item:?}")));
+    }
+    if commands.load(Ordering::SeqCst) != typed_commands {
+        return Err(datasources::DatasourceError::message(format!(
+            "row commands {} typed {typed_commands}",
+            commands.load(Ordering::SeqCst)
+        )));
     }
     Ok(())
 }
