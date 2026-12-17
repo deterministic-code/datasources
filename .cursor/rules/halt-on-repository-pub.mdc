@@ -1,0 +1,12 @@
+---
+description: Stop before adding a public method on ReadonlyRepository or CRUDRepository
+alwaysApply: true
+---
+
+# Halt on a new repository method
+
+HALT IMMEDIATELY before adding a public method on `ReadonlyRepository` or `CRUDRepository` in C#, TypeScript, or Rust (`pub` included). Name the method and wait.
+
+Do not add it. Do not carry the same data through a second method, field, or wrapper on those types.
+
+Callers already call {{Read|read|read}}. A `cache_lookup` read belongs on the generated repository.
