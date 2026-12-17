@@ -39,14 +39,6 @@ impl Join {
         Self::equality(JoinKind::Right, table, left, right)
     }
 
-    pub fn full(
-        table: impl Into<String>,
-        left: impl Into<String>,
-        right: impl Into<String>,
-    ) -> Self {
-        Self::equality(JoinKind::Full, table, left, right)
-    }
-
     pub fn cross(table: impl Into<String>) -> Self {
         Self {
             kind: JoinKind::Cross,

@@ -39,12 +39,12 @@ const storedEnrichments = new WeakMap<object, StoredEnrichment<never>[]>();
 export const enrichmentsOf = <T>(host: object): readonly StoredEnrichment<T>[] | undefined =>
   storedEnrichments.get(host) as readonly StoredEnrichment<T>[] | undefined;
 
-export const isBuilt = <T>(
+const isBuilt = <T>(
   value: IConnection | BuiltRepository<T>,
 ): value is BuiltRepository<T> =>
   "statements" in value && "objectConverter" in value && "propertyMappings" in value;
 
-export const builtOf = <T>(
+const builtOf = <T>(
   typeOrConnectionOrBuilt: Constructable<T> | IConnection | BuiltRepository<T>,
   connectionOrOptions?: IConnection | ReadonlyRepositoryMappingOptions<T>,
 ): BuiltRepository<T> | undefined =>

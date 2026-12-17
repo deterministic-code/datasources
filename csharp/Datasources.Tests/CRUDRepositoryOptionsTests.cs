@@ -78,7 +78,6 @@ public class CRUDRepositoryOptionsTests
             DefaultStatementTextRenderer.Instance.Render(statements.Insert([new Parameter("id", 1)])));
         var updated = statements.Update([new Parameter("name", "a")]);
         Assert.Equal("UPDATE users SET name = $name", DefaultStatementTextRenderer.Instance.Render(updated));
-        Assert.Equal("name", Assert.Single(UpdateStatement.ParameterList([new Parameter("name", "a")])).Name);
         Assert.Equal("DELETE FROM users", DefaultStatementTextRenderer.Instance.Render(statements.Delete()));
         var inserted = statements.SelectInsertedId("id");
         Assert.Equal("users", inserted.Table);

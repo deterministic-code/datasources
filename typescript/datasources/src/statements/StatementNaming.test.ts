@@ -3,7 +3,6 @@ import { CreateIndexStatement } from "./CreateIndexStatement.ts";
 import { CreateTableStatement } from "./CreateTableStatement.ts";
 import { CreateTriggerStatement } from "./CreateTriggerStatement.ts";
 import { ForeignKey } from "./ForeignKey.ts";
-import { ForeignKeyStatement } from "./ForeignKeyStatement.ts";
 import { KeywordCasing } from "./KeywordCasing.ts";
 import { PrimaryKey } from "./PrimaryKey.ts";
 import { procedureNameOf, sqlProcedureStatementsOf } from "./SqlProcedureStatements.ts";
@@ -75,7 +74,7 @@ describe("statement names", () => {
     expect(PrimaryKey.nameOf("user", naming, "primary_key")).toBe("users_primary_key");
     expect(UniqueConstraint.nameOf("user", naming, "email", "unique_constraint")).toBe("users_email_unique_constraint");
     expect(ForeignKey.nameOf("user", naming, "id", "foreign_key")).toBe("users_id_foreign_key");
-    expect(ForeignKeyStatement.nameOf("OldRvwsTbl", naming, "id", "foreign_key")).toBe("OldRvwsTbl_id_foreign_key");
+    expect(ForeignKey.nameOf("OldRvwsTbl", naming, "id", "foreign_key")).toBe("OldRvwsTbl_id_foreign_key");
     expect(CreateIndexStatement.nameOf("user", naming, "owner", "index")).toBe("users_owner_index");
     expect(CreateTriggerStatement.nameOf("user", naming)).toBe("trg_users_updated_at");
     expect(CreateTriggerStatement.nameOf("OldRvwsTbl", naming)).toBe("trg_OldRvwsTbl_updated_at");

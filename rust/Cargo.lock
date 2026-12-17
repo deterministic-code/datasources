@@ -567,6 +567,7 @@ version = "0.1.96"
 dependencies = [
  "datasources",
  "deterministic_generators_common",
+ "generators_common",
  "indexmap",
  "jsonschema",
  "regex",
@@ -1209,6 +1210,14 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "generators_common"
+version = "0.0.1"
+source = "git+https://github.com/deterministic-code/generators-common?branch=main#053e6eb5d85990ae51ffdcaae5f4776770066da6"
+dependencies = [
+ "regex",
 ]
 
 [[package]]

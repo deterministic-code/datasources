@@ -23,7 +23,6 @@ import {
   SelectStatement,
   ReferentialAction,
   ExpressionEvaluator,
-  StatementEvaluator,
   ParameterDirection,
   ReturnStatement,
   UniqueConstraint,
@@ -111,7 +110,6 @@ describe("Where", () => {
 
 describe("ExpressionEvaluator", () => {
   it("evaluates compare, groups, not, and in", () => {
-    expect(new StatementEvaluator().evaluate(new SelectStatement({ table: "dual", fields: ["1"] }))).toBeUndefined();
     const evaluator = new ExpressionEvaluator();
     const row = { id: 1, age: 21, name: "a" };
     expect(evaluator.evaluate(new Where(new Operator.Equals("id", 1)), row)).toBe(true);

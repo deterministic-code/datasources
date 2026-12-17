@@ -4,14 +4,9 @@ use crate::schema::{
 };
 use crate::spec::{is_pk_field, SpecTypeField};
 use datasources::{
-    AlterAction, AlterTableStatement, Column, ColumnDefault, CreateBulkCreateStoredProcedureStatement,
-    CreateBulkDeleteStoredProcedureStatement, CreateBulkUpdateStoredProcedureStatement,
-    CreateCreateStoredProcedureStatement, CreateDeleteStoredProcedureStatement, CreateIndexStatement,
-    CreateReadStoredProcedureStatement, CreateTableStatement, CreateTriggerStatement,
-    CreateUpdateStoredProcedureStatement, DropIndexStatement, DropRoutineStatement, DropTableStatement,
-    DropTriggerStatement, ForeignKey, ForeignKeyStatement, IdentityInsertStatement, InsertStatement,
-    NotNull, Parameter, PrimaryKey, Result, RoutineParameter, StatementNaming, TableConstraint,
-    UniqueConstraint, Value,
+    Column, ColumnDefault, CreateIndexStatement, CreateTableStatement, CreateTriggerStatement,
+    DropIndexStatement, DropRoutineStatement, DropTableStatement, DropTriggerStatement, ForeignKey,
+    ForeignKeyStatement, NotNull, PrimaryKey, Result, StatementNaming, TableConstraint, UniqueConstraint,
 };
 
 fn column_name(naming: &StatementNaming, table: &SqlTable, logical: &str) -> String {
@@ -150,10 +145,6 @@ pub fn drop_foreign_key(naming: &StatementNaming, tables: &[SqlTable], table: &S
     ))
 }
 
-pub fn alter_table(table: impl AsRef<str>, action: AlterAction) -> AlterTableStatement {
-    AlterTableStatement::new(table, action)
-}
-
 pub fn create_trigger(table: &SqlTable, naming: &StatementNaming, key: &str) -> CreateTriggerStatement {
     CreateTriggerStatement::new(
         table.table_name.clone(),
@@ -163,142 +154,8 @@ pub fn create_trigger(table: &SqlTable, naming: &StatementNaming, key: &str) -> 
     )
 }
 
-pub fn seed_insert(
-    table: &SqlTable,
-    naming: &StatementNaming,
-    columns: &[String],
-    values: &[String],
-) -> InsertStatement {
-    let fields: Vec<Parameter> = columns
-        .iter()
-        .enumerate()
-        .map(|(i, column)| {
-            Parameter::new(
-                column_name(naming, table, column),
-                sql_value(values.get(i).map(String::as_str).unwrap_or_else(|| panic!("{}: missing seed value for column \"{column}\"", table.name))),
-            )
-        })
-        .collect();
-    InsertStatement::new(table.table_name.clone(), &fields)
-}
-
-pub fn identity_insert(
-    table: &SqlTable,
-    naming: &StatementNaming,
-    inserts: Vec<InsertStatement>,
-    identity: bool,
-) -> IdentityInsertStatement {
-    let keys = table_identity(table);
-    IdentityInsertStatement::new(
-        table.table_name.clone(),
-        column_name(naming, table, keys.first().map(String::as_str).unwrap_or_else(|| panic!("{}: missing primary key", table.name))),
-        inserts,
-        identity,
-    )
-}
-
 pub fn drop_routine(name: impl AsRef<str>) -> DropRoutineStatement {
     DropRoutineStatement::new(name)
-}
-
-pub fn create_create_stored_procedure(
-    name: impl AsRef<str>,
-    table: impl AsRef<str>,
-    columns: Vec<String>,
-    parameters: Vec<RoutineParameter>,
-    key: impl AsRef<str>,
-    key_type: impl AsRef<str>,
-    writable: Vec<String>,
-    generated_key: bool,
-    audit_updated: Option<String>,
-) -> CreateCreateStoredProcedureStatement {
-    CreateCreateStoredProcedureStatement::new(
-        name, table, columns, parameters, key, key_type, writable, generated_key, audit_updated,
-    )
-}
-
-pub fn create_read_stored_procedure(
-    name: impl AsRef<str>,
-    table: impl AsRef<str>,
-    columns: Vec<String>,
-    parameters: Vec<RoutineParameter>,
-    key: impl AsRef<str>,
-    key_type: impl AsRef<str>,
-    writable: Vec<String>,
-    by_properties: Vec<String>,
-    generated_key: bool,
-    audit_updated: Option<String>,
-) -> CreateReadStoredProcedureStatement {
-    CreateReadStoredProcedureStatement::new(
-        name, table, columns, parameters, key, key_type, writable, by_properties, generated_key, audit_updated,
-    )
-}
-
-pub fn create_update_stored_procedure(
-    name: impl AsRef<str>,
-    table: impl AsRef<str>,
-    columns: Vec<String>,
-    parameters: Vec<RoutineParameter>,
-    key: impl AsRef<str>,
-    key_type: impl AsRef<str>,
-    writable: Vec<String>,
-    by_properties: Vec<String>,
-    generated_key: bool,
-    audit_updated: Option<String>,
-) -> CreateUpdateStoredProcedureStatement {
-    CreateUpdateStoredProcedureStatement::new(
-        name, table, columns, parameters, key, key_type, writable, by_properties, generated_key, audit_updated,
-    )
-}
-
-pub fn create_delete_stored_procedure(
-    name: impl AsRef<str>,
-    table: impl AsRef<str>,
-    columns: Vec<String>,
-    parameters: Vec<RoutineParameter>,
-    key: impl AsRef<str>,
-    key_type: impl AsRef<str>,
-    writable: Vec<String>,
-    by_properties: Vec<String>,
-    generated_key: bool,
-    audit_updated: Option<String>,
-) -> CreateDeleteStoredProcedureStatement {
-    CreateDeleteStoredProcedureStatement::new(
-        name, table, columns, parameters, key, key_type, writable, by_properties, generated_key, audit_updated,
-    )
-}
-
-pub fn create_bulk_create_stored_procedure(
-    name: impl AsRef<str>,
-    table: impl AsRef<str>,
-    columns: Vec<RoutineParameter>,
-    payload: RoutineParameter,
-    key: impl AsRef<str>,
-    key_type: impl AsRef<str>,
-) -> CreateBulkCreateStoredProcedureStatement {
-    CreateBulkCreateStoredProcedureStatement::new(name, table, columns, payload, key, key_type)
-}
-
-pub fn create_bulk_update_stored_procedure(
-    name: impl AsRef<str>,
-    table: impl AsRef<str>,
-    columns: Vec<RoutineParameter>,
-    payload: RoutineParameter,
-    key: impl AsRef<str>,
-    key_type: impl AsRef<str>,
-) -> CreateBulkUpdateStoredProcedureStatement {
-    CreateBulkUpdateStoredProcedureStatement::new(name, table, columns, payload, key, key_type)
-}
-
-pub fn create_bulk_delete_stored_procedure(
-    name: impl AsRef<str>,
-    table: impl AsRef<str>,
-    columns: Vec<RoutineParameter>,
-    payload: RoutineParameter,
-    key: impl AsRef<str>,
-    key_type: impl AsRef<str>,
-) -> CreateBulkDeleteStoredProcedureStatement {
-    CreateBulkDeleteStoredProcedureStatement::new(name, table, columns, payload, key, key_type)
 }
 
 fn column_of(naming: &StatementNaming, table: &SqlTable, field: &SpecTypeField) -> Result<Column> {
@@ -323,12 +180,4 @@ fn column_of(naming: &StatementNaming, table: &SqlTable, field: &SpecTypeField) 
         column = column.identity();
     }
     Ok(column)
-}
-
-fn sql_value(sql: &str) -> Value {
-    if sql == "NULL" {
-        Value::Null
-    } else {
-        Value::Text(sql.into())
-    }
 }

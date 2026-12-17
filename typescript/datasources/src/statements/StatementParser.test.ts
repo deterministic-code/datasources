@@ -350,7 +350,6 @@ describe("StatementParser", () => {
       "id = $id",
     );
     expect(DefaultStatementTextRenderer.instance.render(new Where(new ArrayExpression([new Literal(1)])).map(same, keep))).toBe("1");
-    expect(Join.full("profiles", "users.id", "profiles.user_id").kind).toBe("full");
     expect(() =>
       DefaultStatementTextRenderer.instance.render(new SelectStatement({ table: "users", fields: ["id"], joins: [{ kind: "inner", table: "t" }] })),
     ).toThrow("empty join");

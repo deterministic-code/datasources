@@ -163,10 +163,6 @@ pages:
     title: Expression Evaluator
     group: Code Reference
     parent: Statements
-  - path: sections/statement-evaluator.md
-    title: Statement Evaluator
-    group: Code Reference
-    parent: Statements
   - path: sections/other.md
     title: Other
     group: Code Reference

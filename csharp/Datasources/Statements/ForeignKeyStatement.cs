@@ -12,7 +12,4 @@ public sealed record ForeignKeyStatement(
     CreateTableStatement? Create = null) : IForeignKeyStatement
 {
     public string Accept(IStatementVisitor visitor) => visitor.Visit(this);
-
-    public static string NameOf(string entity, StatementNaming naming, params string[] parts) =>
-        ConstraintName.Of(entity, naming, parts);
 }

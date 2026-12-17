@@ -1,14 +1,11 @@
-#![allow(dead_code)]
-
-mod by_fields;
 mod by_groups;
 mod casing;
 mod custom_migrations;
 mod generate_entry;
 mod generate_procedures;
 mod generate_sql;
-mod generate_stored_procedures;
 mod join_batches;
+#[cfg(test)]
 mod nested_select_types;
 mod procedure_fields;
 mod schema;
@@ -22,8 +19,6 @@ mod write_inclusion;
 
 pub use generate_entry::GenerateEntry;
 pub use generate_sql::generate_sql;
-pub use nested_select_types::from_spec as nested_select_from_spec;
-pub use generate_stored_procedures::generate_stored_procedures;
 pub use sql_dialect::register_dialect;
 
 use std::collections::HashMap;
@@ -44,12 +39,4 @@ pub fn schema_statements(
         .iter()
         .map(|statement| sql_dialect::render_sql(dialect, statement.as_statement()))
         .collect()
-}
-
-pub fn schema_sql(
-    dialect: &str,
-    files: &HashMap<String, String>,
-    settings: &HashMap<String, String>,
-) -> Result<String> {
-    Ok(schema_statements(dialect, files, settings)?.join("\n"))
 }

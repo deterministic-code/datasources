@@ -39,10 +39,6 @@ impl DdlStatement {
             Self::RebuildTable(statement) => statement,
         }
     }
-
-    pub fn is_create_table(&self) -> bool {
-        matches!(self, Self::CreateTable(_))
-    }
 }
 
 pub fn of(

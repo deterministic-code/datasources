@@ -27,8 +27,4 @@ export class UpdateStatement implements IUpdateStatement {
         this.fields,
       ).parameters;
   }
-
-  static parameterList = (fields: Field[], where?: IWhere): Parameter[] =>
-    new UpdateStatementTextRenderer(DefaultStatementTextRenderer.instance).compose("", where, fields)
-      .parameters;
 }

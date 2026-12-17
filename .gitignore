@@ -1,6 +1,7 @@
 .env
 .env.local
 deterministic-generators-common/
+generators-common/
 node_modules/
 dist/
 docs/.vitepress/cache

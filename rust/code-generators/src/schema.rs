@@ -1,4 +1,3 @@
-use crate::casing::PackCasing;
 use datasources::{CreateTableStatement, StatementNaming};
 use crate::spec::{
     datasource_types_of, dictionary_unique_columns, identity_columns, persisted_column_fields,
@@ -225,10 +224,6 @@ fn topo(tables: Vec<SqlTable>) -> Vec<SqlTable> {
         }
     }
     output
-}
-
-pub fn pack_of(settings: &HashMap<String, String>) -> datasources::Result<PackCasing> {
-    PackCasing::of(settings)
 }
 
 #[cfg(test)]

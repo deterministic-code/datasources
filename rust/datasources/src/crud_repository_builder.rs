@@ -1,13 +1,11 @@
 use crate::built_repository::BuiltRepository;
 use crate::connection::Connection;
-use crate::crud_repository::CRUDRepository;
 use crate::crud_repository_options::CRUDRepositoryOptions;
 use crate::crud_repository_statements::CRUDRepositoryStatements;
 use crate::readonly_repository_builder::assemble;
 use crate::readonly_repository_statements::ReadonlyRepositoryStatements;
 use crate::repository_builder_options_factory::RepositoryBuilderOptionsFactory;
 use crate::result::Result;
-use crate::row::Row;
 use std::sync::Arc;
 
 #[derive(Default)]
@@ -48,12 +46,5 @@ impl CRUDRepositoryBuilder {
     ) -> Result<BuiltRepository> {
         let ids = options.ids;
         assemble(connection, options.read, ids)
-    }
-
-    pub fn build(
-        connection: Arc<dyn Connection>,
-        options: CRUDRepositoryOptions,
-    ) -> Result<CRUDRepository> {
-        CRUDRepository::<Row>::new(connection, options)
     }
 }

@@ -1,7 +1,6 @@
 import type { IConnection } from "./IConnection.ts";
 import { defaultId, createCRUDRepositoryOptions, fieldNamesOf } from "./createCRUDRepositoryOptions.ts";
 import type { CRUDRepositoryOptions } from "./CRUDRepositoryOptions.ts";
-import { CRUDRepository } from "./CRUDRepository.ts";
 import { CRUDRepositoryStatements } from "./CRUDRepositoryStatements.ts";
 import type { BuiltRepository } from "./BuiltRepository.ts";
 import type { Constructable } from "./converters/Constructable.ts";
@@ -60,7 +59,4 @@ export class CRUDRepositoryBuilder<T = Cells> extends ReadonlyRepositoryBuilder<
     this.crudStatements = new CRUDRepositoryStatements(table, columns, this.entityMapper, this.propertyMapper);
     return new ReadonlyRepositoryStatements(table, columns);
   };
-
-  build = (connection: IConnection, options: CRUDRepositoryOptions<T>): CRUDRepository<T> =>
-    new CRUDRepository(connection, options);
 }

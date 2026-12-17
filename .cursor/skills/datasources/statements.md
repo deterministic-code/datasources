@@ -595,4 +595,3 @@ Bound values live on [Where](where.md). [IStatement](#istatement) is not an [IEx
 - [Where](where.md)
 - [Expressions](expressions.md)
 - [ExpressionEvaluator](expressions.md)
-- [StatementEvaluator](expressions.md)
