@@ -1,6 +1,4 @@
 /// Forwards `IRepository`, `IReadonlyRepository`, and `ICRUDRepository` to `self.inner`.
-///
-/// `cache` serves reads from `$repo::cached()` instead of `inner`.
 #[macro_export]
 macro_rules! forward_repository {
     (crud $repo:ident, $entity:ty, $type_name:literal) => {
@@ -9,10 +7,6 @@ macro_rules! forward_repository {
     };
     (readonly $repo:ident, $entity:ty, $type_name:literal) => {
         $crate::forward_repository!(readonly $repo, $entity);
-        $crate::bind_generated!(readonly $repo, $entity, $type_name);
-    };
-    (cache $repo:ident, $entity:ty, $type_name:literal) => {
-        $crate::forward_repository!(cache $repo, $entity);
         $crate::bind_generated!(readonly $repo, $entity, $type_name);
     };
     (crud $repo:ident, $entity:ty) => {
@@ -176,12 +170,6 @@ macro_rules! forward_repository {
         }
     };
     (readonly $repo:ident, $entity:ty) => {
-        $crate::forward_repository!(@readonly $repo, $entity, forward);
-    };
-    (cache $repo:ident, $entity:ty) => {
-        $crate::forward_repository!(@readonly $repo, $entity, cache);
-    };
-    (@readonly $repo:ident, $entity:ty, $mode:ident) => {
         impl std::ops::Deref for $repo {
             type Target = $crate::ReadonlyRepository<$entity>;
             fn deref(&self) -> &Self::Target {
@@ -224,7 +212,7 @@ macro_rules! forward_repository {
                 query: Option<&dyn $crate::Statement>,
                 options: Option<&$crate::ReadonlyRepositoryMappingOptions>,
             ) -> $crate::Result<Option<$entity>> {
-                $crate::forward_repository!(@read_single $mode, $repo, $entity, self, query, options)
+                self.inner.as_ref().read_single(query, options).await
             }
 
             fn read<'a>(
@@ -232,7 +220,7 @@ macro_rules! forward_repository {
                 query: Option<&'a dyn $crate::Statement>,
                 options: Option<&'a $crate::ReadonlyRepositoryMappingOptions>,
             ) -> std::pin::Pin<Box<dyn $crate::Stream<Item = $crate::Result<$entity>> + Send + 'a>> {
-                $crate::forward_repository!(@read $mode, $repo, $entity, self, query, options)
+                $crate::IReadonlyRepository::read(self.inner.as_ref(), query, options)
             }
 
             async fn read_single_where(
@@ -240,7 +228,7 @@ macro_rules! forward_repository {
                 clause: &dyn $crate::IWhere,
                 options: Option<&$crate::ReadonlyRepositoryMappingOptions>,
             ) -> $crate::Result<Option<$entity>> {
-                $crate::forward_repository!(@read_single_where $mode, $repo, $entity, self, clause, options)
+                self.inner.as_ref().read_single_where(clause, options).await
             }
 
             fn read_where<'a>(
@@ -248,7 +236,7 @@ macro_rules! forward_repository {
                 clause: &'a dyn $crate::IWhere,
                 options: Option<&'a $crate::ReadonlyRepositoryMappingOptions>,
             ) -> std::pin::Pin<Box<dyn $crate::Stream<Item = $crate::Result<$entity>> + Send + 'a>> {
-                $crate::forward_repository!(@read_where $mode, $repo, $entity, self, clause, options)
+                $crate::IReadonlyRepository::read_where(self.inner.as_ref(), clause, options)
             }
 
             fn converted_properties(&self) -> Vec<String> {
@@ -256,89 +244,11 @@ macro_rules! forward_repository {
             }
 
             async fn read_rows_where(&self, clause: &dyn $crate::IWhere) -> $crate::Result<Vec<$crate::Row>> {
-                $crate::forward_repository!(@read_rows_where $mode, $repo, $entity, self, clause)
+                $crate::IReadonlyRepository::read_rows_where(self.inner.as_ref(), clause).await
             }
 
             async fn read_all_rows(&self) -> $crate::Result<Vec<$crate::Row>> {
-                $crate::forward_repository!(@read_all_rows $mode, $repo, $entity, self)
-            }
-        }
-
-        $crate::forward_repository!(@cache_methods $mode, $repo, $entity);
-    };
-    (@read_single forward, $repo:ident, $entity:ty, $self:ident, $query:ident, $options:ident) => {
-        $self.inner.as_ref().read_single($query, $options).await
-    };
-    (@read_single cache, $repo:ident, $entity:ty, $self:ident, $query:ident, $options:ident) => {{
-        let _ = ($query, $options);
-        Ok($crate::cache_items($repo::cached(), None)?.into_iter().next())
-    }};
-    (@read forward, $repo:ident, $entity:ty, $self:ident, $query:ident, $options:ident) => {
-        $crate::IReadonlyRepository::read($self.inner.as_ref(), $query, $options)
-    };
-    (@read cache, $repo:ident, $entity:ty, $self:ident, $query:ident, $options:ident) => {{
-        let _ = ($query, $options);
-        $crate::cache_stream($crate::cache_items($repo::cached(), None))
-    }};
-    (@read_single_where forward, $repo:ident, $entity:ty, $self:ident, $clause:ident, $options:ident) => {
-        $self.inner.as_ref().read_single_where($clause, $options).await
-    };
-    (@read_single_where cache, $repo:ident, $entity:ty, $self:ident, $clause:ident, $options:ident) => {{
-        let _ = $options;
-        Ok($crate::cache_items($repo::cached(), Some($clause))?.into_iter().next())
-    }};
-    (@read_where forward, $repo:ident, $entity:ty, $self:ident, $clause:ident, $options:ident) => {
-        $crate::IReadonlyRepository::read_where($self.inner.as_ref(), $clause, $options)
-    };
-    (@read_where cache, $repo:ident, $entity:ty, $self:ident, $clause:ident, $options:ident) => {{
-        let _ = $options;
-        $crate::cache_stream($crate::cache_items($repo::cached(), Some($clause)))
-    }};
-    (@read_rows_where forward, $repo:ident, $entity:ty, $self:ident, $clause:ident) => {
-        $crate::IReadonlyRepository::read_rows_where($self.inner.as_ref(), $clause).await
-    };
-    (@read_rows_where cache, $repo:ident, $entity:ty, $self:ident, $clause:ident) => {
-        $crate::cache_rows($repo::cached(), Some($clause))
-    };
-    (@read_all_rows forward, $repo:ident, $entity:ty, $self:ident) => {
-        $crate::IReadonlyRepository::read_all_rows($self.inner.as_ref()).await
-    };
-    (@read_all_rows cache, $repo:ident, $entity:ty, $self:ident) => {
-        $crate::cache_rows($repo::cached(), None)
-    };
-    (@cache_methods forward, $repo:ident, $entity:ty) => {};
-    (@cache_methods cache, $repo:ident, $entity:ty) => {
-        impl $repo {
-            pub fn read<'a>(
-                &'a self,
-                query: Option<&'a dyn $crate::Statement>,
-                options: Option<&'a $crate::ReadonlyRepositoryMappingOptions>,
-            ) -> std::pin::Pin<Box<dyn $crate::Stream<Item = $crate::Result<$entity>> + Send + 'a>> {
-                $crate::IReadonlyRepository::read(self, query, options)
-            }
-
-            pub async fn read_single(
-                &self,
-                query: Option<&dyn $crate::Statement>,
-                options: Option<&$crate::ReadonlyRepositoryMappingOptions>,
-            ) -> $crate::Result<Option<$entity>> {
-                $crate::IReadonlyRepository::read_single(self, query, options).await
-            }
-
-            pub fn read_where<'a>(
-                &'a self,
-                clause: &'a dyn $crate::IWhere,
-                options: Option<&'a $crate::ReadonlyRepositoryMappingOptions>,
-            ) -> std::pin::Pin<Box<dyn $crate::Stream<Item = $crate::Result<$entity>> + Send + 'a>> {
-                $crate::IReadonlyRepository::read_where(self, clause, options)
-            }
-
-            pub async fn read_single_where(
-                &self,
-                clause: &dyn $crate::IWhere,
-                options: Option<&$crate::ReadonlyRepositoryMappingOptions>,
-            ) -> $crate::Result<Option<$entity>> {
-                $crate::IReadonlyRepository::read_single_where(self, clause, options).await
+                $crate::IReadonlyRepository::read_all_rows(self.inner.as_ref()).await
             }
         }
     };
@@ -346,13 +256,8 @@ macro_rules! forward_repository {
 
 #[cfg(test)]
 mod tests {
-    use crate::converters::SchemaObject;
     use crate::value::Value;
-    use crate::{
-        CRUDRepository, ICRUDRepository, IReadonlyRepository, Operator, ReadonlyRepository, Row,
-        SelectStatement, SelectStatementOptions, Where,
-    };
-    use facet::Facet;
+    use crate::{CRUDRepository, ICRUDRepository, IReadonlyRepository, ReadonlyRepository, Row};
     use futures_util::TryStreamExt;
     use std::sync::Arc;
 
@@ -369,36 +274,6 @@ mod tests {
     }
 
     crate::forward_repository!(readonly ForwardRead, Row);
-
-    #[derive(Clone, Debug, Default, PartialEq, Facet)]
-    struct Label {
-        id: i64,
-        name: String,
-    }
-
-    impl SchemaObject for Label {}
-
-    #[derive(Clone)]
-    struct Labels {
-        pub(crate) inner: Arc<ReadonlyRepository<Label>>,
-    }
-
-    impl Labels {
-        fn cached() -> Vec<Label> {
-            vec![
-                Label {
-                    id: 1,
-                    name: "Home".into(),
-                },
-                Label {
-                    id: 2,
-                    name: "Work".into(),
-                },
-            ]
-        }
-    }
-
-    crate::forward_repository!(cache Labels, Label);
 
     fn row(id: i64, name: &str) -> Row {
         let mut row = Row::new();
@@ -424,51 +299,6 @@ mod tests {
         assert!(IReadonlyRepository::to_crud(Arc::clone(&arc)).is_some());
         arc.update(row(2, "Bea"), None).await.unwrap();
         arc.delete(row(1, "Ada"), None).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn cache_reads_the_registry_and_skips_inner() {
-        let repo = Labels {
-            inner: Arc::new(ReadonlyRepository::<Label>::memory(vec![])),
-        };
-        let names = repo
-            .read(None, None)
-            .try_collect::<Vec<_>>()
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|label| label.name)
-            .collect::<Vec<_>>();
-        assert_eq!(names, ["Home", "Work"]);
-        let home = repo
-            .read_single_where(&Where::new(Operator::equals("name", "Home")), None)
-            .await
-            .unwrap();
-        assert_eq!(home.unwrap().id, 1);
-        let first = repo.read_single(None, None).await.unwrap().unwrap();
-        assert_eq!(first.name, "Home");
-        let home = Where::new(Operator::equals("name", "Home"));
-        let select = SelectStatement::new(SelectStatementOptions {
-            where_clause: Some(&home),
-            ..SelectStatementOptions::new("Label", &["id", "name"])
-        });
-        let from_select = repo
-            .read(Some(&select), None)
-            .try_collect::<Vec<_>>()
-            .await
-            .unwrap();
-        assert_eq!(from_select.len(), 2);
-        let from_select_single = repo.read_single(Some(&select), None).await.unwrap().unwrap();
-        assert_eq!(from_select_single.name, "Home");
-        let work = repo
-            .read_where(&Where::new(Operator::equals("name", "Work")), None)
-            .try_collect::<Vec<_>>()
-            .await
-            .unwrap();
-        assert_eq!(work.len(), 1);
-        let rows = IReadonlyRepository::read_all_rows(&repo).await.unwrap();
-        assert_eq!(rows.len(), 2);
-        assert!(IReadonlyRepository::to_crud(Arc::new(repo)).is_none());
     }
 
     #[tokio::test]

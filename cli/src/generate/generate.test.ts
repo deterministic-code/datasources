@@ -1514,7 +1514,9 @@ services: []
     expect(textOf(typescript, "contactSourcesRepository.ts")).toContain('name: "Manual"');
     expect(textOf(typescript, "contactSourcesRepository.ts")).toContain("override async *read");
     expect(textOf(typescript, "addressTypesRepository.ts")).toContain('name: "Home"');
-    expect(textOf(rust, "contactSourcesRepository.rs")).toContain("fn cached()");
+    expect(textOf(rust, "contactSourcesRepository.rs")).toContain("impl IReadonlyRepository<ContactSource> for ContactSourcesRepository");
+    expect(textOf(rust, "contactSourcesRepository.rs")).toContain("pub fn create_readonly(connection: Arc<dyn Connection>) -> Result<Self>");
+    expect(textOf(rust, "contactSourcesRepository.rs")).not.toContain("fn cached()");
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain('name: String::from("Manual")');
     expect(textOf(rust, "contactSourcesRepository.rs")).toContain(
       "pub fn contact_sources_row_repository(connection: Arc<dyn Connection>) -> Result<ContactSourcesRepository>",
@@ -1538,7 +1540,8 @@ services: []
     expect(textOf(rust, "repositoryRegistry.rs")).toContain("impl Repositories for Arc<dyn Datasource>");
     expect(textOf(rust, "repositoryRegistry.rs")).toContain("fn contacts(&self) -> Arc<super::contactsRepository::ContactsRepository>");
     expect(textOf(rust, "contactsRepository.rs")).toContain("let mut repo = ReadonlyRepository::<Contact>::new(connection, options.clone())?;");
-    expect(textOf(rust, "addressTypesRepository.rs")).toContain("let repo = ReadonlyRepository::<AddressType>::new(connection, options.clone())?;");
+    expect(textOf(rust, "addressTypesRepository.rs")).toContain("let repo = ReadonlyRepository::<AddressType>::new(connection, options)?;");
+    expect(textOf(rust, "addressTypesRepository.rs")).toContain("pub fn create_readonly(connection: Arc<dyn Connection>) -> Result<Self>");
     expect(textOf(rust, "addressTypesRepository.rs")).not.toContain("Association");
     expect(textOf(rust, "addressTypesRepository.rs")).not.toContain("add_enriched");
     expect(textOf(rust, "addressTypesRepository.rs")).not.toContain("Enrichment::");
