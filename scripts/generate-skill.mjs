@@ -78,7 +78,6 @@ const TOPICS = [
     sources: [
       { path: "sections/expressions.md" },
       { path: "sections/expression-evaluator.md" },
-      { path: "sections/statement-evaluator.md" },
     ],
   },
   { file: "select-statement.md", sources: [{ path: "sections/select-statement.md" }] },

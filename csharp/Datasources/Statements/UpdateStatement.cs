@@ -15,7 +15,4 @@ public sealed record UpdateStatement : IUpdateStatement
         new UpdateStatementTextRenderer(DefaultStatementTextRenderer.Instance)
             .Compose($"UPDATE {Table} SET {string.Join(", ", Fields.Select(item => $"{item.Name} = ${item.Name}"))}", Where, Fields)
             .Parameters;
-
-    public static IReadOnlyList<Parameter> ParameterList(IReadOnlyList<Parameter> fields, IWhere? where = null) =>
-        new UpdateStatementTextRenderer(DefaultStatementTextRenderer.Instance).Compose("", where, fields).Parameters;
 }

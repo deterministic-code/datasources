@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DefaultStatementTextRenderer, Operator, UpdateStatement, Where } from "./statements/index.ts";
+import { DefaultStatementTextRenderer, Operator, Where } from "./statements/index.ts";
 import { CRUDRepositoryStatements } from "./CRUDRepositoryStatements.ts";
-import { CRUDRepository } from "./CRUDRepository.ts";
 import { DefaultWriteEnrichmentStrategy } from "./DefaultWriteEnrichmentStrategy.ts";
 import { CRUDRepositoryBuilder } from "./CRUDRepositoryBuilder.ts";
 import { ReadonlyRepositoryBuilder } from "./ReadonlyRepositoryBuilder.ts";
@@ -44,9 +43,6 @@ describe("CRUDRepositoryOptions", () => {
         write: new DefaultWriteEnrichmentStrategy<Named>(),
       }).ids,
     ).toEqual(["id"]);
-    expect(
-      new CRUDRepositoryBuilder().build(new MockConnection(), { ids: ["id"], entity: "users" }),
-    ).toBeInstanceOf(CRUDRepository);
   });
 
   it("uses the mapped table and columns", () => {
@@ -64,9 +60,6 @@ describe("CRUDRepositoryOptions", () => {
     expect(DefaultStatementTextRenderer.instance.render(statements.delete(new Where(new Operator.Equals("id", 1))))).toBe(
       "DELETE FROM users WHERE id = $id",
     );
-    expect(UpdateStatement.parameterList([{ name: "name", value: "a" }])).toEqual([
-      { name: "name", value: "a" },
-    ]);
     expect(DefaultStatementTextRenderer.instance.render(statements.delete())).toBe("DELETE FROM users");
     const inserted = statements.selectInsertedId("id");
     expect(inserted.table).toBe("users");

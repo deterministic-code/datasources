@@ -5,9 +5,15 @@
     <RootNamespace>Datasources.CodeGenerators</RootNamespace>
     <AssemblyName>Datasources.CodeGenerators</AssemblyName>
   </PropertyGroup>
+  <PropertyGroup>
+    <GeneratorsCommonProject Condition="Exists('..\..\..\generators-common\csharp\Deterministic.Code.Generators.Common\Deterministic.Code.Generators.Common.csproj')">..\..\..\generators-common\csharp\Deterministic.Code.Generators.Common\Deterministic.Code.Generators.Common.csproj</GeneratorsCommonProject>
+    <GeneratorsCommonProject Condition="'$(GeneratorsCommonProject)' == '' And Exists('..\..\generators-common\csharp\Deterministic.Code.Generators.Common\Deterministic.Code.Generators.Common.csproj')">..\..\generators-common\csharp\Deterministic.Code.Generators.Common\Deterministic.Code.Generators.Common.csproj</GeneratorsCommonProject>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
     <ProjectReference Include="..\Datasources\Datasources.csproj" />
     <PackageReference Include="Deterministic.Generators.Common" Version="*" />
+    <ProjectReference Include="$(GeneratorsCommonProject)" Condition="'$(GeneratorsCommonProject)' != ''" />
+    <PackageReference Include="Deterministic.Code.Generators.Common" Version="0.0.1" Condition="'$(GeneratorsCommonProject)' == ''" />
   </ItemGroup>
 </Project>

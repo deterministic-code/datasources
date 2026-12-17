@@ -1,34 +1,18 @@
 import {
   ColumnDefault,
-  CreateBulkCreateStoredProcedureStatement,
-  CreateBulkDeleteStoredProcedureStatement,
-  CreateBulkUpdateStoredProcedureStatement,
-  CreateCreateStoredProcedureStatement,
-  CreateDeleteStoredProcedureStatement,
   CreateIndexStatement,
-  CreateReadStoredProcedureStatement,
   CreateTableStatement,
   CreateTriggerStatement,
-  CreateUpdateStoredProcedureStatement,
-  DeleteStatement,
   DropIndexStatement,
   DropRoutineStatement,
   DropTableStatement,
   DropTriggerStatement,
   ForeignKey,
   ForeignKeyStatement,
-  IdentityInsertStatement,
-  InsertStatement,
   NotNull,
   PrimaryKey,
-  SelectStatement,
   UniqueConstraint,
-  UpdateStatement,
-  Operator,
-  Where,
-  eq,
   type Column,
-  type RoutineParameter,
   type StatementNaming,
 } from "@deterministic-code/datasources";
 import type { DatasourceIndex, TypeField } from "@deterministic-code/deterministic-generators-common/parser";
@@ -225,171 +209,5 @@ export const createTriggerStatementOf = (
     CreateTableStatement.columnName(fieldStem(table, key), naming),
   );
 
-export const seedInsertStatementOf = (
-  table: LiveTable,
-  naming: StatementNaming,
-  columns: string[],
-  values: string[],
-): InsertStatement =>
-  new InsertStatement(
-    table.tableName,
-    columns.map((column, i) => ({
-      name: CreateTableStatement.columnName(fieldStem(table, column), naming),
-      value: values[i] ?? (() => { throw new Error(`${table.name}: missing seed value for column "${column}"`); })(),
-    })),
-  );
-
-export const identityInsertStatementOf = (
-  table: LiveTable,
-  naming: StatementNaming,
-  inserts: InsertStatement[],
-  identity: boolean,
-): IdentityInsertStatement => {
-  const keys = tableIdentity(table);
-  return new IdentityInsertStatement(
-    table.tableName,
-    CreateTableStatement.columnName(fieldStem(table, keys[0] ?? (() => { throw new Error(`${table.name}: missing primary key`); })()), naming),
-    inserts,
-    identity,
-  );
-};
-
-export const findStatementOf = (
-  table: string,
-  fields: string[],
-  key: string,
-): SelectStatement =>
-  new SelectStatement({
-    table,
-    fields: fields.map((field) => `t.${field}`),
-    where: new Where(eq(`t.${key}`, key)),
-  });
-
-export const insertStatementOf = (table: string, fields: string[]): InsertStatement =>
-  new InsertStatement(
-    table,
-    fields.map((name) => ({ name, value: name })),
-  );
-
-const equalsWhere = ([first, ...rest]: string[]): Where =>
-  new Where(
-    rest.reduce(
-      (condition, column) => new Operator.And(condition, eq(column, column)),
-      eq(first!, first!),
-    ),
-  );
-
-export const updateStatementOf = (
-  table: string,
-  fields: string[],
-  keys: string[],
-): UpdateStatement =>
-  new UpdateStatement(
-    table,
-    fields.map((name) => ({ name, value: name })),
-    equalsWhere(keys),
-  );
-
-export const deleteStatementOf = (table: string, keys: string[]): DeleteStatement =>
-  new DeleteStatement(table, equalsWhere(keys));
-
 export const dropRoutineStatementOf = (name: string): DropRoutineStatement =>
   new DropRoutineStatement(name);
-
-const rowArgs = (
-  name: string,
-  table: string,
-  columns: readonly string[],
-  parameters: readonly RoutineParameter[],
-  key: string,
-  keyType: string,
-  writable: readonly string[],
-  generatedKey = false,
-  auditUpdated?: string,
-) =>
-  [name, table, columns, parameters, key, keyType, writable, generatedKey, auditUpdated] as const;
-
-export const createCreateStoredProcedureOf = (
-  name: string,
-  table: string,
-  columns: readonly string[],
-  parameters: readonly RoutineParameter[],
-  key: string,
-  keyType: string,
-  writable: readonly string[],
-  generatedKey = false,
-  auditUpdated?: string,
-): CreateCreateStoredProcedureStatement =>
-  new CreateCreateStoredProcedureStatement(...rowArgs(name, table, columns, parameters, key, keyType, writable, generatedKey, auditUpdated));
-
-export const createReadStoredProcedureOf = (
-  name: string,
-  table: string,
-  columns: readonly string[],
-  parameters: readonly RoutineParameter[],
-  key: string,
-  keyType: string,
-  writable: readonly string[],
-  byProperties: readonly string[] = [],
-  generatedKey = false,
-  auditUpdated?: string,
-): CreateReadStoredProcedureStatement =>
-  new CreateReadStoredProcedureStatement(name, table, columns, parameters, key, keyType, writable, byProperties, generatedKey, auditUpdated);
-
-export const createUpdateStoredProcedureOf = (
-  name: string,
-  table: string,
-  columns: readonly string[],
-  parameters: readonly RoutineParameter[],
-  key: string,
-  keyType: string,
-  writable: readonly string[],
-  byProperties: readonly string[] = [],
-  generatedKey = false,
-  auditUpdated?: string,
-): CreateUpdateStoredProcedureStatement =>
-  new CreateUpdateStoredProcedureStatement(name, table, columns, parameters, key, keyType, writable, byProperties, generatedKey, auditUpdated);
-
-export const createDeleteStoredProcedureOf = (
-  name: string,
-  table: string,
-  columns: readonly string[],
-  parameters: readonly RoutineParameter[],
-  key: string,
-  keyType: string,
-  writable: readonly string[],
-  byProperties: readonly string[] = [],
-  generatedKey = false,
-  auditUpdated?: string,
-): CreateDeleteStoredProcedureStatement =>
-  new CreateDeleteStoredProcedureStatement(name, table, columns, parameters, key, keyType, writable, byProperties, generatedKey, auditUpdated);
-
-export const createBulkCreateStoredProcedureOf = (
-  name: string,
-  table: string,
-  columns: readonly RoutineParameter[],
-  payload: RoutineParameter,
-  key: string,
-  keyType: string,
-): CreateBulkCreateStoredProcedureStatement =>
-  new CreateBulkCreateStoredProcedureStatement(name, table, columns, payload, key, keyType);
-
-export const createBulkUpdateStoredProcedureOf = (
-  name: string,
-  table: string,
-  columns: readonly RoutineParameter[],
-  payload: RoutineParameter,
-  key: string,
-  keyType: string,
-): CreateBulkUpdateStoredProcedureStatement =>
-  new CreateBulkUpdateStoredProcedureStatement(name, table, columns, payload, key, keyType);
-
-export const createBulkDeleteStoredProcedureOf = (
-  name: string,
-  table: string,
-  columns: readonly RoutineParameter[],
-  payload: RoutineParameter,
-  key: string,
-  keyType: string,
-): CreateBulkDeleteStoredProcedureStatement =>
-  new CreateBulkDeleteStoredProcedureStatement(name, table, columns, payload, key, keyType);

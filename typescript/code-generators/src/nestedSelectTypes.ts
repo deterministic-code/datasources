@@ -1,5 +1,5 @@
 import { referenceTarget } from "./sql/common/reference-target.ts";
-import { ChangeCasingMapper, NestedSelectBuilder, PluralizerMapper } from "@deterministic-code/datasources";
+import { ChangeCasingMapper, PluralizerMapper } from "@deterministic-code/datasources";
 import type { NestedSelectRelation, NestedSelectType } from "@deterministic-code/datasources";
 import type { Type, TypeField } from "@deterministic-code/deterministic-generators-common/parser";
 
@@ -19,8 +19,6 @@ export const nestedSelectFromSpec = (types: readonly Type[], root: string): Nest
   if (name === undefined) throw new Error(`Unknown nested select type "${root}"`);
   return build(catalog.get(name) as Type, catalog, new Set());
 };
-
-export { NestedSelectBuilder };
 
 const build = (
   type: Type,

@@ -6,10 +6,6 @@ use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-pub const QUOTE_LEFT: &str = "\"";
-pub const QUOTE_RIGHT: &str = "\"";
-pub const PROCEDURE_PAYLOAD_TYPE: &str = "JSON";
-
 pub static TYPES: LazyLock<TypeMap> = LazyLock::new(|| {
     TypeMap::new(HashMap::from([
         ("string".into(), "TEXT".into()),
@@ -32,10 +28,6 @@ pub static TYPES: LazyLock<TypeMap> = LazyLock::new(|| {
 
 pub fn convert_type(field: &SpecField) -> Result<String> {
     TYPES.convert_field(field)
-}
-
-pub fn convert_default(spec_type: &str, text: &str) -> Result<Option<String>> {
-    DEFAULTS.convert(spec_type, text)
 }
 
 pub static DEFAULTS: LazyLock<DefaultValueConverter> = LazyLock::new(|| {

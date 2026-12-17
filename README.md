@@ -878,7 +878,7 @@ Parity across C#, Rust, and TypeScript. Standard modules first; opinionated repo
 
 ## Repository Generation
 
-`generate all` reads a Types Specification and writes the types, the repositories, and SQL for one language. `setup` and `generate` wire the generated registry so `Datasource.Default` / `Datasource.default` / `default()` binds each plural name.
+`generate all` reads a Types Specification and writes the types, the schema maps, the repositories, CRUD services from `services.yaml`, and SQL for one language. `setup` and `generate` wire the generated registry so `Datasource.Default` / `Datasource.default` / `default()` binds each plural name.
 
 See [Generate](docs/cli.md#generate) for flags and output paths. A `services.yaml` `crud_service` names methods with the [CRUD service methods](docs/crud-service-methods.md) grammar.
 
@@ -905,9 +905,58 @@ types:
 
 `generate all` writes the `User` type, the `Users` / `users` / `users()` repository, and SQL.
 
-Tag a type `readonly_lookup` when the generated repository is read-only. Create, update, and delete stay off that class. Rows for a `datasource_type` with that tag come from `datasource_seeds.yaml`, not from repository writes.
+Rust wrappers generated before CLI 0.1.89 must be regenerated when moving to crate 0.1.87. The older wrappers omit `create_row` / `update_row` / `delete_row`, so child inserts fill `uuid`, `created`, and `version` with type zeros instead of leaving those columns to the database.
+
+Author `readonly_lookup` and `cache_lookup` as `options` on the matching type in `datasource.yaml` (a list of single-key boolean maps). Unknown option names fail generate. `readonly_lookup: true` makes the generated repository read-only. Create, update, and delete stay off that class. Rows for a `datasource_type` with that option come from `datasource_seeds.yaml`, not from repository writes. `cache_lookup: true` compiles those seed rows into the generated repository: `Read` / `read` / `read` and `ReadSingle` / `readSingle` / `read_single` return that list and do not open a command. Those generated `Read` / `read` / `read` methods are the only lookup path; enrichment uses them. Rust's `*_row_repository` for that type returns the generated repository, so a row enrichment of it uses that cache and does not query the table. Parameterless or empty query returns every cached row; a `Where` / `where` / `where` filters the list in memory. `cache_lookup` requires `readonly_lookup: true` and seed rows for that type. `created` / DateAdded and `version` are set on a cached object only when that seed row has those keys. A `readonly_lookup` tag on the type is the same as the option.
+
+```yaml
+# types.yaml
+- gender:
+    tags: [datasource_type]
+    fields:
+      - id:
+          type: integer
+          is_id: true
+      - name:
+          type: string
+```
+
+```yaml
+# datasource.yaml
+- gender:
+    options:
+      - readonly_lookup: true
+      - cache_lookup: true
+```
 
 A `view_type` that does not inherit a base type (`inherits` is missing, or is `dictionary`) is not a table. Generate emits no SQL for it. A dictionary view always gets a type in `types/view/`. Generate emits a repository for an unused dictionary only when `key.references` names a table; without those references, generate emits the view type only. A host field `settings: game_settings_map{}` stays enrichment on the host repository. A view that inherits a datasource type overlays that parent table.
+
+#### Ignore
+
+Optional `ignore.yaml` lists types that generate skips. Missing the file leaves output unchanged. `datasources-cli version` does not snapshot it.
+
+```yaml
+ignore-types:
+  - application: [all]
+  - uri: services
+```
+
+Each entry is a type name (a `datasource_type`, or a `view_type` bound to one) and what to skip: one value or a list. Ignoring a table applies the same values to view types that inherit it.
+
+| Value | Not generated |
+| --- | --- |
+| `types` | the type struct/class |
+| `schema` | the generated `Schema` map |
+| `repositories` | the repository and its registry entry, including tree, graph, and dictionary repositories over it; its services; its schema |
+| `services` | `crud_service` entries bound to it |
+| `datasource` | its table, indexes, and seed rows in the SQL migrations |
+| `all` | all of the above |
+
+An unknown type or value, or a malformed file, fails generate. `types` without `repositories` for the same name fails. `schema` without `repositories` for the same name fails. Ignoring `repositories` also ignores `schema`. A kept type must not have a field of an ignored type, a kept repository must not embed a skipped repository, and a kept table must not have a foreign key to a skipped table. Those errors name both sides. A parent and child that are both ignored succeed.
+
+`services.yaml` stays whole. A `crud_service` bound to an ignored type is skipped and logged.
+
+`datasource` does not emit `DROP` for an ignored table. An existing database keeps the table. A new database does not get it. Un-ignoring a type does not write a version diff; generate then includes the historical `CREATE` again.
 
 ##### C#
 
@@ -2503,7 +2552,6 @@ _None._
   - [Where](docs/sections/where-clause.md)
   - [Expressions](docs/sections/expressions.md)
   - [Expression Evaluator](docs/sections/expression-evaluator.md)
-  - [Statement Evaluator](docs/sections/statement-evaluator.md)
 - [Other](docs/sections/other.md)
   - [Datasource Factory](docs/sections/datasource-factory.md)
   - [Datasource URL](docs/sections/datasource-url.md)
@@ -2516,6 +2564,7 @@ _None._
     - [HashsetOptimizedReadonlyEnrichmentStrategy](docs/sections/hashset-optimized-readonly-enrichment-strategy.md)
     - [LoadLevelOrderReadonlyEnrichmentStrategy](docs/sections/load-level-order-readonly-enrichment-strategy.md)
     - [NestedToObjectEnrichmentStrategy](docs/sections/nested-to-object-enrichment-strategy.md)
+    - [FlatToNestedEnrichmentStrategy](docs/sections/flat-to-nested-enrichment-strategy.md)
     - [IWriteEnrichmentStrategy](docs/sections/i-write-enrichment-strategy.md)
     - [DefaultWriteEnrichmentStrategy](docs/sections/default-write-enrichment-strategy.md)
     - [LazyWriteEnrichmentStrategy](docs/sections/lazy-write-enrichment-strategy.md)
@@ -2531,6 +2580,11 @@ _None._
     - [SingleCommandIBulkWriteStrategy](docs/sections/single-command-i-bulk-write-strategy.md)
     - [BatchCommandIBulkWriteStrategy](docs/sections/batch-command-i-bulk-write-strategy.md)
     - [StoredProcedureBulkWriteStrategy](docs/sections/stored-procedure-bulk-write-strategy.md)
+
+### Tools
+
+- [Statement validator](docs/tools/statement-validator.md)
+- [Generator tests](docs/tools/generator.md)
 
 ### Command Line (CLI)
 

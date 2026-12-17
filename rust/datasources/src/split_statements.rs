@@ -60,14 +60,9 @@ pub fn statement_parameters(sql: &str) -> Vec<String> {
     names
 }
 
-pub fn statement_uses_parameter(sql: &str, name: &str) -> bool {
-    let bare = name.trim_start_matches(['$', '@', ':']);
-    statement_parameters(sql).iter().any(|found| found == bare)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{split_statements, split_statements_with, statement_parameters, statement_uses_parameter};
+    use super::{split_statements, split_statements_with, statement_parameters};
 
     #[test]
     fn splits_on_a_whole_line_separator() {
@@ -119,15 +114,6 @@ mod tests {
 
     #[test]
     fn parameter_token_uses_a_word_boundary() {
-        assert!(statement_uses_parameter(
-            "INSERT INTO t (is_enabled) VALUES ($is_enabled__10)",
-            "is_enabled__10"
-        ));
-        assert!(!statement_uses_parameter(
-            "INSERT INTO t (is_enabled) VALUES ($is_enabled__10)",
-            "is_enabled__1"
-        ));
-        assert!(statement_uses_parameter("$is_enabled__1", "is_enabled__1"));
         assert_eq!(
             statement_parameters("INSERT INTO t (a, b) VALUES ($a__0, $b__0), ($a__1, $b__1)"),
             vec!["a__0", "b__0", "a__1", "b__1"]

@@ -4,11 +4,9 @@ use crate::default_value_converter::DefaultValueConverter;
 use crate::sql_generate;
 use crate::statement_renderer::SqliteStatementRenderer;
 use crate::transaction::SqliteTransaction;
-use crate::type_map::TypeMap;
 use datasources::{
     downcast_connection, Column, Command, Connection, DatasourceError, Driver, Information,
-    IsolationLevel, Mapping, Result, RoutineParameter, StatementTextRenderer, Transaction,
-    TypeConverter, Value,
+    IsolationLevel, Mapping, Result, StatementTextRenderer, Transaction, TypeConverter, Value,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -16,21 +14,8 @@ use std::sync::{Arc, LazyLock};
 pub struct SqliteDriver;
 
 impl SqliteDriver {
-    pub const QUOTE_LEFT: &'static str = sql_generate::QUOTE_LEFT;
-    pub const QUOTE_RIGHT: &'static str = sql_generate::QUOTE_RIGHT;
-    pub const PROCEDURE_PAYLOAD_TYPE: &'static str = sql_generate::PROCEDURE_PAYLOAD_TYPE;
-
     pub fn apply_keywords(sql: &str, keyword: &dyn Fn(&str) -> String) -> String {
         sql_generate::apply_keywords(sql, keyword)
-    }
-
-    pub fn statement_text_renderer() -> &'static StatementTextRenderer {
-        static DRIVER: SqliteDriver = SqliteDriver;
-        Driver::statement_renderer(&DRIVER).expect("sqlite")
-    }
-
-    pub fn types() -> &'static TypeMap {
-        &*sql_generate::TYPES
     }
 
     pub fn defaults() -> &'static DefaultValueConverter {
@@ -39,10 +24,6 @@ impl SqliteDriver {
 
     pub fn convert_type(field: &datasources::SpecField) -> Result<String> {
         sql_generate::convert_type(field)
-    }
-
-    pub fn convert_default(spec_type: &str, text: &str) -> Result<Option<String>> {
-        sql_generate::convert_default(spec_type, text)
     }
 
     pub fn quote(name: &str) -> String {
@@ -81,17 +62,6 @@ impl SqliteDriver {
             .ok()
             .flatten()
             .unwrap_or_default()
-    }
-
-    pub fn native_param(parameter: &RoutineParameter) -> String {
-        if parameter.r#type == "payload" {
-            return Self::PROCEDURE_PAYLOAD_TYPE.to_string();
-        }
-        parameter
-            .field
-            .as_ref()
-            .and_then(|field| sql_generate::TYPES.convert_field(field).ok())
-            .unwrap_or_else(|| parameter.r#type.clone())
     }
 }
 

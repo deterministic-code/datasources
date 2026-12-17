@@ -20,7 +20,5 @@ export const Join = {
     ({ kind: "left", table, on: equality(left, right) }),
   right: (table: string, left: string, right: string): Join =>
     ({ kind: "right", table, on: equality(left, right) }),
-  full: (table: string, left: string, right: string): Join =>
-    ({ kind: "full", table, on: equality(left, right) }),
   cross: (table: string): Join => ({ kind: "cross", table }),
 };

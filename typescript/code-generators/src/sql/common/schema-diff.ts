@@ -72,7 +72,6 @@ const identityOf = (table: LiveTable): unknown => [
 ];
 
 const trigger = (
-  dialect: SqlDialect,
   table: LiveTable,
   naming: StatementNaming,
 ): IStatement => {
@@ -82,7 +81,6 @@ const trigger = (
 };
 
 const dropTrigger = (
-  dialect: SqlDialect,
   table: LiveTable,
   naming: StatementNaming,
 ): IStatement =>
@@ -92,7 +90,6 @@ const indexPhysical = (naming: StatementNaming, table: LiveTable, index: Datasou
   CreateIndexStatement.nameOf(tableStem(table), naming, index.name, "index");
 
 const dropIndex = (
-  dialect: SqlDialect,
   naming: StatementNaming,
   table: LiveTable,
   index: DatasourceIndex,
@@ -191,7 +188,7 @@ const createTable = (
 ): IStatement[] => [
   createTableStatementOf(table, naming, tables),
   ...table.indexes.map((index) => createIndexStatementOf(naming, table, index)),
-  ...(hasAuditColumns(table) ? [trigger(dialect, table, naming)] : []),
+  ...(hasAuditColumns(table) ? [trigger(table, naming)] : []),
 ];
 
 const dropTable = (
@@ -199,7 +196,7 @@ const dropTable = (
   table: LiveTable,
   naming: StatementNaming,
 ): IStatement[] => [
-  ...(hasAuditColumns(table) ? [dropTrigger(dialect, table, naming)] : []),
+  ...(hasAuditColumns(table) ? [dropTrigger(table, naming)] : []),
   dropTableStatementOf(table.tableName),
 ];
 
@@ -255,7 +252,7 @@ const rebuild = (
   });
   const recreate: IStatement[] = [
     ...after.indexes.map((index) => createIndexStatementOf(afterNaming, after, index)),
-    ...(hasAuditColumns(after) ? [trigger(dialect, after, afterNaming)] : []),
+    ...(hasAuditColumns(after) ? [trigger(after, afterNaming)] : []),
   ];
   return new RebuildTableStatement(
     before.tableName,
@@ -310,7 +307,7 @@ const diffTable = (
         ),
       );
     }
-    out.push(dropIndex(dialect, beforeNaming, before, index));
+    out.push(dropIndex(beforeNaming, before, index));
   }
 
   for (const field of before.fields) {
@@ -329,7 +326,7 @@ const diffTable = (
   }
 
   if (hasAuditColumns(before) && !hasAuditColumns(after)) {
-    out.push(dropTrigger(dialect, before, beforeNaming));
+    out.push(dropTrigger(before, beforeNaming));
   }
 
   for (const field of droppedFields) {
@@ -389,7 +386,7 @@ const diffTable = (
   }
 
   if (!hasAuditColumns(before) && hasAuditColumns(after)) {
-    out.push(trigger(dialect, after, afterNaming));
+    out.push(trigger(after, afterNaming));
   }
 
   return out;

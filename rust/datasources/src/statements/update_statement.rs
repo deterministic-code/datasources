@@ -13,15 +13,6 @@ pub struct UpdateStatement {
 }
 
 impl UpdateStatement {
-    pub fn parameter_list(
-        fields: &[Parameter],
-        where_clause: Option<&dyn IWhere>,
-    ) -> Vec<Parameter> {
-        UpdateStatementTextRenderer::new(DefaultStatementTextRenderer::instance())
-            .compose("", where_clause, fields)
-            .1
-    }
-
     pub fn new(
         table: impl AsRef<str>,
         fields: &[Parameter],

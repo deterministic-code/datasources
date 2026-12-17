@@ -47,9 +47,6 @@ public static class SplitStatements
         return names;
     }
 
-    public static bool UsesParameter(string sql, string name) =>
-        Parameters(sql).Contains(name.TrimStart('$', '@', ':'));
-
     static void Add(List<string> parts, List<string> lines)
     {
         var part = string.Join('\n', lines).Trim();

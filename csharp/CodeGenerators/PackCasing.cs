@@ -1,3 +1,5 @@
+using Deterministic.Code.Generators.Common;
+
 namespace Datasources.CodeGenerators;
 
 public sealed class PackCasing
@@ -25,8 +27,8 @@ public sealed class PackCasing
         var keywords = ParseUpperLower(Get(settings, $"{Prefix}.keywords"), $"{Prefix}.keywords", "upper");
         var types = Identifier(settings, $"{Prefix}.types");
         return new(
-            DatasourceNaming.Of(settings),
-            DatasourceNaming.Of(always),
+            DatasourceNaming.Create(settings),
+            DatasourceNaming.Create(always),
             new StatementNaming
             {
                 TableNameCasing = types,

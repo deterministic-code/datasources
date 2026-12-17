@@ -212,7 +212,6 @@ export {
   Subquery,
   ReferentialAction,
   ExpressionEvaluator,
-  StatementEvaluator,
   ExecuteStoredProcedureStatement,
   SelectInsertedIdStatement,
   ReturnStatement,
@@ -232,7 +231,6 @@ export { FirstResultReader } from "./FirstResultReader.ts";
 export { StreamingReader, statementReader } from "./StreamingReader.ts";
 export { splitStatements } from "./splitStatements.ts";
 export { statementParameters } from "./statementParameters.ts";
-export { statementUsesParameter } from "./statementUsesParameter.ts";
 export { collectAsync } from "./collectAsync.ts";
 export { CommandMiddlewareHost } from "./CommandMiddlewareHost.ts";
 export {

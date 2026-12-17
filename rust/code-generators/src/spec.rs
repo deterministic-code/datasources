@@ -1,7 +1,7 @@
 use datasources::{DatasourceError, FieldSize, Result, SpecField};
 use serde_yaml::Value;
 use indexmap::IndexMap;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
 pub struct SpecType {
@@ -9,9 +9,13 @@ pub struct SpecType {
     pub tags: Vec<String>,
     pub kind: String,
     pub inherits: Option<String>,
+    #[allow(dead_code)]
     pub union: Option<Vec<String>>,
+    #[allow(dead_code)]
     pub mapping: Option<HashMap<String, String>>,
+    #[allow(dead_code)]
     pub extract: Option<Vec<String>>,
+    #[allow(dead_code)]
     pub remove_fields: Option<Vec<String>>,
     pub ids: Option<Vec<String>>,
     pub fields: Vec<SpecTypeField>,
@@ -32,7 +36,9 @@ pub struct SpecTypeField {
     pub reference_pair: Option<Vec<String>>,
     pub default_value: Option<Value>,
     pub has_default: bool,
+    #[allow(dead_code)]
     pub source: Option<String>,
+    #[allow(dead_code)]
     pub original: Option<String>,
 }
 
@@ -61,13 +67,16 @@ impl SpecTypeField {
 #[derive(Clone, Debug)]
 pub struct DatasourceFieldOverlay {
     pub name: String,
+    #[allow(dead_code)]
     pub is_readonly: Option<bool>,
     pub is_unique: Option<bool>,
     pub mapping: Option<String>,
     pub is_fixed_id: Option<bool>,
     pub include_in_create: Option<bool>,
     pub include_in_update: Option<bool>,
+    #[allow(dead_code)]
     pub is_optimistic_concurrency: Option<bool>,
+    #[allow(dead_code)]
     pub use_native_row_version: Option<bool>,
 }
 
@@ -85,6 +94,7 @@ pub struct DatasourceTable {
     pub fields: Vec<DatasourceFieldOverlay>,
     pub indexes: Vec<DatasourceIndex>,
     pub unique_index_fields: Vec<String>,
+    #[allow(dead_code)]
     pub use_optimistic_concurrency: Option<bool>,
 }
 
@@ -102,9 +112,9 @@ pub struct ParsedSpec {
     pub datasource_seeds: HashMap<String, Vec<SeedRow>>,
 }
 
+#[cfg(test)]
 pub const TYPES_YAML: &str = "types.yaml";
 pub const DATASOURCE_YAML: &str = "datasource.yaml";
-pub const SEEDS_YAML: &str = "datasource_seeds.yaml";
 
 pub fn files_for(files: &HashMap<String, String>, dialect: &str) -> HashMap<String, String> {
     match files.get(&format!("datasource.{dialect}.yaml")) {
@@ -280,209 +290,6 @@ pub fn yaml_text(value: &Value) -> String {
     }
 }
 
-fn clone_field(field: &SpecTypeField, source: Option<String>, original: Option<String>) -> SpecTypeField {
-    let mut next = field.clone();
-    next.source = source;
-    next.original = original;
-    next
-}
-
-fn set_fields() -> Vec<SpecTypeField> {
-    vec![SpecTypeField {
-        name: "id".into(),
-        type_name: "integer".into(),
-        kind: "primitive".into(),
-        base: "integer".into(),
-        is_array: false,
-        is_map: false,
-        is_nullable: false,
-        is_id: false,
-        size: None,
-        references: None,
-        reference_pair: None,
-        default_value: None,
-        has_default: false,
-        source: None,
-        original: None,
-    }]
-}
-
-pub fn expand_types(types: &[SpecType]) -> Result<Vec<SpecType>> {
-    require_id_is_id(types)?;
-    let by_name: HashMap<String, SpecType> = types.iter().map(|t| (t.name.clone(), t.clone())).collect();
-    let mut cache: HashMap<String, Vec<SpecTypeField>> = HashMap::new();
-
-    fn resolve(
-        name: &str,
-        by_name: &HashMap<String, SpecType>,
-        cache: &mut HashMap<String, Vec<SpecTypeField>>,
-        stack: &mut HashSet<String>,
-    ) -> Result<Vec<SpecTypeField>> {
-        if let Some(hit) = cache.get(name) {
-            return Ok(hit.clone());
-        }
-        if name == "set" {
-            cache.insert(name.into(), set_fields());
-            return Ok(set_fields());
-        }
-        if !stack.insert(name.to_string()) {
-            return Err(DatasourceError::message(format!(
-                "circular inherit/union involving \"{name}\""
-            )));
-        }
-        let Some(type_) = by_name.get(name) else {
-            stack.remove(name);
-            return Ok(vec![]);
-        };
-        let compose = |source: &str, cache: &mut HashMap<String, Vec<SpecTypeField>>, stack: &mut HashSet<String>| {
-            let composed: Vec<SpecTypeField> = resolve(source, by_name, cache, stack)?
-                .into_iter()
-                .map(|f| clone_field(&f, Some(source.into()), Some(f.name.clone())))
-                .collect();
-            Ok(if by_name.get(source).and_then(|t| t.inherits.as_deref()) == Some("dictionary") {
-                composed
-                    .into_iter()
-                    .filter(|f| !is_owner_identity_ref(f, source, by_name))
-                    .collect()
-            } else {
-                composed
-            })
-        };
-        let skip_set_id = type_.inherits.as_deref() == Some("set") && has_authored_identity(type_);
-        let mut inherited = Vec::new();
-        if let Some(parent) = &type_.inherits {
-            if !skip_set_id {
-                inherited.extend(compose(parent, cache, stack)?);
-            }
-        }
-        for member in type_.union.iter().flatten() {
-            inherited.extend(compose(member, cache, stack)?);
-        }
-        stack.remove(name);
-        let mut merged = keep(rename(extract(inherited, type_.extract.as_deref()), type_.mapping.as_ref()), type_.remove_fields.as_deref());
-        merged.extend(type_.fields.iter().map(|f| clone_field(f, Some(name.into()), Some(f.name.clone()))));
-        assert_unique(&merged, name)?;
-        let result: Vec<SpecTypeField> = merged.into_iter().map(|f| clone_field(&f, None, None)).collect();
-        cache.insert(name.into(), result.clone());
-        Ok(result)
-    }
-
-    fn resolve_ids(
-        name: &str,
-        by_name: &HashMap<String, SpecType>,
-        stack: &mut HashSet<String>,
-    ) -> Option<Vec<String>> {
-        if !stack.insert(name.to_string()) {
-            return None;
-        }
-        let type_ = by_name.get(name)?;
-        if let Some(ids) = &type_.ids {
-            if !ids.is_empty() {
-                return Some(ids.clone());
-            }
-        }
-        if type_.fields.iter().any(|f| f.is_id) {
-            return None;
-        }
-        match type_.inherits.as_deref() {
-            Some(parent) if parent != "set" && parent != "dictionary" => resolve_ids(parent, by_name, stack),
-            _ => None,
-        }
-    }
-
-    types
-        .iter()
-        .map(|type_| {
-            let ids = type_.ids.clone().or_else(|| resolve_ids(&type_.name, &by_name, &mut HashSet::new()));
-            Ok(SpecType {
-                name: type_.name.clone(),
-                tags: type_.tags.clone(),
-                kind: type_.kind.clone(),
-                inherits: type_.inherits.clone(),
-                union: type_.union.clone(),
-                mapping: type_.mapping.clone(),
-                extract: type_.extract.clone(),
-                remove_fields: type_.remove_fields.clone(),
-                ids: if ids.as_ref().map(|v| !v.is_empty()).unwrap_or(false) {
-                    ids
-                } else {
-                    type_.ids.clone()
-                },
-                fields: resolve(&type_.name, &by_name, &mut cache, &mut HashSet::new())?,
-            })
-        })
-        .collect()
-}
-
-fn extract(fields: Vec<SpecTypeField>, extract: Option<&[String]>) -> Vec<SpecTypeField> {
-    let Some(extract) = extract.filter(|e| !e.is_empty()) else {
-        return fields;
-    };
-    let mut allow: HashMap<String, HashSet<String>> = HashMap::new();
-    for item in extract {
-        if let Some((left, right)) = split_dot(item) {
-            allow.entry(left).or_default().insert(right);
-        }
-    }
-    fields
-        .into_iter()
-        .filter(|f| {
-            allow
-                .get(f.source.as_deref().unwrap_or(""))
-                .map(|keep| keep.contains(&f.name))
-                .unwrap_or(true)
-        })
-        .collect()
-}
-
-fn rename(fields: Vec<SpecTypeField>, mapping: Option<&HashMap<String, String>>) -> Vec<SpecTypeField> {
-    let Some(mapping) = mapping else {
-        return fields;
-    };
-    fields
-        .into_iter()
-        .map(|mut f| {
-            let key = format!("{}.{}", f.source.as_deref().unwrap_or(""), f.name);
-            if let Some(name) = mapping.get(&key).or_else(|| mapping.get(&f.name)) {
-                f.name = name.clone();
-            }
-            f
-        })
-        .collect()
-}
-
-fn keep(fields: Vec<SpecTypeField>, remove: Option<&[String]>) -> Vec<SpecTypeField> {
-    let Some(remove) = remove.filter(|e| !e.is_empty()) else {
-        return fields;
-    };
-    fields
-        .into_iter()
-        .filter(|f| {
-            !remove.iter().any(|item| match split_dot(item) {
-                Some((left, right)) => f.name == right && f.source.as_deref() == Some(left.as_str()),
-                None => f.name == *item,
-            })
-        })
-        .collect()
-}
-
-fn assert_unique(fields: &[SpecTypeField], type_name: &str) -> Result<()> {
-    let mut seen: HashMap<String, &SpecTypeField> = HashMap::new();
-    for field in fields {
-        if let Some(prev) = seen.get(&field.name) {
-            return Err(DatasourceError::message(format!(
-                "{}.{} and {}.{} collide on the composed shape of {type_name}; use mapping or remove_fields and give new names",
-                prev.source.as_deref().unwrap_or(""),
-                prev.original.as_deref().unwrap_or(""),
-                field.source.as_deref().unwrap_or(""),
-                field.original.as_deref().unwrap_or("")
-            )));
-        }
-        seen.insert(field.name.clone(), field);
-    }
-    Ok(())
-}
-
 pub fn type_has_tag(type_: &SpecType, tag: &str) -> bool {
     type_.tags.iter().any(|t| t == tag)
 }
@@ -505,10 +312,6 @@ pub fn is_collection_field(field: &SpecTypeField) -> bool {
 
 pub fn column_fields(fields: impl IntoIterator<Item = SpecTypeField>) -> Vec<SpecTypeField> {
     fields.into_iter().filter(|field| !is_collection_field(field)).collect()
-}
-
-pub fn has_authored_identity(type_: &SpecType) -> bool {
-    type_.ids.as_ref().map(|ids| !ids.is_empty()).unwrap_or(false) || type_.fields.iter().any(|f| f.is_id)
 }
 
 pub fn identity_columns(type_: Option<&SpecType>, table: Option<&DatasourceTable>) -> Vec<String> {
@@ -594,48 +397,6 @@ pub fn reference_target(field: &SpecTypeField) -> (String, String) {
 
 pub fn split_dot(value: &str) -> Option<(String, String)> {
     value.find('.').map(|i| (value[..i].into(), value[i + 1..].into()))
-}
-
-pub fn is_owner_identity_ref(field: &SpecTypeField, self_name: &str, by_name: &HashMap<String, SpecType>) -> bool {
-    let refs: Vec<String> = field
-        .reference_pair
-        .clone()
-        .or_else(|| field.references.clone().map(|one| vec![one]))
-        .unwrap_or_default();
-    if refs.is_empty() {
-        return false;
-    }
-    let parts: Vec<(String, String)> = refs
-        .iter()
-        .map(|r| split_dot(r).unwrap_or_else(|| (String::new(), r.clone())))
-        .collect();
-    let owner = &parts[0].0;
-    if owner.is_empty() || owner == self_name {
-        return false;
-    }
-    let identity = identity_names_of(by_name.get(owner), by_name, &mut HashSet::new());
-    parts.iter().all(|p| p.0 == *owner && identity.contains(&p.1))
-}
-
-fn identity_names_of(
-    type_: Option<&SpecType>,
-    by_name: &HashMap<String, SpecType>,
-    stack: &mut HashSet<String>,
-) -> HashSet<String> {
-    let Some(type_) = type_ else {
-        return HashSet::new();
-    };
-    if !stack.insert(type_.name.clone()) {
-        return HashSet::new();
-    }
-    let local = identity_columns(Some(type_), None);
-    if !local.is_empty() {
-        return local.into_iter().collect();
-    }
-    match type_.inherits.as_deref() {
-        Some(parent) if parent != "dictionary" => identity_names_of(by_name.get(parent), by_name, stack),
-        _ => HashSet::new(),
-    }
 }
 
 pub fn persisted_column_fields(type_: &SpecType, _by_name: &HashMap<String, SpecType>) -> Vec<SpecTypeField> {

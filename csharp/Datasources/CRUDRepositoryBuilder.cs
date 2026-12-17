@@ -27,7 +27,4 @@ public sealed class CRUDRepositoryBuilder<T> : ReadonlyRepositoryBuilder<T> wher
         CRUDStatements = new CRUDRepositoryStatements(table, columns, EntityMappers, PropertyMappers);
         return base.Statements(table, columns);
     }
-
-    public CRUDRepository<T> Build(IConnection connection, CRUDRepositoryOptions<T> options) =>
-        new(connection, options);
 }

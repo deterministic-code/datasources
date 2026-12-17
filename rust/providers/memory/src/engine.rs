@@ -66,11 +66,6 @@ impl MemoryEngine {
         self.collection.lock().unwrap().clone()
     }
 
-    #[allow(dead_code)]
-    pub fn set_collection(&self, name: impl Into<String>) {
-        *self.collection.lock().unwrap() = name.into();
-    }
-
     pub fn in_transaction(&self) -> bool {
         *self.in_transaction.lock().unwrap()
     }
