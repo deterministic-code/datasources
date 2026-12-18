@@ -25,12 +25,21 @@ use futures_util::stream::try_unfold;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
+#[derive(Default)]
+pub(crate) struct RenamePlan {
+    ready: bool,
+    identity: bool,
+    keys: Vec<String>,
+    names: Vec<String>,
+}
+
 pub(crate) enum ReadRun {
     Start,
     Buffered(std::vec::IntoIter<Row>),
     Source {
         reader: Box<dyn Reader>,
         mappers: StatementMappers,
+        plan: RenamePlan,
     },
 }
 
@@ -381,11 +390,12 @@ impl RowRead {
         mappers: &StatementMappers,
     ) -> Result<Vec<Row>> {
         let mut rows = Vec::new();
+        let mut plan = RenamePlan::default();
         while reader.next().await? {
             let row = reader
                 .take_current()
                 .ok_or_else(|| DatasourceError::message("Reader current must be a row"))?;
-            rows.push(self.column_to_property_name(row, mappers));
+            rows.push(self.column_to_property_name(row, mappers, &mut plan));
         }
         Ok(rows)
     }
@@ -409,6 +419,7 @@ impl RowRead {
         &self,
         reader: Box<dyn Reader>,
         mappers: StatementMappers,
+        mut plan: RenamePlan,
         options: Option<&crate::ReadonlyRepositoryMappingOptions>,
     ) -> Result<Option<(Row, ReadRun)>> {
         if !reader.next().await? {
@@ -417,9 +428,9 @@ impl RowRead {
         let current = reader
             .take_current()
             .ok_or_else(|| DatasourceError::message("Reader current must be a row"))?;
-        let renamed = self.column_to_property_name(current, &mappers);
+        let renamed = self.column_to_property_name(current, &mappers, &mut plan);
         let item = self.convert_renamed(renamed, options)?;
-        Ok(Some((item, ReadRun::Source { reader, mappers })))
+        Ok(Some((item, ReadRun::Source { reader, mappers, plan })))
     }
 
     #[inline(never)]
@@ -434,13 +445,27 @@ impl RowRead {
         Ok(parents)
     }
 
-    fn column_to_property_name(&self, row: Row, mappers: &StatementMappers) -> Row {
-        if row.keys().all(|key| mappers.property(key) == *key) {
+    fn column_to_property_name(
+        &self,
+        row: Row,
+        mappers: &StatementMappers,
+        plan: &mut RenamePlan,
+    ) -> Row {
+        if plan.ready && same_keys(&row, &plan.keys) {
+            if plan.identity {
+                return row;
+            }
+            return remap_names(row, &plan.names);
+        }
+        plan.ready = true;
+        plan.keys = row.keys().cloned().collect();
+        if plan.keys.iter().all(|key| mappers.property(key) == *key) {
+            plan.identity = true;
             return row;
         }
-        row.into_iter()
-            .map(|(key, value)| (mappers.property(&key), value))
-            .collect()
+        plan.identity = false;
+        plan.names = plan.keys.iter().map(|key| mappers.property(key)).collect();
+        remap_names(row, &plan.names)
     }
 
     fn own(
@@ -507,12 +532,14 @@ impl RowRead {
                     let reader = self
                         .reader_for(query, parameters, &mappers, options)
                         .await?;
-                    self.next_source(reader, mappers, options).await
+                    self.next_source(reader, mappers, RenamePlan::default(), options).await
                 }
                 ReadRun::Buffered(items) => next_buffered_iter(items),
-                ReadRun::Source { reader, mappers } => {
-                    self.next_source(reader, mappers, options).await
-                }
+                ReadRun::Source {
+                    reader,
+                    mappers,
+                    plan,
+                } => self.next_source(reader, mappers, plan, options).await,
             }
         }))
     }
@@ -524,4 +551,15 @@ fn next_buffered(items: Vec<Row>) -> Result<Option<(Row, ReadRun)>> {
 
 fn next_buffered_iter(mut items: std::vec::IntoIter<Row>) -> Result<Option<(Row, ReadRun)>> {
     Ok(items.next().map(|row| (row, ReadRun::Buffered(items))))
+}
+
+fn same_keys(row: &Row, keys: &[String]) -> bool {
+    row.len() == keys.len() && row.keys().zip(keys).all(|(left, right)| left == right)
+}
+
+fn remap_names(row: Row, names: &[String]) -> Row {
+    row.into_iter()
+        .enumerate()
+        .map(|(index, (_, value))| (names[index].clone(), value))
+        .collect()
 }

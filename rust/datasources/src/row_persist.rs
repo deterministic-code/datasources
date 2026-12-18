@@ -303,11 +303,22 @@ fn collect_children(parent: &Row, enrichment: &Enrichment, schema: &Schema) -> R
     if related.is_empty() {
         return Ok(related);
     }
-    for (source_name, related_key) in enrichment.pairs() {
-        let key = required(parent, &source_name, &enrichment.destination_property)?;
-        for row in &mut related {
-            row.insert(related_key.clone(), key.clone());
+    let mut error = None;
+    enrichment.each_pair(|source_name, related_key| {
+        if error.is_some() {
+            return;
         }
+        match required(parent, source_name, &enrichment.destination_property) {
+            Ok(key) => {
+                for row in &mut related {
+                    row.set(related_key, key.clone());
+                }
+            }
+            Err(err) => error = Some(err),
+        }
+    });
+    if let Some(err) = error {
+        return Err(err);
     }
     Ok(related)
 }

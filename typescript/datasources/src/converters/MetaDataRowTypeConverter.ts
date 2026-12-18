@@ -36,6 +36,10 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
   references = new Set<string>();
   referenceColumns: IMapper<string, string> = new IdentityMapper<string>();
   ids: string[] = [];
+  private lastType: Constructable<T> | undefined;
+  private lastKeys: string[] | undefined;
+  private lastConverters: (TypeConverter<Value, Value> | undefined)[] | undefined;
+  private lastKinds: string[] | undefined;
 
   constructor(fields: Record<string, TypeConverter<Value, Value>> = {}) {
     super();
@@ -45,7 +49,11 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
   convert = (row: Cells, type?: Constructable<T>): T => {
     const dest = (type ? new type() : {}) as T;
     const record = dest as Record<string, Value | object>;
-    for (const [key, value] of Object.entries(row)) {
+    const keys = Object.keys(row);
+    const { converters, kinds } = this.plan(keys, type, record);
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index]!;
+      const value = row[key] as Value;
       if (this.references.size > 0 && this.references.has(key)) {
         const current = record[key];
         const target = current !== null && typeof current === "object" && !Array.isArray(current)
@@ -56,16 +64,37 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
         record[key] = target;
         continue;
       }
-      const converter = this.fields[key];
+      const converter = converters[index];
       if (converter) {
         record[key] = converter.convert(value);
         continue;
       }
-      const coerce = coerceCell[typeof record[key]]?.[typeof value];
+      const coerce = coerceCell[kinds[index]!]?.[typeof value];
       record[key] = coerce ? coerce(value) : value;
     }
     return dest;
   };
+
+  private plan(
+    keys: string[],
+    type: Constructable<T> | undefined,
+    record: Record<string, Value | object>,
+  ): { converters: (TypeConverter<Value, Value> | undefined)[]; kinds: string[] } {
+    if (
+      this.lastKeys &&
+      this.lastConverters &&
+      this.lastKinds &&
+      this.lastType === type &&
+      this.lastKeys.length === keys.length &&
+      this.lastKeys.every((key, index) => key === keys[index])
+    )
+      return { converters: this.lastConverters, kinds: this.lastKinds };
+    this.lastType = type;
+    this.lastKeys = keys;
+    this.lastConverters = keys.map((key) => this.fields[key]);
+    this.lastKinds = keys.map((key) => typeof record[key]);
+    return { converters: this.lastConverters, kinds: this.lastKinds };
+  }
 
   reverseConvert = (row: T): Cells => {
     const cells: Cells = {};

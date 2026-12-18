@@ -5,8 +5,7 @@ use async_trait::async_trait;
 use datasources::{
     parameters_to_map, ArrayReader, Command, CommandMiddleware, CommandMiddlewareHost,
     DatasourceError, FirstResultReader, Native, Parameter, Reader, Response, Result, split_statements,
-    statement_parameters, Statement,
-    RebuildTableStatement, StatementKind, StatementTextRenderer, Value,
+    Statement, RebuildTableStatement, StatementKind, StatementTextRenderer, Value,
 };
 use rusqlite::types::{ToSql, ValueRef};
 use std::collections::HashMap;
@@ -51,16 +50,8 @@ impl SqliteCommand {
         let mut rows_affected = 0;
         let mut result = Value::Null;
         for part in split_statements(sql) {
-            let names = statement_parameters(&part);
-            let used: HashMap<String, Value> = map
-                .iter()
-                .filter(|(name, _)| {
-                    names.iter().any(|found| found == name.trim_start_matches(['$', '@', ':']))
-                })
-                .map(|(name, value)| (name.clone(), value.clone()))
-                .collect();
-            let (sql, values) = to_sqlite(&part, &used);
-            let mut statement = conn.prepare(&sql).map_err(map_err)?;
+            let (sql, values) = to_sqlite(&part, map);
+            let mut statement = conn.prepare_cached(&sql).map_err(map_err)?;
             if statement.column_count() > 0 {
                 {
                     let mut rows = statement
@@ -317,18 +308,8 @@ fn execute_sql_on(
     let mut rows_affected = 0;
     let mut result = Value::Null;
     for part in split_statements(sql) {
-        let names = statement_parameters(&part);
-        let used: HashMap<String, Value> = map
-            .iter()
-            .filter(|(name, _)| {
-                names
-                    .iter()
-                    .any(|found| found == name.trim_start_matches(['$', '@', ':']))
-            })
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect();
-        let (sql, values) = to_sqlite(&part, &used);
-        let mut statement = conn.prepare(&sql).map_err(map_err)?;
+        let (sql, values) = to_sqlite(&part, map);
+        let mut statement = conn.prepare_cached(&sql).map_err(map_err)?;
         if statement.column_count() > 0 {
             {
                 let mut rows = statement
@@ -354,15 +335,15 @@ fn execute_sql_on(
 
 const CACHE_LIMIT: usize = 256;
 
-fn positional() -> &'static Mutex<HashMap<String, (String, Vec<String>)>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, (String, Vec<String>)>>> = OnceLock::new();
+fn positional() -> &'static Mutex<HashMap<String, Arc<(String, Vec<String>)>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<(String, Vec<String>)>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn rewrite_positional(sql: &str) -> (String, Vec<String>) {
+fn rewrite_positional(sql: &str) -> Arc<(String, Vec<String>)> {
     if let Ok(cache) = positional().lock() {
         if let Some(hit) = cache.get(sql) {
-            return hit.clone();
+            return Arc::clone(hit);
         }
     }
     let mut names = Vec::<String>::new();
@@ -386,21 +367,22 @@ fn rewrite_positional(sql: &str) -> (String, Vec<String>) {
         out.push(chars[i]);
         i += 1;
     }
-    let layout = (out, names);
+    let layout = Arc::new((out, names));
     if let Ok(mut cache) = positional().lock() {
         if cache.len() >= CACHE_LIMIT {
             if let Some(key) = cache.keys().next().cloned() {
                 cache.remove(&key);
             }
         }
-        cache.insert(sql.to_string(), layout.clone());
+        cache.insert(sql.to_string(), Arc::clone(&layout));
     }
     layout
 }
 
 fn to_sqlite(sql: &str, params: &HashMap<String, Value>) -> (String, Vec<rusqlite::types::Value>) {
-    let (out, names) = rewrite_positional(sql);
-    let values = names
+    let layout = rewrite_positional(sql);
+    let values = layout
+        .1
         .iter()
         .map(|name| {
             to_sql(
@@ -411,7 +393,7 @@ fn to_sqlite(sql: &str, params: &HashMap<String, Value>) -> (String, Vec<rusqlit
             )
         })
         .collect();
-    (out, values)
+    (layout.0.clone(), values)
 }
 
 fn named_key(name: &str) -> String {

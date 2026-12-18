@@ -33,6 +33,10 @@ describe("splitStatements", () => {
     ]);
     expect(statementParameters("SELECT $tag$")).toEqual([]);
     expect(statementParameters("SELECT $")).toEqual([]);
+    const sql = "SELECT $id";
+    expect(statementParameters(sql)).toEqual(["id"]);
+    expect(statementParameters(sql)).toEqual(["id"]);
+    for (let index = 0; index < 257; index++) expect(statementParameters(`SELECT $p${index}`)).toEqual([`p${index}`]);
   });
 });
 

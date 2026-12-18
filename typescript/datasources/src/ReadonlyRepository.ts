@@ -252,14 +252,28 @@ export class ReadonlyRepository<T> implements IReadonlyRepository<T>, IEnriched<
     await this.ensureOpen();
     const reader = await executeReader(this.command(), statement, parameters);
     try {
+      let keys: string[] | undefined;
+      let names: string[] | undefined;
+      let identity = true;
       while (await reader.next()) {
-        const renamed = this.columnToPropertyName(
+        const current =
           reader.current ??
-            (() => {
-              throw new DatasourceError("Reader current must be a row");
-            })(),
-          mappers,
-        );
+          (() => {
+            throw new DatasourceError("Reader current must be a row");
+          })();
+        const renamed = this.columnToPropertyName(current, (rowKeys) => {
+          if (
+            keys &&
+            names &&
+            keys.length === rowKeys.length &&
+            keys.every((key, index) => key === rowKeys[index])
+          )
+            return { keys, names, identity };
+          keys = rowKeys;
+          names = rowKeys.map((key) => mappers.property(key));
+          identity = names.every((name, index) => name === rowKeys[index]);
+          return { keys, names, identity };
+        });
         yield {
           item: this.convertObject(rows ? rows.convert(renamed) : renamed, objects),
           source: renamed,
@@ -309,11 +323,13 @@ export class ReadonlyRepository<T> implements IReadonlyRepository<T>, IEnriched<
     return entries.some((entry) => entry.selected(options?.enrich));
   };
 
-  private columnToPropertyName = (row: Cells, mappers: StatementMappers): Cells => {
-    for (const key of Object.keys(row))
-      if (mappers.property(key) !== key)
-        return Object.fromEntries(Object.entries(row).map(([name, value]) => [mappers.property(name), value]));
-    return row;
+  private columnToPropertyName = (
+    row: Cells,
+    planOf: (keys: string[]) => { keys: string[]; names: string[]; identity: boolean },
+  ): Cells => {
+    const plan = planOf(Object.keys(row));
+    if (plan.identity) return row;
+    return Object.fromEntries(plan.names.map((name, index) => [name, row[plan.keys[index]!]]));
   };
 
   private readQuery = (

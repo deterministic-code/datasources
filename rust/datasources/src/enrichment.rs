@@ -45,10 +45,18 @@ impl Enrichment {
     }
 
     pub fn pairs(&self) -> Vec<(String, String)> {
+        let mut pairs = Vec::new();
+        self.each_pair(|source, related| pairs.push((source.to_string(), related.to_string())));
+        pairs
+    }
+
+    pub(crate) fn each_pair(&self, mut visit: impl FnMut(&str, &str)) {
         if self.keys.is_empty() {
-            vec![(self.source_property.clone(), self.related_key.clone())]
-        } else {
-            self.keys.clone()
+            visit(&self.source_property, &self.related_key);
+            return;
+        }
+        for (source, related) in &self.keys {
+            visit(source, related);
         }
     }
 

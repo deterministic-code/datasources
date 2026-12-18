@@ -151,7 +151,11 @@ export class DefaultWriteEnrichmentStrategy<T> implements IWriteEnrichmentStrate
     if (type !== EnrichmentPropertyType.List && type !== EnrichmentPropertyType.Dictionary) return;
     const writer = childWriter(entry, enrichment.destinationProperty);
     const ready = parents.filter((parent) => !this.skip(parent, enrichment.destinationProperty, mode));
-    const children = ready.flatMap((parent) => this.createStrategy.collectChildren(writer, enrichment, parent));
+    const first = ready[0];
+    const children =
+      first === undefined ? [] : [...this.createStrategy.collectChildren(writer, enrichment, first)];
+    for (let index = 1; index < ready.length; index++)
+      children.push(...this.createStrategy.collectChildren(writer, enrichment, ready[index]!));
     if (children.length === 0) return;
     const bulk = writer as ICRUDRepository<typeof children[number]> & {
       createBulk?: (items: typeof children) => Promise<typeof children>;
