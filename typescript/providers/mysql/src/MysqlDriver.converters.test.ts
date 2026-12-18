@@ -101,6 +101,7 @@ describe("MysqlDriver converters", () => {
       }),
     ).toBe("1");
     expect(MysqlDriver.quote("order")).toBe("`order`");
+    expect(MysqlDriver.quote("order")).toBe(MysqlDriver.quote("order"));
     expect(MysqlDriver.quote("OldName")).toBe("`OldName`");
     expect(MysqlDriver.nativeParam({ name: "payload", type: "payload" })).toBe("JSON");
     expect(MysqlDriver.nativeParam({ name: "id", type: "integer" })).toBe("INT");
@@ -109,6 +110,7 @@ describe("MysqlDriver converters", () => {
     expect(MysqlDriver.utcNow()).toContain("UTC_TIMESTAMP");
     expect(MysqlDriver.parameter("id")).toBe(":id");
     expect(MysqlDriver.placeholders("SELECT $id")).toBe("SELECT :id");
+    expect(MysqlDriver.placeholders("SELECT $id")).toBe(MysqlDriver.placeholders("SELECT $id"));
     expect(applyKeywords("SELECT * FROM order", (word) => word.toUpperCase())).toContain("ORDER");
     expect(applyKeywords("'SELECT' /* SELECT */ -- SELECT\n", (word) => word)).toBe(
       "'SELECT' /* SELECT */ -- SELECT\n",

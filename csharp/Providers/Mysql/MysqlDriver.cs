@@ -30,13 +30,48 @@ public sealed class MysqlDriver : IDriver
 
     internal string QuoteLeft => "`";
     internal string QuoteRight => "`";
+    const int CacheLimit = 256;
+    static readonly object Gate = new();
+    static readonly Dictionary<string, string> Quotes = [];
+    static readonly Queue<string> QuoteOrder = [];
+    static readonly Dictionary<string, string> PlaceholderSql = [];
+    static readonly Queue<string> PlaceholderOrder = [];
     static readonly Regex Snake = new(@"^[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*$", RegexOptions.Compiled);
+    static readonly Regex Named = new(@"\$([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Compiled);
     internal static bool Verbatim(string name) => !Snake.IsMatch(name);
-    internal static string Quote(string name) =>
-        SqlKeywords.Contains(name) || Verbatim(name) ? $"`{name}`" : name;
+    internal static string Quote(string name)
+    {
+        lock (Gate)
+        {
+            if (Quotes.TryGetValue(name, out var hit)) return hit;
+        }
+        var quoted = SqlKeywords.Contains(name) || Verbatim(name) ? $"`{name}`" : name;
+        lock (Gate)
+        {
+            if (Quotes.TryGetValue(name, out var hit)) return hit;
+            Quotes[name] = quoted;
+            QuoteOrder.Enqueue(name);
+            if (QuoteOrder.Count > CacheLimit) Quotes.Remove(QuoteOrder.Dequeue());
+        }
+        return quoted;
+    }
     internal static string Parameter(string name) => $"@{name}";
-    internal static string Placeholders(string sql) =>
-        Regex.Replace(sql, @"\$([A-Za-z_][A-Za-z0-9_]*)", "@$1");
+    internal static string Placeholders(string sql)
+    {
+        lock (Gate)
+        {
+            if (PlaceholderSql.TryGetValue(sql, out var hit)) return hit;
+        }
+        var rewritten = Named.Replace(sql, "@$1");
+        lock (Gate)
+        {
+            if (PlaceholderSql.TryGetValue(sql, out var hit)) return hit;
+            PlaceholderSql[sql] = rewritten;
+            PlaceholderOrder.Enqueue(sql);
+            if (PlaceholderOrder.Count > CacheLimit) PlaceholderSql.Remove(PlaceholderOrder.Dequeue());
+        }
+        return rewritten;
+    }
     internal static string NativeType(Column column) =>
         column.Field is { } field
             ? Types.Convert(field)

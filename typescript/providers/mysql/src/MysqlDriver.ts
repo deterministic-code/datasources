@@ -61,14 +61,33 @@ const defaults = new DefaultValueConverter({
   quoteReverse: /^(?:\('(.*)'\)|'(.*)')$/,
 });
 
+const CACHE_LIMIT = 256;
+const quotes = new Map<string, string>();
+const placeholders = new Map<string, string>();
+const NAMED = /\$([A-Za-z_][A-Za-z0-9_]*)/g;
+
+const intern = (cache: Map<string, string>, key: string, value: string): string => {
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
+  cache.set(key, value);
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+  return value;
+};
+
 export class MysqlDriver implements IDriver {
   static readonly procedurePayloadType = "JSON";
   static applyKeywords = applyKeywords;
-  static quote = (name: string): string =>
-    isKeyword(name) || isVerbatim(name) ? `\`${name}\`` : name;
+  static quote = (name: string): string => {
+    const hit = quotes.get(name);
+    if (hit !== undefined) return hit;
+    return intern(quotes, name, isKeyword(name) || isVerbatim(name) ? `\`${name}\`` : name);
+  };
   static parameter = (name: string): string => `:${name}`;
-  static placeholders = (sql: string): string =>
-    sql.replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, ":$1");
+  static placeholders = (sql: string): string => {
+    const hit = placeholders.get(sql);
+    if (hit !== undefined) return hit;
+    return intern(placeholders, sql, sql.replace(NAMED, ":$1"));
+  };
   static nativeType = (column: Column): string =>
     column.field ? types.convertField(column.field) : columnTypes[column.type] ?? column.type;
   static nativeDefault = (column: Column): string =>

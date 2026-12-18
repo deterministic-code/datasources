@@ -1,7 +1,35 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 pub struct PathParts {
     pub owner: String,
     pub last: String,
     pub root: bool,
+}
+
+const CACHE_LIMIT: usize = 256;
+
+fn aliases_cache() -> &'static Mutex<HashMap<String, Vec<Option<String>>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<Option<String>>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn alias_key(table: &str, fields: &[String], aliases: &[Option<String>]) -> String {
+    let mut key = String::with_capacity(table.len() + fields.len() * 16);
+    key.push_str(table);
+    key.push('\0');
+    for field in fields {
+        key.push_str(field);
+        key.push('\0');
+    }
+    key.push('\0');
+    for alias in aliases {
+        if let Some(name) = alias {
+            key.push_str(name);
+        }
+        key.push('\0');
+    }
+    key
 }
 
 pub fn select_field_aliases(
@@ -9,6 +37,12 @@ pub fn select_field_aliases(
     fields: &[String],
     aliases: &[Option<String>],
 ) -> Vec<Option<String>> {
+    let key = alias_key(table, fields, aliases);
+    if let Ok(cache) = aliases_cache().lock() {
+        if let Some(hit) = cache.get(&key) {
+            return hit.clone();
+        }
+    }
     let mut result: Vec<Option<String>> = vec![None; fields.len()];
     let mut used = std::collections::HashSet::new();
     for (index, alias) in aliases.iter().enumerate().take(fields.len()) {
@@ -41,6 +75,14 @@ pub fn select_field_aliases(
                 }
             }
         }
+    }
+    if let Ok(mut cache) = aliases_cache().lock() {
+        if cache.len() >= CACHE_LIMIT {
+            if let Some(drop) = cache.keys().next().cloned() {
+                cache.remove(&drop);
+            }
+        }
+        cache.insert(key, result.clone());
     }
     result
 }
@@ -94,4 +136,19 @@ pub fn segments(name: &str) -> Vec<&str> {
     }
     parts.push(&name[start..]);
     parts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caches_equal_aliases() {
+        let fields = ["Contact.Id".to_string(), "Address.Id".to_string()];
+        let first = select_field_aliases("Contact", &fields, &[]);
+        let second = select_field_aliases("Contact", &fields, &[]);
+        assert_eq!(first, second);
+        assert_eq!(first[0].as_deref(), Some("Id"));
+        assert_eq!(first[1].as_deref(), Some("AddressId"));
+    }
 }

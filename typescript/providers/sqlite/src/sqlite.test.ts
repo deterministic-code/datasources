@@ -226,10 +226,17 @@ describe("SqliteCommand", () => {
       rowsAffected: 2,
       parameters: [{ name: "id", value: 1 }],
     });
+    expect(await command.execute("DELETE FROM items", [{ name: "id", value: 2 }])).toEqual({
+      result: null,
+      rowsAffected: 2,
+      parameters: [{ name: "id", value: 2 }],
+    });
     expect(await command.executeNative(new Native("SELECT $missing"))).toEqual({
       result: null,
       rowsAffected: 2,
     });
+    for (let i = 0; i < 257; i++)
+      await command.executeNative(new Native(`SELECT $p${i}`));
     expect(await command.executeNative(new Native(""))).toEqual({ result: null, rowsAffected: 0 });
     db.rows = [{ abs: 3 }];
     const x = { name: "x", value: -3 };

@@ -3,7 +3,7 @@ use crate::default_value_options::DefaultValueOptions;
 use crate::type_map::TypeMap;
 use datasources::{Result, SpecField};
 use regex::Regex;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 pub const QUOTE_LEFT: &str = "`";
@@ -97,8 +97,12 @@ static SNAKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*$").expect("snake")
 });
 
+static KEYWORD_SET: LazyLock<HashSet<String>> = LazyLock::new(|| {
+    KEYWORDS.iter().map(|word| word.to_ascii_uppercase()).collect()
+});
+
 pub fn is_keyword(name: &str) -> bool {
-    KEYWORDS.iter().any(|word| word.eq_ignore_ascii_case(name))
+    KEYWORD_SET.contains(&name.to_ascii_uppercase())
 }
 
 pub fn is_verbatim(name: &str) -> bool {

@@ -290,7 +290,7 @@ impl MysqlStoredProcedureStatementRenderer {
             json_columns(statement.columns()),
         );
         let body = if statement.returns_ids() {
-            format!("{insert}\n  GET DIAGNOSTICS @n = ROW_COUNT;\n  SET @first = LAST_INSERT_ID();\n  SET ids = JSON_ARRAY();\n  SET @i = 0;\n  WHILE @i < @n DO\n    SET ids = JSON_ARRAY_APPEND(ids, '$', @first + @i);\n    SET @i = @i + 1;\n  END WHILE;")
+            format!("{insert}\n  GET DIAGNOSTICS @n = ROW_COUNT;\n  SET @first = LAST_INSERT_ID();\n  SET ids = IFNULL((\n    SELECT JSON_ARRAYAGG(@first + n.ord - 1)\n    FROM JSON_TABLE(\n      CONCAT('[', REPEAT('null,', GREATEST(@n, 1) - 1), 'null]'),\n      '$[*]' COLUMNS (ord FOR ORDINALITY)\n    ) AS n\n    WHERE @n > 0 AND n.ord <= @n\n  ), JSON_ARRAY());")
         } else {
             insert
         };

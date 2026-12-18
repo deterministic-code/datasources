@@ -236,7 +236,12 @@ public class ReadonlyRepository<T> : IReadonlyRepository<T>, IEnriched<T>, IEnri
     private ISelectStatement CompileStatement(IWhere where) =>
         readonlyStatements is { } sql ? sql.Select(where) : new SelectStatement(new() { Where = where });
 
-    private static Row ColumnToPropertyName(Row row, StatementMappers mappers) =>
-        new(row.Select(pair => KeyValuePair.Create(mappers.Property(pair.Key), pair.Value)));
+    private static Row ColumnToPropertyName(Row row, StatementMappers mappers)
+    {
+        foreach (var (key, _) in row)
+            if (mappers.Property(key) != key)
+                return new(row.Select(pair => KeyValuePair.Create(mappers.Property(pair.Key), pair.Value)));
+        return row;
+    }
 
 }

@@ -20,7 +20,6 @@ use crate::{
     DefaultStatementTextRenderer, Expression, Literal, Operator, Statement, Where,
 };
 use async_trait::async_trait;
-use std::collections::HashSet;
 use std::sync::{Arc, OnceLock, Weak};
 
 const PARAMETER_BUDGET: usize = 8000;
@@ -131,7 +130,7 @@ impl BatchCommandIBulkWriteStrategy {
             Some(map) => columns.iter().map(|name| map.map(name.clone())).collect(),
             None => Vec::new(),
         };
-        let mut pairs: Vec<_> = record
+        let pairs: Vec<_> = record
             .iter()
             .filter(|(key, value)| {
                 include(key, value)
@@ -142,7 +141,6 @@ impl BatchCommandIBulkWriteStrategy {
             })
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        pairs.sort_by(|left, right| left.0.cmp(&right.0));
         pairs
             .into_iter()
             .map(|(name, value)| Ok(Parameter::new(name.clone(), self.cell(&name, &value, true)?)))
@@ -322,6 +320,37 @@ impl BatchCommandIBulkWriteStrategy {
         Ok(Response::new(Value::Null, rows_affected, None))
     }
 
+    fn columns_of(&self, first: &[Parameter]) -> Result<Vec<String>> {
+        let mut present: Vec<String> = first.iter().map(|field| field.name.clone()).collect();
+        present.sort();
+        present.dedup();
+        let schema = self.statements()?.read_columns();
+        if schema.is_empty() {
+            return Ok(present);
+        }
+        let map = self.options()?.property_mappings.clone();
+        let sql = |name: &str| match &map {
+            Some(mapper) => mapper.map(name.to_string()),
+            None => name.to_string(),
+        };
+        let mut ordered = Vec::new();
+        for name in schema {
+            let column = sql(name);
+            if present.iter().any(|field| field == &column) && !ordered.iter().any(|seen| seen == &column) {
+                ordered.push(column);
+            }
+        }
+        if ordered.is_empty() {
+            return Ok(present);
+        }
+        let leftover: Vec<String> = present
+            .into_iter()
+            .filter(|name| !ordered.iter().any(|column| column == name))
+            .collect();
+        ordered.extend(leftover);
+        Ok(ordered)
+    }
+
     async fn write_creates(&self, items: &mut [Row]) -> Result<Response> {
         if items.is_empty() {
             return Ok(Response::new(Value::Null, 0, None));
@@ -330,7 +359,7 @@ impl BatchCommandIBulkWriteStrategy {
         for item in items.iter() {
             rows.push(self.mapped_insert(item).await?);
         }
-        let columns = columns(rows.iter().map(|row| row.fields.iter()));
+        let columns = self.columns_of(&rows[0].fields)?;
         let table = rows[0].table.clone();
         let ids = self.ids()?.to_vec();
         let needs_id = ids.len() == 1 && !columns.iter().any(|column| column == &ids[0]);
@@ -388,8 +417,8 @@ impl BatchCommandIBulkWriteStrategy {
             .iter()
             .map(|item| self.mapped_update(item))
             .collect::<Result<Vec<_>>>()?;
-        let set = columns(rows.iter().map(|row| row.fields.iter()));
-        let ids = columns(rows.iter().map(|row| row.ids.iter()));
+        let set = self.columns_of(&rows[0].fields)?;
+        let ids = self.columns_of(&rows[0].ids)?;
         let table = rows[0].table.clone();
         self.chunked(&rows, set.len() + ids.len(), |chunk| {
             let table = table.clone();
@@ -419,7 +448,7 @@ impl BatchCommandIBulkWriteStrategy {
             .iter()
             .map(|item| self.mapped_delete(item))
             .collect::<Result<Vec<_>>>()?;
-        let ids = columns(rows.iter().map(|row| row.ids.iter()));
+        let ids = self.columns_of(&rows[0].ids)?;
         let table = rows[0].table.clone();
         self.chunked(&rows, ids.len(), |chunk| {
             let table = table.clone();
@@ -516,14 +545,4 @@ fn and_all(parts: Vec<Expression>) -> Expression {
         })
 }
 
-fn columns<'a>(rows: impl IntoIterator<Item = impl IntoIterator<Item = &'a Parameter>>) -> Vec<String> {
-    let mut seen = HashSet::new();
-    let mut columns = Vec::new();
-    for field in rows.into_iter().flatten() {
-        if seen.insert(field.name.clone()) {
-            columns.push(field.name.clone());
-        }
-    }
-    columns
-}
 

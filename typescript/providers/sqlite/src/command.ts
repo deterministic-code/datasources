@@ -31,13 +31,26 @@ const bound = (parameters?: Parameter[]): Record<string, Scalar> => {
   ) as Record<string, Scalar>;
 };
 
-const toSqlite = (sql: string, params: Record<string, Scalar>): { text: string; values: Scalar[] } => {
-  const values: Scalar[] = [];
+const CACHE_LIMIT = 256;
+const positional = new Map<string, { text: string; names: string[] }>();
+
+const rewritePositional = (sql: string): { text: string; names: string[] } => {
+  const hit = positional.get(sql);
+  if (hit) return hit;
+  const names: string[] = [];
   const text = sql.replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_match, name: string) => {
-    values.push(params[name] ?? null);
+    names.push(name);
     return "?";
   });
-  return { text, values };
+  const layout = { text, names };
+  positional.set(sql, layout);
+  if (positional.size > CACHE_LIMIT) positional.delete(positional.keys().next().value!);
+  return layout;
+};
+
+const toSqlite = (sql: string, params: Record<string, Scalar>): { text: string; values: Scalar[] } => {
+  const { text, names } = rewritePositional(sql);
+  return { text, values: names.map((name) => params[name] ?? null) };
 };
 
 export class SqliteCommand extends CommandMiddlewareHost implements ICommand {

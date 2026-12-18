@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
 
@@ -144,9 +145,12 @@ public sealed class MetaDataRowTypeConverter<T> : TypeConverter<T, Row> where T 
             || type.IsValueType && !typeof(IEnumerable).IsAssignableFrom(type);
     }
 
+    static readonly ConcurrentDictionary<(Type Type, string Name), PropertyInfo?> Properties = [];
+
     static PropertyInfo? PropertyOf(Type type, string name) =>
-        type.GetProperty(name)
-        ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+        Properties.GetOrAdd((type, name), static key =>
+            key.Type.GetProperty(key.Name)
+            ?? key.Type.GetProperty(key.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase));
 
     static PropertyInfo[] Props(Type type) =>
         typeof(IDictionary).IsAssignableFrom(type)

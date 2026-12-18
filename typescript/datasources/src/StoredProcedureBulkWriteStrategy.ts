@@ -64,10 +64,14 @@ export class StoredProcedureBulkWriteStrategy<T extends object> implements IBulk
   repo!: CRUDRepository<T>;
   command!: ICommand;
   options!: CRUDRepositoryOptions<T>;
+  private readColumns: readonly string[] = [];
+  private physicalNames: Record<string, string> = {};
 
   attach = (command: ICommand, options: CRUDRepositoryOptions<T>): void => {
     this.command = command;
     this.options = options;
+    this.readColumns = repositoryParts(command.connection, options).statements.readColumns;
+    this.physicalNames = Object.fromEntries(this.readColumns.map((name) => [name, this.column(name)]));
   };
 
   constructor(
@@ -105,13 +109,13 @@ export class StoredProcedureBulkWriteStrategy<T extends object> implements IBulk
 
   private rowOf = (item: T, create = false): Cells => {
     const stored = this.reverse(item);
-    const statements = repositoryParts(this.command.connection, this.options).statements;
+    const byName: Cells = { ...stored };
+    for (const [key, value] of Object.entries(stored)) byName[this.column(key)] = value;
     const row: Cells = {};
-    for (const name of statements.readColumns) {
-      const physical = this.column(name);
+    for (const name of this.readColumns) {
+      const physical = this.physicalNames[name] ?? this.column(name);
       if (create && this.identity(name) && !assigned(stored[name] ?? stored[this.ids()[0]!])) continue;
-      const match = Object.entries(stored).find(([key]) => key === name || this.column(key) === physical);
-      row[physical] = match?.[1] ?? null;
+      row[physical] = byName[name] ?? byName[physical] ?? null;
     }
     return row;
   };

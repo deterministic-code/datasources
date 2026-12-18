@@ -10,7 +10,7 @@ use datasources::{
 };
 use rusqlite::types::{ToSql, ValueRef};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 struct SqliteExecuteResult {
     rows_affected: i64,
@@ -352,8 +352,20 @@ fn execute_sql_on(
     })
 }
 
-fn to_sqlite(sql: &str, params: &HashMap<String, Value>) -> (String, Vec<rusqlite::types::Value>) {
-    let mut values = Vec::new();
+const CACHE_LIMIT: usize = 256;
+
+fn positional() -> &'static Mutex<HashMap<String, (String, Vec<String>)>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, (String, Vec<String>)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn rewrite_positional(sql: &str) -> (String, Vec<String>) {
+    if let Ok(cache) = positional().lock() {
+        if let Some(hit) = cache.get(sql) {
+            return hit.clone();
+        }
+    }
+    let mut names = Vec::<String>::new();
     let mut out = String::with_capacity(sql.len());
     let chars: Vec<char> = sql.chars().collect();
     let mut i = 0;
@@ -367,19 +379,38 @@ fn to_sqlite(sql: &str, params: &HashMap<String, Value>) -> (String, Vec<rusqlit
             while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
                 i += 1;
             }
-            let name: String = chars[start..i].iter().collect();
-            values.push(to_sql(
-                params
-                    .get(&name)
-                    .or_else(|| params.get(&format!("${name}")))
-                    .unwrap_or(&Value::Null),
-            ));
+            names.push(chars[start..i].iter().collect());
             out.push('?');
             continue;
         }
         out.push(chars[i]);
         i += 1;
     }
+    let layout = (out, names);
+    if let Ok(mut cache) = positional().lock() {
+        if cache.len() >= CACHE_LIMIT {
+            if let Some(key) = cache.keys().next().cloned() {
+                cache.remove(&key);
+            }
+        }
+        cache.insert(sql.to_string(), layout.clone());
+    }
+    layout
+}
+
+fn to_sqlite(sql: &str, params: &HashMap<String, Value>) -> (String, Vec<rusqlite::types::Value>) {
+    let (out, names) = rewrite_positional(sql);
+    let values = names
+        .iter()
+        .map(|name| {
+            to_sql(
+                params
+                    .get(name)
+                    .or_else(|| params.get(&format!("${name}")))
+                    .unwrap_or(&Value::Null),
+            )
+        })
+        .collect();
     (out, values)
 }
 

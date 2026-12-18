@@ -46,16 +46,14 @@ public sealed class FlatToNestedMapper : IFlatToNestedMapper
 
     Dictionary<string, MappedValue> MapRow(Row value)
     {
-        var dest = new Dictionary<string, MappedValue>();
+        var dest = new Dictionary<string, MappedValue>(scalars.Count + groups.Count + dictionaries.Count);
         foreach (var (name, column) in scalars)
             dest[name] = new MappedValue.Cell(Cell(value, column));
         foreach (var (name, group) in groups)
             dest[name] = new MappedValue.Many(
                 CellKey(Cell(value, group.Key)) is null
                     ? []
-                    : [group.Fields.ToDictionary(
-                        pair => pair.Key,
-                        pair => (MappedValue)new MappedValue.Cell(Cell(value, pair.Value)))]);
+                    : [Child(value, group)]);
         foreach (var (name, dict) in dictionaries)
             dest[name] = new MappedValue.Map(
                 CellKey(Cell(value, dict.Key)) is not { } key
@@ -64,11 +62,20 @@ public sealed class FlatToNestedMapper : IFlatToNestedMapper
         return dest;
     }
 
+    Dictionary<string, MappedValue> Child(Row value, GroupPlan group)
+    {
+        var child = new Dictionary<string, MappedValue>(group.Fields.Count);
+        foreach (var (field, column) in group.Fields)
+            child[field] = new MappedValue.Cell(Cell(value, column));
+        return child;
+    }
+
     IReadOnlyList<Dictionary<string, MappedValue>> Collapse(
         IEnumerable<Dictionary<string, MappedValue>> rows)
     {
-        var byParent = new Dictionary<string, Dictionary<string, MappedValue>>();
-        var seen = new HashSet<string>();
+        var capacity = rows is IReadOnlyCollection<Dictionary<string, MappedValue>> listed ? listed.Count : 0;
+        var byParent = new Dictionary<string, Dictionary<string, MappedValue>>(capacity);
+        var seen = new HashSet<string>(capacity);
         foreach (var item in rows)
         {
             var parent = MappedKey(item, parentDest);

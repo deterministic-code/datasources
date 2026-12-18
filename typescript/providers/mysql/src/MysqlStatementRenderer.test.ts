@@ -351,9 +351,10 @@ describe("MysqlStatementRenderer", () => {
       ),
     ).toContain("IN name INT");
     const payload = { name: "payload", type: "JSON" };
-    expect(
-      renderer.render(new CreateBulkCreateStoredProcedureStatement("BulkCreateUsers", "users", [payload], payload, "id", "INT")),
-    ).toContain("JSON_TABLE");
+    const bulkCreate = renderer.render(new CreateBulkCreateStoredProcedureStatement("BulkCreateUsers", "users", [payload], payload, "id", "INT"));
+    expect(bulkCreate).toContain("JSON_TABLE");
+    expect(bulkCreate).toContain("JSON_ARRAYAGG");
+    expect(bulkCreate).not.toContain("WHILE");
     const binary = renderer.render(new CreateBulkCreateStoredProcedureStatement(
       "bulk_create_user",
       "users",

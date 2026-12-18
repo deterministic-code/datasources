@@ -5,18 +5,24 @@ namespace Datasources;
 
 public sealed class MappedValueMapper<T> : IMapper<Dictionary<string, MappedValue>, T> where T : new()
 {
-    public T Map(Dictionary<string, MappedValue> value) => Item<T>(value);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, object> Objects = [];
+    readonly MetaDataRowTypeConverter<T> objects = Converter<T>();
+
+    public T Map(Dictionary<string, MappedValue> value) => Item(value, objects);
 
     public Dictionary<string, MappedValue> ReverseMap(T value) =>
         throw new InvalidOperationException();
 
-    static TItem Item<TItem>(Dictionary<string, MappedValue> value) where TItem : new()
+    static MetaDataRowTypeConverter<TItem> Converter<TItem>() where TItem : new() =>
+        (MetaDataRowTypeConverter<TItem>)Objects.GetOrAdd(typeof(TItem), static _ => new MetaDataRowTypeConverter<TItem> { ShouldCoerceId = true });
+
+    static TItem Item<TItem>(Dictionary<string, MappedValue> value, MetaDataRowTypeConverter<TItem> objects) where TItem : new()
     {
         var row = new Row();
         foreach (var (key, mapped) in value)
             if (mapped is MappedValue.Cell(var cell))
                 row[key] = cell;
-        var item = new MetaDataRowTypeConverter<TItem> { ShouldCoerceId = true }.Convert(row);
+        var item = objects.Convert(row);
         foreach (var (key, mapped) in value)
             if (mapped is MappedValue.Many(var items)
                 && PropertyOf(typeof(TItem), key) is { CanWrite: true } list
@@ -48,8 +54,11 @@ public sealed class MappedValueMapper<T> : IMapper<Dictionary<string, MappedValu
             .MakeGenericMethod(element)
             .Invoke(null, [items])!;
 
-    static List<TChild> List<TChild>(List<Dictionary<string, MappedValue>> items) where TChild : new() =>
-        items.Select(Item<TChild>).ToList();
+    static List<TChild> List<TChild>(List<Dictionary<string, MappedValue>> items) where TChild : new()
+    {
+        var objects = Converter<TChild>();
+        return [.. items.Select(item => Item(item, objects))];
+    }
 
     static Type? Element(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)

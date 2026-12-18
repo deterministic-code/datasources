@@ -309,8 +309,12 @@ export class ReadonlyRepository<T> implements IReadonlyRepository<T>, IEnriched<
     return entries.some((entry) => entry.selected(options?.enrich));
   };
 
-  private columnToPropertyName = (row: Cells, mappers: StatementMappers): Cells =>
-    Object.fromEntries(Object.entries(row).map(([key, value]) => [mappers.property(key), value]));
+  private columnToPropertyName = (row: Cells, mappers: StatementMappers): Cells => {
+    for (const key of Object.keys(row))
+      if (mappers.property(key) !== key)
+        return Object.fromEntries(Object.entries(row).map(([name, value]) => [mappers.property(name), value]));
+    return row;
+  };
 
   private readQuery = (
     query: ISelectStatement | IWhere | undefined,

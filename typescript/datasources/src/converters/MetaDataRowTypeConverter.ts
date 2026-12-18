@@ -15,6 +15,22 @@ const scalarId = (value: Value | object | undefined, names: readonly string[]): 
   return undefined;
 };
 
+const asNumber = (value: Value): Value => {
+  if (value === "") return value;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : value;
+};
+
+const asBoolean: Record<string, (value: Value) => Value> = {
+  number: (value) => (value as number) !== 0,
+  string: (value) => (value === "true" ? true : value === "false" ? false : value),
+};
+
+const coerceCell: Record<string, Record<string, (value: Value) => Value>> = {
+  boolean: asBoolean,
+  number: { string: asNumber },
+};
+
 export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells> {
   fields: Record<string, TypeConverter<Value, Value>>;
   references = new Set<string>();
@@ -27,15 +43,10 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
   }
 
   convert = (row: Cells, type?: Constructable<T>): T => {
-    const sample = type ? (new type() as Record<string, unknown>) : {};
-    const blank = type ? new type() : {};
-    const cells = Object.fromEntries(
-      Object.entries(row).filter(([key]) => !this.references.has(key)),
-    );
-    const dest = Object.assign(blank, cells) as T;
+    const dest = (type ? new type() : {}) as T;
     const record = dest as Record<string, Value | object>;
     for (const [key, value] of Object.entries(row)) {
-      if (this.references.has(key)) {
+      if (this.references.size > 0 && this.references.has(key)) {
         const current = record[key];
         const target = current !== null && typeof current === "object" && !Array.isArray(current)
           ? current as Record<string, Value>
@@ -46,15 +57,12 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
         continue;
       }
       const converter = this.fields[key];
-      if (converter) record[key] = converter.convert(value);
-      else if (typeof sample[key] === "boolean" && typeof value === "number")
-        record[key] = value !== 0;
-      else if (typeof sample[key] === "boolean" && value === "true") record[key] = true;
-      else if (typeof sample[key] === "boolean" && value === "false") record[key] = false;
-      else if (typeof sample[key] === "number" && typeof value === "string" && value !== "") {
-        const number = Number(value);
-        if (Number.isFinite(number)) record[key] = number;
+      if (converter) {
+        record[key] = converter.convert(value);
+        continue;
       }
+      const coerce = coerceCell[typeof record[key]]?.[typeof value];
+      record[key] = coerce ? coerce(value) : value;
     }
     return dest;
   };

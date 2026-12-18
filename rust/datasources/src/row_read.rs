@@ -276,14 +276,9 @@ impl RowRead {
                 })
                 .collect());
         }
-        let objects = self.objects(options);
-        let rows = self.rows(options);
         let mut pairs = Vec::new();
         for renamed in sources {
-            let item = match rows {
-                Some(converter) => objects.convert(&converter.convert(&renamed)?)?,
-                None => objects.convert(&renamed)?,
-            };
+            let item = self.convert_renamed(renamed.clone(), options)?;
             pairs.push((item, Some(renamed)));
         }
         Ok(pairs)

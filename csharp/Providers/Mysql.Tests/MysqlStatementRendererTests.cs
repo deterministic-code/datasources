@@ -202,6 +202,25 @@ public class MysqlStatementRendererTests
             MysqlIdentifier.Fit("GAME_JOURNEY_SETTINGS_GAME_JOURNEY_SETTING_CATEGORY_TYPE_ID_INDEX"));
     }
 
+    [Fact]
+    public void BulkCreateIdsUseJsonArrayAgg()
+    {
+        var payload = new RoutineParameter("payload", "payload");
+        var sql = Renderer.Render(new CreateBulkCreateStoredProcedureStatement(
+            "BulkCreateUsers", "users", [payload], payload, "id", "INT"));
+        Assert.Contains("JSON_ARRAYAGG", sql);
+        Assert.DoesNotContain("WHILE", sql);
+    }
+
+    [Fact]
+    public void QuoteInternsKeywords()
+    {
+        Assert.Equal("`order`", MysqlDriver.Quote("order"));
+        Assert.Same(MysqlDriver.Quote("order"), MysqlDriver.Quote("order"));
+        Assert.Equal("SELECT @id", MysqlDriver.Placeholders("SELECT $id"));
+        Assert.Same(MysqlDriver.Placeholders("SELECT $id"), MysqlDriver.Placeholders("SELECT $id"));
+    }
+
     static void Same(string sql, string name)
     {
         var fitted = MysqlIdentifier.Fit(name);

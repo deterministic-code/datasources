@@ -436,6 +436,23 @@ public class SqliteCommandIntegrationTests
     }
 
     [Fact]
+    public async Task ExecuteRepeatsTheSameSql()
+    {
+        var ds = Datasource.Default;
+        var command = await ds.CreateCommand();
+        await SchemaSpec.Apply(command.Connection, "items");
+        var first = await command.Execute(Native.N("INSERT INTO items (id, name) VALUES (1, 'ada')"));
+        var second = await command.Execute(Native.N("INSERT INTO items (id, name) VALUES (2, 'bea')"));
+        Assert.Equal(1, first.RowsAffected);
+        Assert.Equal(1, second.RowsAffected);
+        await using var reader = await command.ExecuteReader(Native.N("SELECT id, name FROM items ORDER BY id"));
+        var rows = await reader.Read().ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(new Value.Text("ada"), rows[0]["name"]);
+        Assert.Equal(new Value.Text("bea"), rows[1]["name"]);
+    }
+
+    [Fact]
     public async Task SharedSpecs()
     {
         var dialect = SqlSpec.Dialect.Load("sqlite", static statement =>

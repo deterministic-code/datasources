@@ -91,16 +91,16 @@ impl TypeConverter<Row, Row> for MetaDataRowTypeConverter<Row> {
     }
 
     fn reverse_convert(&self, to: &Row) -> Result<Row> {
-        to.iter()
-            .map(|(key, value)| {
-                let key = if self.references.iter().any(|name| name == key) {
-                    Mapper::map(self.reference_columns.as_ref(), key.clone())
-                } else {
-                    key.clone()
-                };
-                Ok((key.clone(), self.converted(&key, value.clone(), true)?))
-            })
-            .collect()
+        let mut row = Row::with_capacity(to.len());
+        for (key, value) in to.iter() {
+            let key = if self.references.iter().any(|name| name == key) {
+                Mapper::map(self.reference_columns.as_ref(), key.clone())
+            } else {
+                key.clone()
+            };
+            row.insert(key.clone(), self.converted(&key, value.clone(), true)?);
+        }
+        Ok(row)
     }
 }
 

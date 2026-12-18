@@ -168,7 +168,9 @@ impl Extend<(String, Value)> for Row {
 
 impl FromIterator<(String, Value)> for Row {
     fn from_iter<T: IntoIterator<Item = (String, Value)>>(iter: T) -> Self {
-        let mut row = Self::new();
+        let iter = iter.into_iter();
+        let (lower, _) = iter.size_hint();
+        let mut row = Self::with_capacity(lower);
         row.extend(iter);
         row
     }

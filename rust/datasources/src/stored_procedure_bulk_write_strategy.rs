@@ -17,7 +17,7 @@ use async_trait::async_trait;
 use base64::Engine;
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 use uuid::Uuid;
 
@@ -29,6 +29,8 @@ pub struct StoredProcedureBulkWriteStrategy {
     options: OnceLock<CRUDRepositoryOptions>,
     connection: OnceLock<Arc<dyn Connection>>,
     repo: OnceLock<Arc<CRUDRepository>>,
+    read_columns: OnceLock<Vec<String>>,
+    physical_names: OnceLock<HashMap<String, String>>,
 }
 
 impl StoredProcedureBulkWriteStrategy {
@@ -45,6 +47,8 @@ impl StoredProcedureBulkWriteStrategy {
             options: OnceLock::new(),
             connection: OnceLock::new(),
             repo: OnceLock::new(),
+            read_columns: OnceLock::new(),
+            physical_names: OnceLock::new(),
         }
     }
 
@@ -83,23 +87,28 @@ impl StoredProcedureBulkWriteStrategy {
 
     fn row_of(&self, item: &Row, create: bool) -> Result<Row> {
         let stored = self.reverse(item)?;
-        let connection = self
-            .connection
-            .get()
-            .cloned()
-            .ok_or_else(|| DatasourceError::message("Connection required"))?;
-        let built = CRUDRepositoryBuilder::parts(connection, self.options()?.clone())?;
-        let statements = write_statements(&built.statements);
-        let mut row = Row::new();
-        for name in statements.read_columns() {
-            let physical = self.column(name);
-            if create && self.identity(name) && !assigned(stored.get(name).or_else(|| stored.get(self.ids()[0].as_str()))) {
+        let mut by_name = HashMap::<String, Value>::new();
+        for (key, value) in stored.iter() {
+            by_name.insert(key.clone(), value.clone());
+            by_name.insert(self.column(key), value.clone());
+        }
+        let columns = self.read_columns.get().cloned().unwrap_or_default();
+        let physical_names = self.physical_names.get();
+        let mut row = Row::with_capacity(columns.len());
+        for name in columns {
+            let physical = physical_names
+                .and_then(|map| map.get(&name).cloned())
+                .unwrap_or_else(|| self.column(&name));
+            if create
+                && self.identity(&name)
+                && !assigned(stored.get(&name).or_else(|| stored.get(self.ids()[0].as_str())))
+            {
                 continue;
             }
-            let value = stored
-                .iter()
-                .find(|(key, _)| *key == name || self.column(key) == physical)
-                .map(|(_, value)| value.clone())
+            let value = by_name
+                .get(&name)
+                .or_else(|| by_name.get(&physical))
+                .cloned()
                 .unwrap_or(Value::Null);
             row.insert(physical, value);
         }
@@ -172,8 +181,18 @@ impl BulkWriteStrategy for StoredProcedureBulkWriteStrategy {
         connection: Arc<dyn Connection>,
     ) {
         let _ = self.command.set(command);
-        let _ = self.options.set(options);
-        let _ = self.connection.set(connection);
+        let _ = self.options.set(options.clone());
+        let _ = self.connection.set(connection.clone());
+        if let Ok(built) = CRUDRepositoryBuilder::parts(connection, options) {
+            let statements = write_statements(&built.statements);
+            let columns = statements.read_columns().to_vec();
+            let physical = columns
+                .iter()
+                .map(|name| (name.clone(), self.column(name)))
+                .collect();
+            let _ = self.read_columns.set(columns);
+            let _ = self.physical_names.set(physical);
+        }
     }
 
     fn persist_children(&self) -> bool {
