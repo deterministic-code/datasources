@@ -10,7 +10,7 @@ use datasources::{
     TypeConverter, Value,
 };
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 pub struct MysqlDriver;
 
@@ -45,11 +45,13 @@ impl MysqlDriver {
     }
 
     pub fn quote(name: &str) -> String {
-        if sql_generate::is_keyword(name) || sql_generate::is_verbatim(name) {
-            format!("`{name}`")
-        } else {
-            name.to_string()
-        }
+        intern(quotes(), name, || {
+            if sql_generate::is_keyword(name) || sql_generate::is_verbatim(name) {
+                format!("`{name}`")
+            } else {
+                name.to_string()
+            }
+        })
     }
 
     pub fn parameter(name: &str) -> String {
@@ -57,26 +59,7 @@ impl MysqlDriver {
     }
 
     pub fn placeholders(sql: &str) -> String {
-        let chars: Vec<char> = sql.chars().collect();
-        let mut out = String::with_capacity(sql.len());
-        let mut i = 0;
-        while i < chars.len() {
-            if chars[i] == '$'
-                && i + 1 < chars.len()
-                && (chars[i + 1].is_ascii_alphabetic() || chars[i + 1] == '_')
-            {
-                out.push(':');
-                i += 1;
-                while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
-                    out.push(chars[i]);
-                    i += 1;
-                }
-                continue;
-            }
-            out.push(chars[i]);
-            i += 1;
-        }
-        out
+        intern(placeholders(), sql, || rewrite_placeholders(sql))
     }
 
     pub fn native_type(column: &Column) -> String {
@@ -217,10 +200,74 @@ impl Driver for MysqlDriver {
 
 datasources::export_driver!(datasources_mysql_driver, MysqlDriver);
 
+const CACHE_LIMIT: usize = 256;
+
+fn quotes() -> &'static Mutex<HashMap<String, String>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn placeholders() -> &'static Mutex<HashMap<String, String>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn intern(cache: &Mutex<HashMap<String, String>>, key: &str, create: impl FnOnce() -> String) -> String {
+    if let Ok(guard) = cache.lock() {
+        if let Some(hit) = guard.get(key) {
+            return hit.clone();
+        }
+    }
+    let value = create();
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= CACHE_LIMIT {
+            if let Some(old) = guard.keys().next().cloned() {
+                guard.remove(&old);
+            }
+        }
+        guard.insert(key.to_string(), value.clone());
+    }
+    value
+}
+
+fn rewrite_placeholders(sql: &str) -> String {
+    let chars: Vec<char> = sql.chars().collect();
+    let mut out = String::with_capacity(sql.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '$'
+            && i + 1 < chars.len()
+            && (chars[i + 1].is_ascii_alphabetic() || chars[i + 1] == '_')
+        {
+            out.push(':');
+            i += 1;
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                out.push(chars[i]);
+                i += 1;
+            }
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::MysqlDriver;
     use datasources::Driver;
+
+    #[test]
+    fn quote_interns_keywords() {
+        assert_eq!(MysqlDriver::quote("order"), "`order`");
+        assert_eq!(MysqlDriver::quote("order"), MysqlDriver::quote("order"));
+        assert_eq!(MysqlDriver::placeholders("SELECT $id"), "SELECT :id");
+        assert_eq!(
+            MysqlDriver::placeholders("SELECT $id"),
+            MysqlDriver::placeholders("SELECT $id")
+        );
+    }
 
     #[test]
     fn maps_column_types() {

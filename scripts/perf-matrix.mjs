@@ -27,12 +27,6 @@ const profileMode = (() => {
 })();
 const profiles = join(artifacts, "profiles");
 const profileThis = (phase) => profileMode === "1" || profileMode === phase;
-if (profileMode) {
-  if (languages.length !== 1 || providers.length !== 1 || samples.length !== 1 || strategies.length !== 1)
-    throw new Error(
-      "PERF_PROFILE requires one PERF_LANGUAGES, PERF_PROVIDERS, PERF_SAMPLES, and PERF_STRATEGIES value",
-    );
-}
 
 const mysqlUrl = () => process.env.MYSQL_URL || "mysql://ds:ds@127.0.0.1:23306/datasources";
 const postgresUrl = () => process.env.POSTGRES_URL || "postgres://ds:ds@127.0.0.1:25432/datasources";
@@ -170,9 +164,9 @@ const requireProfiler = (language) => {
   }
 };
 
-const wrapProfile = (language, sample, command, phase) => {
+const wrapProfile = (language, sample, provider, strategy, command, phase) => {
   mkdirSync(profiles, { recursive: true });
-  const stem = `${sample}.${language}.${providers[0]}.${strategies[0]}.${phase}`;
+  const stem = `${sample}.${language}.${provider}.${strategy}.${phase}`;
   if (language === "rust") {
     const out = join(profiles, `${stem}.json.gz`);
     return {
@@ -190,8 +184,9 @@ const wrapProfile = (language, sample, command, phase) => {
     command: [
       "dotnet-trace",
       "collect",
+      "--show-child-io",
       "--profile",
-      "cpu-sampling",
+      "dotnet-sampled-thread-time",
       "--format",
       "speedscope",
       "--output",
@@ -265,10 +260,10 @@ const run = (sample, language, provider, strategy, url, phase = "write") => {
       ? [process.execPath, "--import", "tsx", "perf.ts"]
       : language === "rust"
         ? [join(rustTarget(sample), "release", "perf")]
-        : ["dotnet", "run", "-c", "Release", "--no-build", "--project", "Perf.csproj", "-p:CollectCoverage=false"];
+        : ["dotnet", join(csharpCwd(sample), "bin/Release/net10.0/Perf.dll")];
   if (profileThis(phase)) {
     requireProfiler(language);
-    const wrapped = wrapProfile(language, sample, command, phase);
+    const wrapped = wrapProfile(language, sample, provider, strategy, command, phase);
     command = wrapped.command;
     process.stderr.write(`profile ${wrapped.out}\n`);
   }

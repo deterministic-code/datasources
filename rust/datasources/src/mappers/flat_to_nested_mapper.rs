@@ -133,7 +133,7 @@ impl Mapper<Vec<Row>, Vec<MappedRow>> for FlatToNestedMapper {
 
 impl FlatToNestedMapper {
     fn map_row(&self, row: Row) -> MappedRow {
-        let mut dest = MappedRow::new();
+        let mut dest = MappedRow::with_capacity(self.scalars.len() + self.groups.len() + self.dictionaries.len());
         for (name, column) in &self.scalars {
             dest.insert(name.clone(), MappedValue::Cell(Self::cell(&row, column)));
         }
@@ -142,14 +142,7 @@ impl FlatToNestedMapper {
                 name.clone(),
                 MappedValue::Many(match cell_key(row.get(&group.key)) {
                     None => Vec::new(),
-                    Some(_) => vec![{
-                        let mut child = MappedRow::new();
-                        for (field, column) in &group.fields {
-                            child
-                                .insert(field.clone(), MappedValue::Cell(Self::cell(&row, column)));
-                        }
-                        child
-                    }],
+                    Some(_) => vec![self.child(&row, group)],
                 }),
             );
         }
@@ -165,10 +158,18 @@ impl FlatToNestedMapper {
         dest
     }
 
+    fn child(&self, row: &Row, group: &GroupPlan) -> MappedRow {
+        let mut child = MappedRow::with_capacity(group.fields.len());
+        for (field, column) in &group.fields {
+            child.insert(field.clone(), MappedValue::Cell(Self::cell(row, column)));
+        }
+        child
+    }
+
     fn collapse(&self, rows: Vec<MappedRow>) -> Vec<MappedRow> {
-        let mut by_parent: HashMap<String, MappedRow> = HashMap::new();
-        let mut order = Vec::new();
-        let mut seen = HashSet::new();
+        let mut by_parent: HashMap<String, MappedRow> = HashMap::with_capacity(rows.len());
+        let mut order = Vec::with_capacity(rows.len());
+        let mut seen = HashSet::with_capacity(rows.len());
         for item in rows {
             let Some(parent) = mapped_cell_key(&item, &self.parent_dest) else {
                 continue;

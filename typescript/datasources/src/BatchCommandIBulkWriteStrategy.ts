@@ -36,17 +36,6 @@ const assigned = (value: Value): boolean =>
 const listed = (list: readonly string[] | undefined, col: string, fallback: boolean): boolean =>
   list === undefined ? fallback : list.includes(col);
 
-const columnsOf = (rows: readonly { name: string }[][]): string[] => {
-  const seen = new Set<string>();
-  const columns: string[] = [];
-  for (const row of rows)
-    for (const field of row)
-      if (!seen.has(field.name)) {
-        seen.add(field.name);
-        columns.push(field.name);
-      }
-  return columns;
-};
 
 type Inserted = { table: string; fields: Parameter[] };
 type Updated = { table: string; fields: Parameter[]; ids: Parameter[] };
@@ -89,7 +78,7 @@ export class BatchCommandIBulkWriteStrategy<T extends object> implements IBulkWr
     if (items.length === 0) return empty();
     const rows = [];
     for (const item of items) rows.push(await this.mappedInsert(item));
-    const columns = columnsOf(rows.map((row) => row.fields));
+    const columns = this.columnsOf(rows[0]!.fields);
     const needsId = this.ids.length === 1 && !columns.includes(this.ids[0]!);
     const size = Math.min(maxRows, Math.max(1, Math.floor(budget / Math.max(1, columns.length))));
     let rowsAffected = 0;
@@ -121,8 +110,8 @@ export class BatchCommandIBulkWriteStrategy<T extends object> implements IBulkWr
   private writeUpdates = async (items: T[]): Promise<Response> => {
     if (items.length === 0) return empty();
     const rows = items.map(this.mappedUpdate);
-    const set = columnsOf(rows.map((row) => row.fields));
-    const ids = columnsOf(rows.map((row) => row.ids));
+    const set = this.columnsOf(rows[0]!.fields);
+    const ids = this.columnsOf(rows[0]!.ids);
     return this.chunked(rows, set.length + ids.length, (chunk) => {
       const statement = new BulkUpdateStatement(rows[0]!.table, set, ids, chunk);
       return execute(this.command, statement, statement.parameters);
@@ -132,7 +121,7 @@ export class BatchCommandIBulkWriteStrategy<T extends object> implements IBulkWr
   private writeDeletes = async (items: T[]): Promise<Response> => {
     if (items.length === 0) return empty();
     const rows = items.map(this.mappedDelete);
-    const ids = columnsOf(rows.map((row) => row.ids));
+    const ids = this.columnsOf(rows[0]!.ids);
     return this.chunked(rows, ids.length, (chunk) => {
       const statement = new BulkDeleteStatement(
         rows[0]!.table,
@@ -253,8 +242,21 @@ export class BatchCommandIBulkWriteStrategy<T extends object> implements IBulkWr
         ([key, value]) =>
           include(key) && this.writable(key) && value !== undefined && (!omitNull || value !== null),
       )
-      .sort(([left], [right]) => left.localeCompare(right))
       .map(([name, value]) => ({ name, value: this.cell(name, value, true) as Scalar }));
+
+  private columnsOf = (first: readonly { name: string }[]): string[] => {
+    const present = [...new Set(first.map((field) => field.name))];
+    const schema = this.statements().readColumns;
+    if (schema.length === 0) return [...present].sort((left, right) => left.localeCompare(right));
+    const map = this.options.propertyMappings;
+    const sql = (name: string) => map?.map(name) ?? name;
+    const ordered = [...new Set(schema.map(sql).filter((name) => present.includes(name)))];
+    if (ordered.length === 0) return [...present].sort((left, right) => left.localeCompare(right));
+    return [
+      ...ordered,
+      ...present.filter((name) => !ordered.includes(name)).sort((left, right) => left.localeCompare(right)),
+    ];
+  };
 
   private cell = (property: string, value: Value, fieldsApplied: boolean): Value =>
     fieldsApplied

@@ -226,6 +226,46 @@ public class BulkWriteStrategyTests
         _ = childrenRepo;
     }
 
+    sealed class Setting
+    {
+        public int contactId { get; set; }
+        public string key { get; set; } = "";
+        public string value { get; set; } = "";
+    }
+
+    sealed class Contact
+    {
+        public int? id { get; set; }
+        public List<Setting> settings { get; set; } = [];
+    }
+
+    [Fact]
+    public async Task BatchCreateChildInsertIncludesMappedForeignKey()
+    {
+        var connection = new MockConnection { Provider = "memory" };
+        var command = new MockCommand(connection);
+        connection.Command = command;
+        var settingsRepo = new BulkCRUDRepository<Setting>(
+            connection,
+            new CRUDRepositoryOptions<Setting>
+            {
+                Entity = "contact_settings",
+                PropertyMappings = new DictionaryMapper<string>(new Dictionary<string, string> { ["contactId"] = "contact_id" }),
+                Ids = ["contactId", "key"],
+            },
+            new BatchCommandIBulkWriteStrategy<Setting>());
+        var contactsRepo = new BulkCRUDRepository<Contact>(
+            connection,
+            new CRUDRepositoryOptions<Contact> { Entity = "contacts" },
+            new BatchCommandIBulkWriteStrategy<Contact>());
+        contactsRepo.AddEnriched(new("settings", "id", "contactId", Type: EnrichmentPropertyType.List), settingsRepo);
+        await contactsRepo.Create([new Contact { id = 1, settings = [new Setting { key = "k1", value = "light" }] }]);
+        var insert = Assert.Single(command.ExecuteCalls, call => call.Text.Contains("INSERT INTO contact_settings"));
+        Assert.Contains("contact_id", insert.Text);
+        Assert.Contains("key", insert.Text);
+        Assert.Contains("value", insert.Text);
+    }
+
     [Fact]
     public async Task StoredProcedurePersistsChildrenInOneCall()
     {

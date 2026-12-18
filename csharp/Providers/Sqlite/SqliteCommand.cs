@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.RegularExpressions;
 using Datasources;
 using SqliteCmd = global::Microsoft.Data.Sqlite.SqliteCommand;
 
@@ -6,6 +7,12 @@ namespace Datasources.Sqlite;
 
 internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
 {
+    const int CacheLimit = 256;
+    static readonly object Gate = new();
+    static readonly Dictionary<string, (string Text, string[] Names)> Positional = [];
+    static readonly Queue<string> PositionalOrder = [];
+    static readonly Regex Named = new(@"\$([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Compiled);
+
     readonly StatementTextRenderer statements;
 
     public SqliteCommand(SqliteConnection connection, StatementTextRenderer? statements = null)
@@ -27,7 +34,7 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
                 return ((IReader<Row>)new ArrayReader<Row>([]), (IReadOnlyList<Row>)[]);
             var bound = Helpers.ParametersToRecord(paramsList);
             var index = 0;
-            var current = await Open(parts[0], bound, Schema);
+            var current = Open(parts[0], bound, Schema);
             return await FirstResultReader.Capture(new StreamingReader(
                 async () => await current.Next() ? current.Current : null,
                 async () =>
@@ -35,7 +42,7 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
                     await current.DisposeAsync();
                     index++;
                     if (index >= parts.Count) return false;
-                    current = await Open(parts[index], bound, Schema);
+                    current = Open(parts[index], bound, Schema);
                     return true;
                 },
                 async () => await current.DisposeAsync()));
@@ -58,7 +65,7 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
             if (string.IsNullOrWhiteSpace(query))
                 return (new Response(Value.Null.Instance, 0, paramsList), (IReadOnlyList<Row>)[]);
             Typed.EnsureOpen();
-            var executed = await RunSql(query, paramsList);
+            var executed = RunSql(query, paramsList);
             return (new Response(executed.Result, executed.RowsAffected, executed.Parameters), (IReadOnlyList<Row>)[]);
         });
 
@@ -71,25 +78,25 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
             await Typed.Gate.WaitAsync();
             try
             {
-                var previous = await Scalar("PRAGMA foreign_keys");
-                await Exec("PRAGMA foreign_keys = OFF");
-                await Exec("BEGIN");
+                var previous = Scalar("PRAGMA foreign_keys");
+                Exec("PRAGMA foreign_keys = OFF");
+                Exec("BEGIN");
                 try
                 {
-                    var executed = await ExecuteParts(query, paramsList);
-                    if (!await ForeignKeysOk() || !await IntegrityOk())
+                    var executed = ExecuteParts(query, paramsList);
+                    if (!ForeignKeysOk() || !IntegrityOk())
                         throw new InvalidOperationException("RebuildTableStatement failed integrity checks");
-                    await Exec("COMMIT");
+                    Exec("COMMIT");
                     return (new Response(executed.Result, executed.RowsAffected, executed.Parameters), (IReadOnlyList<Row>)[]);
                 }
                 catch
                 {
-                    try { await Exec("ROLLBACK"); } catch { /* keep the original failure */ }
+                    try { Exec("ROLLBACK"); } catch { /* keep the original failure */ }
                     throw;
                 }
                 finally
                 {
-                    await Exec(previous is "0" ? "PRAGMA foreign_keys = OFF" : "PRAGMA foreign_keys = ON");
+                    Exec(previous is "0" ? "PRAGMA foreign_keys = OFF" : "PRAGMA foreign_keys = ON");
                 }
             }
             finally
@@ -98,12 +105,12 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
             }
         });
 
-    async Task<SqliteExecuteResult> RunSql(string sql, IReadOnlyList<Parameter>? parameters)
+    SqliteExecuteResult RunSql(string sql, IReadOnlyList<Parameter>? parameters)
     {
-        await Typed.Gate.WaitAsync();
+        Typed.Gate.Wait();
         try
         {
-            return await ExecuteParts(sql, parameters);
+            return ExecuteParts(sql, parameters);
         }
         finally
         {
@@ -111,7 +118,7 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
         }
     }
 
-    async Task<SqliteExecuteResult> ExecuteParts(string sql, IReadOnlyList<Parameter>? parameters)
+    SqliteExecuteResult ExecuteParts(string sql, IReadOnlyList<Parameter>? parameters)
     {
         var rows = 0;
         Value result = Value.Null.Instance;
@@ -123,59 +130,59 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
                 if (names.Contains(name.TrimStart('$', '@', ':')))
                     used[name] = value;
             using var command = BindPositional(part, used);
-            await using var reader = await command.ExecuteReaderAsync();
+            using var reader = command.ExecuteReader();
             do
             {
-                if (reader.FieldCount > 0 && await reader.ReadAsync())
+                if (reader.FieldCount > 0 && reader.Read())
                     result = Value.From(reader.IsDBNull(0) ? null : reader.GetValue(0));
-            } while (await reader.NextResultAsync());
+            } while (reader.NextResult());
             rows += Math.Max(reader.RecordsAffected, 0);
         }
         return new SqliteExecuteResult(rows, result, parameters);
     }
 
-    async Task Exec(string sql)
+    void Exec(string sql)
     {
         using var command = Typed.Require().CreateCommand();
         command.CommandText = sql;
-        await command.ExecuteNonQueryAsync();
+        command.ExecuteNonQuery();
     }
 
-    async Task<string> Scalar(string sql)
+    string Scalar(string sql)
     {
         using var command = Typed.Require().CreateCommand();
         command.CommandText = sql;
-        var value = await command.ExecuteScalarAsync();
+        var value = command.ExecuteScalar();
         return value?.ToString() ?? "0";
     }
 
-    async Task<bool> ForeignKeysOk()
+    bool ForeignKeysOk()
     {
         using var command = Typed.Require().CreateCommand();
         command.CommandText = "PRAGMA foreign_key_check";
-        await using var reader = await command.ExecuteReaderAsync();
-        return !await reader.ReadAsync();
+        using var reader = command.ExecuteReader();
+        return !reader.Read();
     }
 
-    async Task<bool> IntegrityOk()
+    bool IntegrityOk()
     {
         using var command = Typed.Require().CreateCommand();
         command.CommandText = "PRAGMA integrity_check";
-        var value = await command.ExecuteScalarAsync();
+        var value = command.ExecuteScalar();
         return string.Equals(value?.ToString(), "ok", StringComparison.OrdinalIgnoreCase);
     }
 
-    async Task<IReader<Row>> Open(string sql, Row parameters, Schema? schema = null)
+    IReader<Row> Open(string sql, Row parameters, Schema? schema = null)
     {
         var command = BindPositional(sql, parameters);
         try
         {
-            var reader = await command.ExecuteReaderAsync();
+            var reader = command.ExecuteReader();
             string[]? names = null;
             return new StreamingReader(
-                async () =>
+                () =>
                 {
-                    if (!await reader.ReadAsync()) return null;
+                    if (!reader.Read()) return Task.FromResult<Row?>(null);
                     names ??= Columns(reader);
                     var row = new Row();
                     for (var i = 0; i < reader.FieldCount; i++)
@@ -183,22 +190,23 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
                         var cell = Value.From(reader.IsDBNull(i) ? null : reader.GetValue(i));
                         row[names[i]] = Converted(schema, names[i], cell);
                     }
-                    return row;
+                    return Task.FromResult<Row?>(row);
                 },
-                async () =>
+                () =>
                 {
                     names = null;
-                    return await reader.NextResultAsync();
+                    return Task.FromResult(reader.NextResult());
                 },
-                async () =>
+                () =>
                 {
-                    await reader.DisposeAsync();
-                    await command.DisposeAsync();
+                    reader.Dispose();
+                    command.Dispose();
+                    return Task.CompletedTask;
                 });
         }
         catch
         {
-            await command.DisposeAsync();
+            command.Dispose();
             throw;
         }
     }
@@ -240,22 +248,41 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
         return command;
     }
 
+    static (string Text, string[] Names) RewritePositional(string sql)
+    {
+        lock (Gate)
+        {
+            if (Positional.TryGetValue(sql, out var hit)) return hit;
+        }
+        var names = new List<string>();
+        var text = Named.Replace(sql, match =>
+        {
+            names.Add(match.Groups[1].Value);
+            return $"$p{names.Count - 1}";
+        });
+        var layout = (text, names.ToArray());
+        lock (Gate)
+        {
+            if (Positional.TryGetValue(sql, out var hit)) return hit;
+            Positional[sql] = layout;
+            PositionalOrder.Enqueue(sql);
+            if (PositionalOrder.Count > CacheLimit) Positional.Remove(PositionalOrder.Dequeue());
+        }
+        return layout;
+    }
+
     SqliteCmd BindPositional(string sql, Row parameters)
     {
-        var values = new List<object?>();
-        var text = System.Text.RegularExpressions.Regex.Replace(sql, @"\$([A-Za-z_][A-Za-z0-9_]*)", match =>
-        {
-            var name = match.Groups[1].Value;
-            var index = values.Count;
-            values.Add(parameters.TryGetValue(name, out var value)
-                ? SqliteRowTypeConverters.Reverse(value).ToObject() ?? DBNull.Value
-                : DBNull.Value);
-            return $"$p{index}";
-        });
+        var (text, names) = RewritePositional(sql);
         var command = Typed.Require().CreateCommand();
         command.CommandText = text;
-        for (var index = 0; index < values.Count; index++)
-            command.Parameters.AddWithValue($"$p{index}", values[index]);
+        for (var index = 0; index < names.Length; index++)
+        {
+            var name = names[index];
+            command.Parameters.AddWithValue($"$p{index}", parameters.TryGetValue(name, out var value)
+                ? SqliteRowTypeConverters.Reverse(value).ToObject() ?? DBNull.Value
+                : DBNull.Value);
+        }
         return command;
     }
 

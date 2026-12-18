@@ -13,9 +13,17 @@ public sealed class StoredProcedureBulkWriteStrategy<T> : IBulkWriteStrategy<T> 
     public CRUDRepository<T> Repo { get; set; } = null!;
     public ICommand Command { get; set; } = null!;
     public CRUDRepositoryOptions<T> Options { get; set; } = null!;
+    IReadOnlyList<string> readColumns = [];
+    Dictionary<string, string> physicalNames = [];
 
-    public void Attach(ICommand command, CRUDRepositoryOptions<T> options) =>
+    public void Attach(ICommand command, CRUDRepositoryOptions<T> options)
+    {
         (Command, Options) = (command, options);
+        var builder = new CRUDRepositoryBuilder<T>();
+        builder.Parts(command.Connection, options);
+        readColumns = builder.CRUDStatements?.ReadColumns ?? [];
+        physicalNames = readColumns.ToDictionary(name => name, Column, StringComparer.Ordinal);
+    }
 
     public StoredProcedureBulkWriteStrategy(string create, string update, string delete) =>
         (this.create, this.update, this.delete) = (create, update, delete);
@@ -49,15 +57,20 @@ public sealed class StoredProcedureBulkWriteStrategy<T> : IBulkWriteStrategy<T> 
     Row RowOf(T item, bool create)
     {
         var stored = Reverse(item);
-        var builder = new CRUDRepositoryBuilder<T>();
-        builder.Parts(Command.Connection, Options);
-        var row = new Row();
-        foreach (var name in builder.CRUDStatements?.ReadColumns ?? [])
+        var byName = new Dictionary<string, Value>(StringComparer.Ordinal);
+        foreach (var (key, value) in stored)
         {
-            var physical = Column(name);
+            byName[key] = value;
+            byName[Column(key)] = value;
+        }
+        var row = new Row();
+        foreach (var name in readColumns)
+        {
+            var physical = physicalNames.TryGetValue(name, out var mapped) ? mapped : Column(name);
             if (create && Identity(name) && !Assigned(stored, name)) continue;
-            var match = stored.FirstOrDefault(pair => pair.Key == name || Column(pair.Key) == physical);
-            row[physical] = match.Key is null ? Value.Null.Instance : match.Value;
+            row[physical] = byName.TryGetValue(name, out var cell) || byName.TryGetValue(physical, out cell)
+                ? cell
+                : Value.Null.Instance;
         }
         return row;
     }

@@ -43,6 +43,7 @@ describe("MetaDataRowTypeConverter", () => {
     expect(converter.convert({ n: "007", code: "007" }, Item)).toMatchObject({ n: 7, code: "007" });
     expect(converter.convert({ n: "+5", code: "+5" }, Item)).toMatchObject({ n: 5, code: "+5" });
     expect(converter.convert({ n: "x" }, Item).n).toBe("x");
+    expect(converter.convert({ n: "" }, Item).n).toBe("");
   });
 
   it("coerces a number to a boolean property", () => {
@@ -54,6 +55,7 @@ describe("MetaDataRowTypeConverter", () => {
     expect(converter.convert({ flag: 0 }, Item).flag).toBe(false);
     expect(converter.convert({ flag: "true" }, Item).flag).toBe(true);
     expect(converter.convert({ flag: "false" }, Item).flag).toBe(false);
+    expect(converter.convert({ flag: "maybe" }, Item).flag).toBe("maybe");
   });
 
   it("keeps a null in a string field", () => {

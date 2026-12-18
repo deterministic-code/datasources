@@ -42,7 +42,7 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
         var rows = new List<(string Table, IReadOnlyList<Parameter> Fields)>(items.Count);
         foreach (var item in items)
             rows.Add(await MappedInsert(item));
-        var columns = Columns(rows.Select(row => row.Fields));
+        var columns = ColumnsOf(rows[0].Fields);
         var needsId = Ids.Count == 1 && !columns.Contains(Ids[0]);
         var size = Math.Min(MaxRows, Math.Max(1, ParameterBudget / Math.Max(1, columns.Count)));
         var affected = 0;
@@ -76,8 +76,8 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
         if (items.Count == 0)
             return Empty();
         var rows = items.Select(MappedUpdate).ToList();
-        var set = Columns(rows.Select(row => row.Fields));
-        var ids = Columns(rows.Select(row => row.Ids));
+        var set = ColumnsOf(rows[0].Fields);
+        var ids = ColumnsOf(rows[0].Ids);
         return await Chunked(rows, set.Count + ids.Count, chunk =>
         {
             var statement = new BulkUpdateStatement(rows[0].Table, set, ids, [.. chunk.Select(row => (row.Fields, row.Ids))]);
@@ -90,7 +90,7 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
         if (items.Count == 0)
             return Empty();
         var rows = items.Select(MappedDelete).ToList();
-        var ids = Columns(rows.Select(row => row.Ids));
+        var ids = ColumnsOf(rows[0].Ids);
         return await Chunked(rows, ids.Count, chunk =>
         {
             var statement = new BulkDeleteStatement(rows[0].Table, ids, [.. chunk.Select(row => row.Ids)]);
@@ -185,7 +185,6 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
 
     IReadOnlyList<Parameter> Fields(Row record, Func<string, bool> include, bool omitNull = true) =>
         [.. record.Where(pair => include(pair.Key) && Writable(pair.Key) && (!omitNull || pair.Value is not Value.Null))
-            .OrderBy(pair => pair.Key)
             .Select(pair => new Parameter(pair.Key, Cell(pair.Key, pair.Value, fieldsApplied: true)))];
 
     bool Writable(string col)
@@ -220,14 +219,18 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
         ).DefaultIfEmpty(new Operator.Equals(new Literal(1), new Literal(1)))
          .Aggregate((left, right) => new Operator.And(left, right)));
 
-    static List<string> Columns(IEnumerable<IReadOnlyList<Parameter>> rows)
+    List<string> ColumnsOf(IReadOnlyList<Parameter> first)
     {
-        var seen = new HashSet<string>();
-        var columns = new List<string>();
-        foreach (var field in rows.SelectMany(row => row))
-            if (seen.Add(field.Name))
-                columns.Add(field.Name);
-        return columns;
+        var present = first.Select(field => field.Name).Distinct().ToList();
+        var schema = Statements().ReadColumns;
+        if (schema.Count == 0)
+            return [.. present.OrderBy(name => name, StringComparer.Ordinal)];
+        var map = Options.PropertyMappings;
+        string Sql(string name) => map?.Map(name) ?? name;
+        var ordered = schema.Select(Sql).Where(present.Contains).Distinct().ToList();
+        if (ordered.Count == 0)
+            return [.. present.OrderBy(name => name, StringComparer.Ordinal)];
+        return [.. ordered, .. present.Except(ordered).OrderBy(name => name, StringComparer.Ordinal)];
     }
 
     static Response Empty() => new(Value.Null.Instance, 0);

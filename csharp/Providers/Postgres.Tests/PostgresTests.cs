@@ -17,6 +17,9 @@ public class PostgresTests
         var (sql, values) = PostgresBind.ToPostgres("SELECT * FROM t WHERE id = $id AND n = $id", new Row { ["id"] = 1 });
         Assert.Equal("SELECT * FROM t WHERE id = $1 AND n = $1", sql);
         Assert.Equal(new object?[] { 1L }, values);
+        var (again, other) = PostgresBind.ToPostgres("SELECT * FROM t WHERE id = $id AND n = $id", new Row { ["id"] = 2 });
+        Assert.Equal(sql, again);
+        Assert.Equal(new object?[] { 2L }, other);
         Assert.Equal(
             "INSERT INTO \"contact_sources\" (\"name\") VALUES ('Manual')",
             PostgresBind.ToPostgres("INSERT INTO \"contact_sources\" (\"name\") VALUES ('Manual')", new Row()).Sql);

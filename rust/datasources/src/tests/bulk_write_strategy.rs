@@ -1,8 +1,7 @@
 use crate::{
-    BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepositoryOptions, Driver, IsolationLevel,
-    MockCommand, MockConnection, MockTransaction, RowTypeConverter, Schema, SchemaColumn,
-    SingleCommandIBulkWriteStrategy, StoredProcedureBulkWriteStrategy, TypeConverter, Value,
-    register,
+    BatchCommandIBulkWriteStrategy, BulkCRUDRepository, CRUDRepositoryOptions, DictionaryMapper, Driver,
+    IsolationLevel, MockCommand, MockConnection, MockTransaction, RowTypeConverter, Schema, SchemaColumn,
+    SingleCommandIBulkWriteStrategy, StoredProcedureBulkWriteStrategy, TypeConverter, Value, register,
 };
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
@@ -467,6 +466,71 @@ async fn batch_persists_children_in_one_command() {
     assert!(logs[1].0.contains("INSERT INTO children"));
     assert!(logs[1].0.contains("label__0"));
     assert!(logs[1].0.contains("label__1"));
+}
+
+#[tokio::test]
+async fn batch_create_child_insert_includes_mapped_foreign_key() {
+    let command = Arc::new(MockCommand::new());
+    let connection = MockConnection::with_command_provider(command.clone(), "memory");
+    let mut child_options = CRUDRepositoryOptions::default();
+    child_options.entity = "contact_settings".into();
+    child_options.ids = vec!["contactId".into(), "key".into()];
+    child_options.read_properties = vec!["contactId".into(), "key".into(), "value".into()];
+    child_options.property_mappings = Some(Arc::new(DictionaryMapper::new([(
+        "contactId".to_string(),
+        "contact_id".to_string(),
+    )])));
+    child_options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    let settings_repo = Arc::new(
+        BulkCRUDRepository::with_strategy(
+            connection.clone(),
+            child_options,
+            Arc::new(BatchCommandIBulkWriteStrategy::new()),
+        )
+        .unwrap(),
+    );
+    let mut parent_options = CRUDRepositoryOptions::default();
+    parent_options.entity = "contacts".into();
+    parent_options.read_properties = vec!["id".into()];
+    parent_options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    let mut contacts_repo = BulkCRUDRepository::with_strategy(
+        connection,
+        parent_options,
+        Arc::new(BatchCommandIBulkWriteStrategy::new()),
+    )
+    .unwrap();
+    contacts_repo.add_enriched(
+        crate::Enrichment::new(
+            "settings",
+            "id",
+            "contactId",
+            None,
+            crate::EnrichmentPropertyType::List,
+        ),
+        settings_repo,
+        None,
+    );
+    contacts_repo
+        .create_bulk(&mut [row(&[
+            ("id", Value::Int(1)),
+            (
+                "settings",
+                crate::default_write_enrichment_strategy::encode_rows(&[row(&[
+                    ("key", Value::from("k1")),
+                    ("value", Value::from("light")),
+                ])]),
+            ),
+        ])])
+        .await
+        .unwrap();
+    let logs = command.execute_logs.lock().unwrap();
+    let insert = logs
+        .iter()
+        .find(|(text, _)| text.contains("INSERT INTO contact_settings"))
+        .expect("child insert");
+    assert!(insert.0.contains("contact_id"), "{}", insert.0);
+    assert!(insert.0.contains("key"), "{}", insert.0);
+    assert!(insert.0.contains("value"), "{}", insert.0);
 }
 
 #[tokio::test]

@@ -4,7 +4,7 @@ import type { TypeMap, TypeMapFields } from "./TypeMap.ts";
 import type { TypeMapDictionary } from "./TypeMapDictionary.ts";
 import type { TypeMapGroup } from "./TypeMapGroup.ts";
 
-type GroupPlan = { key: string; fields: Record<string, string>; destKey: string };
+type GroupPlan = { key: string; fields: Record<string, string>; destKey: string; pairs: [string, string][] };
 type DictPlan = { key: string; value: string };
 
 const stringFields = (fields: TypeMapFields<object>): Record<string, string> =>
@@ -36,7 +36,7 @@ export class FlatToNestedMapper<T> implements IFlatToNestedMapper<T> {
       if (typeof value === "string") this.scalars[name] = value;
       else if ("fields" in value) {
         const fields = stringFields(value.fields);
-        this.groups[name] = { key: value.key, fields, destKey: destOf(fields, value.key) };
+        this.groups[name] = { key: value.key, fields, destKey: destOf(fields, value.key), pairs: Object.entries(fields) };
       } else this.dictionaries[name] = { key: value.key, value: value.value };
     }
     this.parentDest = destOf(this.scalars, spec.key);
@@ -54,17 +54,19 @@ export class FlatToNestedMapper<T> implements IFlatToNestedMapper<T> {
       dest[name] =
         key == null
           ? []
-          : [
-              Object.fromEntries(
-                Object.entries(group.fields).map(([field, column]) => [field, row[column] ?? null]),
-              ),
-            ];
+          : [this.child(row, group)];
     }
     for (const [name, dict] of Object.entries(this.dictionaries)) {
       const key = cellKey(row[dict.key]);
       dest[name] = key == null ? {} : { [key]: row[dict.value] ?? null };
     }
     return dest as T;
+  };
+
+  private child = (row: Cells, group: GroupPlan): Cells => {
+    const child: Cells = {};
+    for (const [field, column] of group.pairs) child[field] = row[column] ?? null;
+    return child;
   };
 
   private _collapse = (rows: Iterable<T | Cells>): T[] => {

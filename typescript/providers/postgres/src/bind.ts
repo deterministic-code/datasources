@@ -5,6 +5,8 @@ import { reverse } from "./converters/PostgresRowTypeConverters.ts";
 import type { Scalar, Wire } from "./scalar.ts";
 
 const NAME = /\$([A-Za-z_][A-Za-z0-9_]*)/g;
+const CACHE_LIMIT = 256;
+const rewrites = new Map<string, { text: string; names: string[] }>();
 
 const quoteMixedCase = (sql: string): string =>
   sql.replace(/\$[A-Za-z_][A-Za-z0-9_]*|'[^']*'|"[^"]*"|`[^`]*`|\b[A-Za-z_][A-Za-z0-9_]*\b/g, (token) =>
@@ -13,6 +15,26 @@ const quoteMixedCase = (sql: string): string =>
       ? token
       : `"${token}"`,
   );
+
+const rewrite = (sql: string): { text: string; names: string[] } => {
+  const hit = rewrites.get(sql);
+  if (hit) return hit;
+  const names: string[] = [];
+  const indexOf = new Map<string, number>();
+  const text = quoteMixedCase(sql).replace(NAME, (_match, name: string) => {
+    let index = indexOf.get(name);
+    if (index === undefined) {
+      index = names.length;
+      indexOf.set(name, index);
+      names.push(name);
+    }
+    return `$${index + 1}`;
+  });
+  const layout = { text, names };
+  rewrites.set(sql, layout);
+  if (rewrites.size > CACHE_LIMIT) rewrites.delete(rewrites.keys().next().value!);
+  return layout;
+};
 
 const wire = (value: Scalar): Wire =>
   typeof value !== "string"
@@ -27,15 +49,7 @@ export const toPostgres = (
   sql: string,
   params?: Record<string, Scalar>,
 ): { text: string; values: Wire[] } => {
-  const names: string[] = [];
-  const text = quoteMixedCase(sql).replace(NAME, (_match, name: string) => {
-    let index = names.indexOf(name);
-    if (index < 0) {
-      names.push(name);
-      index = names.length - 1;
-    }
-    return `$${index + 1}`;
-  });
+  const { text, names } = rewrite(sql);
   return { text, values: names.map((name) => wire(params?.[name] ?? null)) };
 };
 

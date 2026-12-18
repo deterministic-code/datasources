@@ -4,6 +4,10 @@ namespace Datasources.Postgres;
 
 internal static class PostgresBind
 {
+    const int CacheLimit = 256;
+    static readonly object Gate = new();
+    static readonly Dictionary<string, (string Sql, string[] Names)> Rewrites = [];
+    static readonly Queue<string> RewriteOrder = [];
     static readonly Regex Name = new(@"\$([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Compiled);
 
     public static (string Sql, object?[] Values) ToPostgres(string sql, Row parameters)
@@ -36,21 +40,34 @@ internal static class PostgresBind
                 : $"\"{token}\"";
         });
 
-    static (string Sql, List<string> Names) Rewrite(string sql)
+    static (string Sql, string[] Names) Rewrite(string sql)
     {
+        lock (Gate)
+        {
+            if (Rewrites.TryGetValue(sql, out var hit)) return hit;
+        }
         var names = new List<string>();
+        var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
         var text = Name.Replace(QuoteMixedCase(sql), match =>
         {
             var name = match.Groups[1].Value;
-            var index = names.IndexOf(name);
-            if (index < 0)
+            if (!indexOf.TryGetValue(name, out var index))
             {
+                index = names.Count;
+                indexOf[name] = index;
                 names.Add(name);
-                index = names.Count - 1;
             }
             return $"${index + 1}";
         });
-        return (text, names);
+        var layout = (text, names.ToArray());
+        lock (Gate)
+        {
+            if (Rewrites.TryGetValue(sql, out var hit)) return hit;
+            Rewrites[sql] = layout;
+            RewriteOrder.Enqueue(sql);
+            if (RewriteOrder.Count > CacheLimit) Rewrites.Remove(RewriteOrder.Dequeue());
+        }
+        return layout;
     }
 
     public static string IsolationSql(IsolationLevel isolation) => isolation switch

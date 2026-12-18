@@ -11,6 +11,7 @@ import type { IBulkWriteStrategy } from "./IBulkWriteStrategy.ts";
 import { Schema } from "./Schema.ts";
 import { TypeConverter } from "./converters/TypeConverter.ts";
 import type { Value } from "./converters/Value.ts";
+import { DictionaryMapper } from "./mappers/DictionaryMapper.ts";
 
 class Parent {
   id: number | null = null;
@@ -295,6 +296,52 @@ describe("bulk write strategies", () => {
     expect(command.executeCalls[1]?.text).toContain("INSERT INTO children");
     expect(command.executeCalls[1]?.text).toContain("label__0");
     expect(command.executeCalls[1]?.text).toContain("label__1");
+  });
+
+  class Setting {
+    contactId = 0;
+    key = "";
+    value = "";
+  }
+
+  class Contact {
+    id: number | null = null;
+    settings: Setting[] = [];
+  }
+
+  it("batch create child insert includes mapped foreign key", async () => {
+    const connection = new MockConnection(undefined, "memory");
+    const command = new MockCommand(connection);
+    connection.command = command;
+    const settingsRepo = new BulkCRUDRepository<Setting>(
+      connection,
+      {
+        type: Setting,
+        entity: "contact_settings",
+        propertyMappings: new DictionaryMapper([["contactId", "contact_id"]]),
+        ids: ["contactId", "key"],
+      },
+      new BatchCommandIBulkWriteStrategy<Setting>(),
+    );
+    const contactsRepo = new BulkCRUDRepository<Contact>(
+      connection,
+      { type: Contact, entity: "contacts" },
+      new BatchCommandIBulkWriteStrategy<Contact>(),
+    );
+    contactsRepo.addEnriched(
+      { destinationProperty: "settings", sourceProperty: "id", relatedKey: "contactId", type: "list" },
+      settingsRepo,
+    );
+    await contactsRepo.createBulk([
+      Object.assign(new Contact(), {
+        id: 1,
+        settings: [Object.assign(new Setting(), { key: "k1", value: "light" })],
+      }),
+    ]);
+    const insert = command.executeCalls.find((call) => call.text.includes("INSERT INTO contact_settings"));
+    expect(insert?.text).toContain("contact_id");
+    expect(insert?.text).toContain("key");
+    expect(insert?.text).toContain("value");
   });
 
   it("stored procedure persists children in one call", async () => {

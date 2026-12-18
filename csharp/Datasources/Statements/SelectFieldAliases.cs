@@ -2,10 +2,47 @@ namespace Datasources;
 
 public static class SelectFieldAliases
 {
+    const int CacheLimit = 256;
+    static readonly object Gate = new();
+    static readonly Dictionary<string, IReadOnlyList<string?>> Aliases = [];
+    static readonly Queue<string> AliasOrder = [];
+
     public static IReadOnlyList<string?> Of(
         string table,
         IReadOnlyList<string> fields,
         IReadOnlyList<string?>? aliases = null)
+    {
+        var key = Key(table, fields, aliases);
+        lock (Gate)
+        {
+            if (Aliases.TryGetValue(key, out var hit)) return hit;
+        }
+        var result = Compute(table, fields, aliases);
+        lock (Gate)
+        {
+            if (Aliases.TryGetValue(key, out var hit)) return hit;
+            Aliases[key] = result;
+            AliasOrder.Enqueue(key);
+            if (AliasOrder.Count > CacheLimit) Aliases.Remove(AliasOrder.Dequeue());
+        }
+        return result;
+    }
+
+    static string Key(string table, IReadOnlyList<string> fields, IReadOnlyList<string?>? aliases)
+    {
+        var text = new System.Text.StringBuilder(table.Length + fields.Count * 16);
+        text.Append(table).Append('\0');
+        foreach (var field in fields) text.Append(field).Append('\0');
+        text.Append('\0');
+        if (aliases is { } provided)
+            foreach (var alias in provided) text.Append(alias).Append('\0');
+        return text.ToString();
+    }
+
+    static IReadOnlyList<string?> Compute(
+        string table,
+        IReadOnlyList<string> fields,
+        IReadOnlyList<string?>? aliases)
     {
         var result = new string?[fields.Count];
         var used = new HashSet<string>(StringComparer.Ordinal);

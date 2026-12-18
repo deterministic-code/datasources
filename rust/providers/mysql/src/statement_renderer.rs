@@ -278,7 +278,8 @@ mod tests {
     use super::MysqlStatementRenderer;
     use crate::create_table_statement_renderer::MysqlCreateTableStatementRenderer;
     use datasources::{
-        BulkInsertStatement, BulkUpdateRow, BulkUpdateStatement, Column, ColumnDefault, CreateTableStatement,
+        BulkInsertStatement, BulkUpdateRow, BulkUpdateStatement, Column, ColumnDefault,
+        CreateBulkCreateStoredProcedureStatement, CreateTableStatement,
         CreateTableStatementTextRenderer, DefaultStatementTextRenderer, NotNull, Parameter,
         InsertStatement, SelectInsertedIdStatement, StatementTextRenderer,
     };
@@ -397,6 +398,22 @@ mod tests {
         let sql = renderer().render(&keyed);
         assert!(sql.contains("AS `key`"), "{sql}");
         assert!(sql.contains(".`key` = data.`key`"), "{sql}");
+    }
+
+    #[test]
+    fn bulk_create_ids_use_json_arrayagg() {
+        use datasources::RoutineParameter;
+        let payload = RoutineParameter::new("payload", "JSON");
+        let sql = renderer().render(&CreateBulkCreateStoredProcedureStatement::new(
+            "BulkCreateUsers",
+            "users",
+            vec![payload.clone()],
+            payload,
+            "id",
+            "INT",
+        ));
+        assert!(sql.contains("JSON_ARRAYAGG"), "{sql}");
+        assert!(!sql.contains("WHILE"), "{sql}");
     }
 
     #[test]

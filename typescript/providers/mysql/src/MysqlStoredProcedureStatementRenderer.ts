@@ -163,12 +163,14 @@ ${sets.join(",\n")}
       ? `${insert}
   GET DIAGNOSTICS @n = ROW_COUNT;
   SET @first = LAST_INSERT_ID();
-  SET ids = JSON_ARRAY();
-  SET @i = 0;
-  WHILE @i < @n DO
-    SET ids = JSON_ARRAY_APPEND(ids, '$', @first + @i);
-    SET @i = @i + 1;
-  END WHILE;`
+  SET ids = IFNULL((
+    SELECT JSON_ARRAYAGG(@first + n.ord - 1)
+    FROM JSON_TABLE(
+      CONCAT('[', REPEAT('null,', GREATEST(@n, 1) - 1), 'null]'),
+      '$[*]' COLUMNS (ord FOR ORDINALITY)
+    ) AS n
+    WHERE @n > 0 AND n.ord <= @n
+  ), JSON_ARRAY());`
       : insert;
     return procedure(statement.name, signature, body);
   }

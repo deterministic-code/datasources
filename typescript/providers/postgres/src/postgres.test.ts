@@ -66,6 +66,8 @@ describe("bind", () => {
     expect(bindParameters([{ name: "id", value: 1 }])).toEqual({ id: 1 });
     expect(toPostgres("SELECT * FROM t WHERE id = $id AND n = $id", { id: 1 }))
       .toEqual({ text: "SELECT * FROM t WHERE id = $1 AND n = $1", values: [1] });
+    expect(toPostgres("SELECT * FROM t WHERE id = $id AND n = $id", { id: 2 }))
+      .toEqual({ text: "SELECT * FROM t WHERE id = $1 AND n = $1", values: [2] });
     expect(toPostgres("SELECT 1")).toEqual({ text: "SELECT 1", values: [] });
     expect(toPostgres("SELECT * FROM t WHERE id = $id")).toEqual({
       text: "SELECT * FROM t WHERE id = $1",

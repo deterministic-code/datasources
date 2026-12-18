@@ -1,10 +1,22 @@
 export type PathParts = { owner: string; last: string; root: boolean };
 
+const CACHE_LIMIT = 256;
+const aliasesCache = new Map<string, (string | undefined)[]>();
+
+const aliasKey = (
+  table: string,
+  fields: readonly string[],
+  aliases: readonly (string | undefined)[],
+): string => `${table}\0${fields.join("\0")}\0\0${aliases.map((alias) => alias ?? "").join("\0")}`;
+
 export const selectFieldAliases = (
   table: string,
   fields: readonly string[],
   aliases: readonly (string | undefined)[] = [],
 ): (string | undefined)[] => {
+  const key = aliasKey(table, fields, aliases);
+  const hit = aliasesCache.get(key);
+  if (hit) return hit;
   const result: (string | undefined)[] = fields.map(() => undefined);
   const used = new Set<string>();
   for (const [i] of fields.entries()) {
@@ -29,6 +41,8 @@ export const selectFieldAliases = (
       used.add(alias);
     }
   }
+  aliasesCache.set(key, result);
+  if (aliasesCache.size > CACHE_LIMIT) aliasesCache.delete(aliasesCache.keys().next().value!);
   return result;
 };
 
