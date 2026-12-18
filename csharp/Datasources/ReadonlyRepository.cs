@@ -174,11 +174,17 @@ public class ReadonlyRepository<T> : IReadonlyRepository<T>, IEnriched<T>, IEnri
             parameters);
         try
         {
+            string[]? keys = null;
+            string[]? names = null;
+            var identity = true;
             while (await reader.Next())
             {
                 var renamed = ColumnToPropertyName(
                     reader.Current ?? throw new DatasourceException("Reader current must be a row"),
-                    mappers);
+                    mappers,
+                    ref keys,
+                    ref names,
+                    ref identity);
                 yield return (objects.Convert(rows?.Convert(renamed) ?? renamed), renamed);
             }
         }
@@ -236,12 +242,35 @@ public class ReadonlyRepository<T> : IReadonlyRepository<T>, IEnriched<T>, IEnri
     private ISelectStatement CompileStatement(IWhere where) =>
         readonlyStatements is { } sql ? sql.Select(where) : new SelectStatement(new() { Where = where });
 
-    private static Row ColumnToPropertyName(Row row, StatementMappers mappers)
+    private static Row ColumnToPropertyName(
+        Row row,
+        StatementMappers mappers,
+        ref string[]? keys,
+        ref string[]? names,
+        ref bool identity)
     {
+        if (keys is null || names is null || keys.Length != row.Count || !SameKeys(row, keys))
+        {
+            keys = [.. row.Select(pair => pair.Key)];
+            names = [.. keys.Select(mappers.Property)];
+            identity = keys.Length == names.Length && keys.Zip(names).All(pair => pair.First == pair.Second);
+        }
+        if (identity) return row;
+        var renamed = new Row();
+        for (var index = 0; index < keys.Length; index++)
+            renamed[names[index]] = row[keys[index]];
+        return renamed;
+    }
+
+    static bool SameKeys(Row row, string[] keys)
+    {
+        var index = 0;
         foreach (var (key, _) in row)
-            if (mappers.Property(key) != key)
-                return new(row.Select(pair => KeyValuePair.Create(mappers.Property(pair.Key), pair.Value)));
-        return row;
+        {
+            if (index == keys.Length || keys[index] != key) return false;
+            index++;
+        }
+        return index == keys.Length;
     }
 
 }

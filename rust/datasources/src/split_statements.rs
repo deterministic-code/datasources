@@ -28,34 +28,60 @@ pub fn split_statements_with(sql: &str, separator: &str) -> Vec<String> {
     parts
 }
 
-pub fn statement_parameters(sql: &str) -> Vec<String> {
+const CACHE_LIMIT: usize = 256;
+
+fn parameter_cache() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<String>>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn scan_parameters(sql: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    let chars: Vec<char> = sql.chars().collect();
+    let bytes = sql.as_bytes();
     let mut i = 0;
-    while i < chars.len() {
-        let prefix = chars[i];
-        if prefix != '$' && prefix != ':' && prefix != '@' {
+    while i < bytes.len() {
+        let prefix = bytes[i];
+        if prefix != b'$' && prefix != b':' && prefix != b'@' {
             i += 1;
             continue;
         }
         let mut end = i + 1;
-        while end < chars.len() && (chars[end].is_ascii_alphanumeric() || chars[end] == '_') {
+        while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
             end += 1;
         }
         if end == i + 1 {
             i += 1;
             continue;
         }
-        if prefix == '$' && chars.get(end) == Some(&'$') {
+        if prefix == b'$' && bytes.get(end) == Some(&b'$') {
             i = end + 1;
             continue;
         }
-        let name: String = chars[i + 1..end].iter().collect();
+        let name = sql[i + 1..end].to_string();
         if seen.insert(name.clone()) {
             names.push(name);
         }
         i = end;
+    }
+    names
+}
+
+pub fn statement_parameters(sql: &str) -> Vec<String> {
+    if let Ok(cache) = parameter_cache().lock() {
+        if let Some(hit) = cache.get(sql) {
+            return hit.clone();
+        }
+    }
+    let names = scan_parameters(sql);
+    if let Ok(mut cache) = parameter_cache().lock() {
+        if cache.len() >= CACHE_LIMIT {
+            if let Some(key) = cache.keys().next().cloned() {
+                cache.remove(&key);
+            }
+        }
+        cache.insert(sql.to_string(), names.clone());
     }
     names
 }

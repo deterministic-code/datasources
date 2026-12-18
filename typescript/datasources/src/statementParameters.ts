@@ -1,4 +1,7 @@
-export const statementParameters = (sql: string): string[] => {
+const CACHE_LIMIT = 256;
+const cached = new Map<string, string[]>();
+
+const scan = (sql: string): string[] => {
   const names: string[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < sql.length; i++) {
@@ -18,5 +21,14 @@ export const statementParameters = (sql: string): string[] => {
     }
     i = end - 1;
   }
+  return names;
+};
+
+export const statementParameters = (sql: string): string[] => {
+  const hit = cached.get(sql);
+  if (hit) return hit;
+  const names = scan(sql);
+  cached.set(sql, names);
+  if (cached.size > CACHE_LIMIT) cached.delete(cached.keys().next().value!);
   return names;
 };

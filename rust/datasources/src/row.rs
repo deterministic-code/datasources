@@ -98,6 +98,14 @@ impl Row {
         names.iter().zip(Arc::make_mut(cells).iter_mut())
     }
 
+    pub(crate) fn set(&mut self, name: &str, value: Value) {
+        if let Some(cell) = self.get_mut(name) {
+            *cell = value;
+            return;
+        }
+        self.insert(name.to_string(), value);
+    }
+
     fn index_of(&self, name: &str) -> Option<usize> {
         self.names.iter().position(|found| found == name)
     }

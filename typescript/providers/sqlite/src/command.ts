@@ -8,7 +8,6 @@ import {
   parametersToRecord,
   Response,
   splitStatements,
-  statementParameters,
   StreamingReader,
   type Value,
   type Cells,
@@ -170,11 +169,7 @@ export class SqliteCommand extends CommandMiddlewareHost implements ICommand {
     let changes = 0;
     let result: Scalar = null;
     for (const sql of splitStatements(query)) {
-      const names = new Set(statementParameters(sql));
-      const used = Object.fromEntries(
-        Object.entries(named).filter(([name]) => names.has(name.replace(/^[$:@]/, ""))),
-      );
-      const { text, values } = toSqlite(sql, used);
+      const { text, values } = toSqlite(sql, named);
       const statement = db.prepare(text) as ColumnStatement;
       let columns: SqliteColumn[] = [];
       try {

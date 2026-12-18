@@ -14,6 +14,8 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
     static readonly Regex Named = new(@"\$([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Compiled);
 
     readonly StatementTextRenderer statements;
+    SqliteCmd? prepared;
+    string? preparedText;
 
     public SqliteCommand(SqliteConnection connection, StatementTextRenderer? statements = null)
     {
@@ -122,14 +124,10 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
     {
         var rows = 0;
         Value result = Value.Null.Instance;
+        var named = Helpers.ParametersToRecord(parameters);
         foreach (var part in SplitStatements.Split(sql))
         {
-            var names = SplitStatements.Parameters(part).ToHashSet();
-            var used = new Row();
-            foreach (var (name, value) in Helpers.ParametersToRecord(parameters))
-                if (names.Contains(name.TrimStart('$', '@', ':')))
-                    used[name] = value;
-            using var command = BindPositional(part, used);
+            var command = BindPrepared(part, named);
             using var reader = command.ExecuteReader();
             do
             {
@@ -276,15 +274,44 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
         var (text, names) = RewritePositional(sql);
         var command = Typed.Require().CreateCommand();
         command.CommandText = text;
-        for (var index = 0; index < names.Length; index++)
-        {
-            var name = names[index];
-            command.Parameters.AddWithValue($"$p{index}", parameters.TryGetValue(name, out var value)
-                ? SqliteRowTypeConverters.Reverse(value).ToObject() ?? DBNull.Value
-                : DBNull.Value);
-        }
+        BindValues(command, names, parameters);
         return command;
     }
+
+    SqliteCmd BindPrepared(string sql, Row parameters)
+    {
+        var (text, names) = RewritePositional(sql);
+        if (prepared is { } cached && preparedText == text)
+        {
+            BindValues(cached, names, parameters);
+            return cached;
+        }
+        prepared?.Dispose();
+        var command = Typed.Require().CreateCommand();
+        command.CommandText = text;
+        BindValues(command, names, parameters);
+        prepared = command;
+        preparedText = text;
+        return command;
+    }
+
+    static void BindValues(SqliteCmd command, string[] names, Row parameters)
+    {
+        if (command.Parameters.Count == names.Length)
+        {
+            for (var index = 0; index < names.Length; index++)
+                command.Parameters[index].Value = Cell(parameters, names[index]);
+            return;
+        }
+        command.Parameters.Clear();
+        for (var index = 0; index < names.Length; index++)
+            command.Parameters.AddWithValue($"$p{index}", Cell(parameters, names[index]));
+    }
+
+    static object Cell(Row parameters, string name) =>
+        parameters.TryGetValue(name, out var value)
+            ? SqliteRowTypeConverters.Reverse(value).ToObject() ?? DBNull.Value
+            : DBNull.Value;
 
     sealed record SqliteExecuteResult(
         int RowsAffected,

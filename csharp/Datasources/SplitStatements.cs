@@ -24,8 +24,17 @@ public static class SplitStatements
         return parts;
     }
 
+    const int CacheLimit = 256;
+    static readonly object Gate = new();
+    static readonly Dictionary<string, string[]> Cached = [];
+    static readonly Queue<string> CachedOrder = [];
+
     public static IReadOnlyList<string> Parameters(string sql)
     {
+        lock (Gate)
+        {
+            if (Cached.TryGetValue(sql, out var hit)) return hit;
+        }
         var names = new List<string>();
         var seen = new HashSet<string>();
         for (var i = 0; i < sql.Length; i++)
@@ -44,7 +53,15 @@ public static class SplitStatements
             if (seen.Add(name)) names.Add(name);
             i = end - 1;
         }
-        return names;
+        var stored = names.ToArray();
+        lock (Gate)
+        {
+            if (Cached.TryGetValue(sql, out var hit)) return hit;
+            Cached[sql] = stored;
+            CachedOrder.Enqueue(sql);
+            if (CachedOrder.Count > CacheLimit) Cached.Remove(CachedOrder.Dequeue());
+        }
+        return stored;
     }
 
     static void Add(List<string> parts, List<string> lines)

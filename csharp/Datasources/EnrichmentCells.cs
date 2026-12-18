@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Reflection;
 
 namespace Datasources;
@@ -57,6 +58,7 @@ static class EnrichmentCells
         Get(parent, into) switch
         {
             null or string => [],
+            IReadOnlyList<TItem> rows => rows,
             IEnumerable rows => [.. rows.OfType<TItem>().Where(item => item is not string)],
             _ => []
         };
@@ -187,9 +189,12 @@ static class EnrichmentCells
         return null;
     }
 
+    static readonly ConcurrentDictionary<(Type Type, string Name), PropertyInfo?> Properties = [];
+
     static PropertyInfo? PropertyOf(Type type, string name) =>
-        type.GetProperty(name)
-        ?? type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+        Properties.GetOrAdd((type, name), static key =>
+            key.Type.GetProperty(key.Name)
+            ?? key.Type.GetProperty(key.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase));
 
     static PropertyInfo Prop<TItem>(TItem obj, string name) =>
         PropertyOf(obj!.GetType(), name)

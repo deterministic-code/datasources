@@ -146,6 +146,7 @@ public sealed class MetaDataRowTypeConverter<T> : TypeConverter<T, Row> where T 
     }
 
     static readonly ConcurrentDictionary<(Type Type, string Name), PropertyInfo?> Properties = [];
+    static readonly ConcurrentDictionary<Type, PropertyInfo[]> TypeProps = [];
 
     static PropertyInfo? PropertyOf(Type type, string name) =>
         Properties.GetOrAdd((type, name), static key =>
@@ -153,8 +154,9 @@ public sealed class MetaDataRowTypeConverter<T> : TypeConverter<T, Row> where T 
             ?? key.Type.GetProperty(key.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase));
 
     static PropertyInfo[] Props(Type type) =>
-        typeof(IDictionary).IsAssignableFrom(type)
-            ? []
-            : [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(prop => prop.CanRead && prop.GetIndexParameters().Length == 0)];
+        TypeProps.GetOrAdd(type, static key =>
+            typeof(IDictionary).IsAssignableFrom(key)
+                ? []
+                : [.. key.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(prop => prop.CanRead && prop.GetIndexParameters().Length == 0)]);
 }

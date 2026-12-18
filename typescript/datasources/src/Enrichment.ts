@@ -50,7 +50,10 @@ export const mapPayload = (
   enrichment?: Enrichment,
   schema?: Schema,
 ): object[] => {
-  if (Array.isArray(value)) return value.filter((item) => item !== null && typeof item === "object");
+  if (Array.isArray(value))
+    return value.every((item) => item !== null && typeof item === "object")
+      ? value
+      : value.filter((item) => item !== null && typeof item === "object");
   if (value === undefined || value === null || typeof value !== "object") return [];
   if (enrichment?.type !== "dictionary") return [];
   const columns = schema ?? new Schema({});

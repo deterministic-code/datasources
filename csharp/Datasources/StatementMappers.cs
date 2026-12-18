@@ -4,6 +4,7 @@ public sealed class StatementMappers : IMapper<string, string>
 {
     readonly IMapper<string, string> entityMappers;
     readonly IMapper<string, string> propertyMappers;
+    readonly Dictionary<string, string> reversed = [];
 
     public StatementMappers(IMapper<string, string> entityMappers, IMapper<string, string> propertyMappers) =>
         (this.entityMappers, this.propertyMappers) = (entityMappers, propertyMappers);
@@ -22,13 +23,24 @@ public sealed class StatementMappers : IMapper<string, string>
 
     public string ReverseMap(string key)
     {
-        var reversed = propertyMappers.ReverseMap(key);
-        if (reversed != key && propertyMappers.Map(reversed) == key) return reversed;
+        if (reversed.TryGetValue(key, out var hit)) return hit;
+        var mapped = propertyMappers.ReverseMap(key);
+        if (mapped != key && propertyMappers.Map(mapped) == key)
+        {
+            reversed[key] = mapped;
+            return mapped;
+        }
         var parts = SelectFieldAliases.Segments(key);
-        if (parts.Count < 2) return reversed;
+        if (parts.Count < 2)
+        {
+            reversed[key] = mapped;
+            return mapped;
+        }
         var column = parts[^1];
         var name = propertyMappers.ReverseMap(column);
-        return name != column && propertyMappers.Map(name) == column ? name : column;
+        var result = name != column && propertyMappers.Map(name) == column ? name : column;
+        reversed[key] = result;
+        return result;
     }
 
     internal string Column(string property) => Map(property);

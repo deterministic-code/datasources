@@ -3,6 +3,9 @@ import { TypeConverter } from "./TypeConverter.ts";
 import { DeterministicTypeMapper } from "../mappers/DeterministicTypeMapper.ts";
 
 export class RowTypeConverter extends TypeConverter<Cells, Cells> {
+  private lastKeys: string[] | undefined;
+  private lastConverters: (TypeConverter<Value, Value> | undefined)[] | undefined;
+
   constructor(readonly fields: Record<string, TypeConverter<Value, Value>>) {
     super();
   }
@@ -26,11 +29,27 @@ export class RowTypeConverter extends TypeConverter<Cells, Cells> {
   reverseConvert = (to: Cells): Cells => this.apply(to, true);
 
   private apply(row: Cells, reverse: boolean): Cells {
+    const keys = Object.keys(row);
+    const converters = this.convertersFor(keys);
     return Object.fromEntries(
-      Object.entries(row).map(([name, value]) => {
-        const converter = this.fields[name];
+      keys.map((name, index) => {
+        const converter = converters[index];
+        const value = row[name] as Value;
         return [name, converter ? (reverse ? converter.reverseConvert(value) : converter.convert(value)) : value];
       }),
     );
+  }
+
+  private convertersFor(keys: string[]): (TypeConverter<Value, Value> | undefined)[] {
+    if (
+      this.lastKeys &&
+      this.lastConverters &&
+      this.lastKeys.length === keys.length &&
+      this.lastKeys.every((key, index) => key === keys[index])
+    )
+      return this.lastConverters;
+    this.lastKeys = keys;
+    this.lastConverters = keys.map((key) => this.fields[key]);
+    return this.lastConverters;
   }
 }

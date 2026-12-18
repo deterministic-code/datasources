@@ -9,6 +9,7 @@ mod uuid_converter;
 
 use datasources::{TypeConverter, Value};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 pub use binary_converter::BinaryConverter;
 pub use bool_converter::BoolConverter;
@@ -48,6 +49,13 @@ pub fn row_type_converters() -> HashMap<String, Box<dyn TypeConverter<Value, Val
         .collect()
 }
 
+fn catalog_map() -> &'static HashMap<&'static str, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+    static CATALOG: OnceLock<HashMap<&'static str, Box<dyn TypeConverter<Value, Value> + Send + Sync>>> =
+        OnceLock::new();
+    CATALOG.get_or_init(|| catalog().into_iter().collect())
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn field(canonical: &str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
     catalog()
         .into_iter()
@@ -64,7 +72,8 @@ pub fn reverse(value: &Value) -> Value {
         Value::Binary(_) => "binary",
         _ => return value.clone(),
     };
-    field(key)
+    catalog_map()
+        .get(key)
         .and_then(|converter| converter.reverse_convert(value).ok())
         .unwrap_or_else(|| value.clone())
 }

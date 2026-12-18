@@ -12,6 +12,8 @@ import { UpdateStatement } from "./statements/UpdateStatement.ts";
 import { Where } from "./statements/Where.ts";
 
 export class StatementMappers implements IMapper<string, string> {
+  private readonly reversed = new Map<string, string>();
+
   constructor(
     private readonly entityMappers: IMapper<string, string>,
     private readonly propertyMappers: IMapper<string, string>,
@@ -29,13 +31,21 @@ export class StatementMappers implements IMapper<string, string> {
   };
 
   reverseMap = (key: string): string => {
+    const hit = this.reversed.get(key);
+    if (hit !== undefined) return hit;
     const reversed = this.propertyMappers.reverseMap(key);
-    if (reversed !== key && this.propertyMappers.map(reversed) === key) return reversed;
-    const parts = segments(key);
-    if (parts.length < 2) return reversed;
-    const column = parts[parts.length - 1];
-    const name = this.propertyMappers.reverseMap(column);
-    return name !== column && this.propertyMappers.map(name) === column ? name : column;
+    const mapped =
+      reversed !== key && this.propertyMappers.map(reversed) === key
+        ? reversed
+        : (() => {
+            const parts = segments(key);
+            if (parts.length < 2) return reversed;
+            const column = parts[parts.length - 1]!;
+            const name = this.propertyMappers.reverseMap(column);
+            return name !== column && this.propertyMappers.map(name) === column ? name : column;
+          })();
+    this.reversed.set(key, mapped);
+    return mapped;
   };
 
   column = (property: string): string => this.map(property);
