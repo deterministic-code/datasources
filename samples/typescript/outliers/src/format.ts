@@ -43,20 +43,20 @@ const cells = (row: MappingCell): [string, string][] => [
   ["id", textNumber(row.id)],
   ["text_to_string", row.textToString],
   ["text_to_integer", textNumber(row.textToInteger)],
-  ["text_to_decimal", String(row.textToDecimal)],
+  ["text_to_decimal", textDecimal(row.textToDecimal)],
   ["text_to_datetime", textDate(row.textToDatetime)],
   ["text_to_binary", textBytes(row.textToBinary)],
   ["text_to_guid", row.textToGuid],
   ["int_to_integer", textNumber(row.intToInteger)],
   ["int_to_float", textNumber(row.intToFloat)],
-  ["int_to_decimal", String(row.intToDecimal)],
+  ["int_to_decimal", textDecimal(row.intToDecimal)],
   ["int_to_boolean", row.intToBoolean ? "true" : "false"],
   ["float_to_integer", textNumber(row.floatToInteger)],
   ["float_to_float", textNumber(row.floatToFloat)],
-  ["float_to_decimal", String(row.floatToDecimal)],
+  ["float_to_decimal", textDecimal(row.floatToDecimal)],
   ["decimal_to_integer", textNumber(row.decimalToInteger)],
   ["decimal_to_float", textSignificant(row.decimalToFloat)],
-  ["decimal_to_decimal", String(row.decimalToDecimal)],
+  ["decimal_to_decimal", textDecimal(row.decimalToDecimal)],
   ["bool_to_boolean", row.boolToBoolean ? "true" : "false"],
   ["datetime_to_datetime", textDate(row.datetimeToDatetime)],
   ["binary_to_binary", textBytes(row.binaryToBinary)],
@@ -66,6 +66,11 @@ const cells = (row: MappingCell): [string, string][] => [
 ];
 
 const textNumber = (value: number): string => String(value);
+
+const textDecimal = (value: string | number): string => {
+  const text = String(value);
+  return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
+};
 
 const textSignificant = (value: number | string): string => {
   const number = Number(value);

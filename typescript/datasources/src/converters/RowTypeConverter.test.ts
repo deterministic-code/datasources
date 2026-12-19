@@ -134,10 +134,41 @@ describe("MetaDataRowTypeConverter", () => {
 describe("RowTypeConverter", () => {
   it("converts named columns and leaves the rest", () => {
     const flag = new OnlyOne();
-    const converter = RowTypeConverter.from({ boolean: flag }, { on: "boolean", missing: "nope" });
+    const converter = RowTypeConverter.from({ number: { boolean: flag } }, { on: "boolean", missing: "nope" });
     expect(converter.convert({ on: 1, name: "a" })).toEqual({ on: true, name: "a" });
+    expect(converter.convert({ on: 1, name: "a" })).toEqual({ on: true, name: "a" });
+    expect(converter.convert({ on: null as never })).toEqual({ on: null });
+    expect(RowTypeConverter.from({}, { on: "boolean" }).convert({ on: 1 })).toEqual({ on: 1 });
     expect(converter.reverseConvert({ on: true, name: "a" })).toEqual({ on: true, name: "a" });
-    const ages = RowTypeConverter.from({ unsignedinteger: flag }, { age: "unsignedinteger" });
+    const ages = RowTypeConverter.from({ number: { integer: flag } }, { age: "unsignedinteger" });
     expect(ages.convert({ age: 1 })).toEqual({ age: true });
+    expect(RowTypeConverter.sourceType(1n)).toBe("bigint");
+    expect(RowTypeConverter.sourceType(new Date(0))).toBe("Date");
+    expect(RowTypeConverter.sourceType(new Uint8Array([1]))).toBe("Uint8Array");
+    expect(RowTypeConverter.sourceType(null as never)).toBeUndefined();
+    expect(RowTypeConverter.from({ string: { Date: flag } }, { name: "string" }).convert({ name: "a" })).toEqual({
+      name: "a",
+    });
+  });
+
+  it("reverseConvert uses the unique catalog destination", () => {
+    class BoolToNumber extends TypeConverter<Value, Value> {
+      convert = (value: Value): Value => {
+        if (typeof value !== "boolean") throw new Error("Cannot convert to number");
+        return value ? 1 : 0;
+      };
+      reverseConvert = (value: Value): Value => value;
+    }
+    const flag = new BoolToNumber();
+    const converter = RowTypeConverter.from(
+      { boolean: { number: flag }, number: { boolean: flag } },
+      { on: "boolean" },
+    );
+    expect(converter.reverseConvert({ on: true })).toEqual({ on: 1 });
+    const several = RowTypeConverter.from(
+      { boolean: { number: flag, string: flag } },
+      { on: "boolean" },
+    );
+    expect(several.reverseConvert({ on: true })).toEqual({ on: true });
   });
 });

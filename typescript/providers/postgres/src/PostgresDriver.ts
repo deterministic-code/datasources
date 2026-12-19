@@ -7,6 +7,7 @@ import {
   type ICommand,
   type IConnection,
   type IDriver,
+  type RowTypeConverters,
   type Information,
   type ITransaction,
   type IsolationLevel,
@@ -63,9 +64,11 @@ export class PostgresDriver implements IDriver {
   static nativeDefault = (column: Column): string =>
     column.default == null
       ? ""
-      : column.field === undefined
-        ? column.default.value
-        : defaults.convert(column.field.type, column.default.value) ?? column.default.value;
+      : column.field !== undefined
+        ? defaults.convert(column.field.type, column.default.value) ?? column.default.value
+        : column.type === "boolean" || column.type === "bool"
+          ? defaults.convert("boolean", column.default.value) ?? column.default.value
+          : column.default.value;
   static utcNow = (): string => defaults.convert("datetime", "UtcNow")!;
   static nativeParam = (parameter: RoutineParameter): string =>
     parameter.type === "payload"
@@ -97,7 +100,7 @@ export class PostgresDriver implements IDriver {
     ],
     changeLogs: [],
   };
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>> = PostgresRowTypeConverters;
+  rowTypeConverters: RowTypeConverters = PostgresRowTypeConverters;
   readonly quoteLeft = '"';
   readonly quoteRight = '"';
   readonly typeConverter = types;

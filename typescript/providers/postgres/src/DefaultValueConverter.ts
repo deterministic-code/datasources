@@ -1,4 +1,5 @@
 import type { DefaultValueOptions } from "./DefaultValueOptions.ts";
+import { PostgresRowTypeConverters } from "./converters/PostgresRowTypeConverters.ts";
 
 export const EMPTY_UUID = "00000000-0000-0000-0000-000000000000";
 
@@ -59,7 +60,7 @@ export class DefaultValueConverter {
     unsignedbiginteger: { Numeric: uintLit },
     float: { Numeric: floatLit },
     decimal: { Numeric: floatLit, String: { spec: /^.*$/, specText: identity } },
-    boolean: { Boolean: { spec: /^(true|false)$/, specText: identity } },
+    boolean: { Boolean: { spec: /^(true|false|0|1)$/, specText: identity } },
     datetime: {
       Now: { spec: /^Now$/ },
       UtcNow: { spec: /^UtcNow$/ },
@@ -94,7 +95,12 @@ export class DefaultValueConverter {
     const call = CALL_FORM.exec(v);
     if (call !== null) return { token: callTokenName(call[1]!), arg: call[2] };
     if (specType === "boolean") {
-      return { token: "Boolean", arg: typeof value === "boolean" ? value : v === "true" };
+      if (typeof value === "boolean") return { token: "Boolean", arg: value };
+      const converted = /^-?\d+$/.test(v)
+        ? PostgresRowTypeConverters.number?.boolean?.convert(Number(v))
+        : undefined;
+      if (typeof converted === "boolean") return { token: "Boolean", arg: converted ? "true" : "false" };
+      return { token: "Boolean", arg: v === "true" ? "true" : "false" };
     }
     if (NUMERIC_LITERAL_TYPES.has(specType)) return { token: "Numeric", arg: v };
     if (specType === "datetime") {

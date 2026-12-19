@@ -2,7 +2,7 @@ import { columnType as identityColumnType, emptyDefaultValueConverter } from "..
 import type { DatasourceOptions } from "../DatasourceOptions.ts";
 import type { ICommand } from "../ICommand.ts";
 import type { IConnection } from "../IConnection.ts";
-import type { IDriver } from "../IDriver.ts";
+import type { IDriver, RowTypeConverters } from "../IDriver.ts";
 import type { ITransaction } from "../ITransaction.ts";
 import type { IsolationLevel } from "../IsolationLevel.ts";
 import type { Value } from "../converters/Value.ts";
@@ -12,7 +12,7 @@ import { MockConnection } from "./mock-connection.ts";
 import { MockTransaction } from "./mock-transaction.ts";
 
 export class MockDriver implements IDriver {
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>> = {};
+  rowTypeConverters: RowTypeConverters = {};
   columnType = identityColumnType;
   defaultValueConverter = emptyDefaultValueConverter;
   connection = (_options?: DatasourceOptions): IConnection => new MockConnection();

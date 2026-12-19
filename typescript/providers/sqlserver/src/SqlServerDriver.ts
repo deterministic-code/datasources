@@ -8,6 +8,7 @@ import {
   type ICommand,
   type IConnection,
   type IDriver,
+  type RowTypeConverters,
   type Information,
   type ITransaction,
   type IsolationLevel,
@@ -82,7 +83,7 @@ export class SqlServerDriver implements IDriver {
     ],
     changeLogs: [],
   };
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>> = {};
+  rowTypeConverters: RowTypeConverters = {};
   readonly quoteLeft = "[";
   readonly quoteRight = "]";
   readonly typeConverter = types;

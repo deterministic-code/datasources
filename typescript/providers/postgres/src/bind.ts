@@ -1,5 +1,5 @@
 import { parametersToRecord, type Value, type Parameter } from "@deterministic-code/datasources";
-import { isBase64 } from "./converters/BinaryConverter.ts";
+import { isBase64 } from "./converters/StringToBinaryConverter.ts";
 import { isIsoDate } from "./converters/DateTimeConverter.ts";
 import { reverse } from "./converters/PostgresRowTypeConverters.ts";
 import type { Scalar, Wire } from "./scalar.ts";

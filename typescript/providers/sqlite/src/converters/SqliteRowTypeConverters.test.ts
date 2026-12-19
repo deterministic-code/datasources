@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { RowTypeConverter } from "@deterministic-code/datasources";
 import { SqliteDriver } from "../SqliteDriver.ts";
 import { reverse, SqliteRowTypeConverters } from "./SqliteRowTypeConverters.ts";
+import { canonicalDecimal } from "./decimalText.ts";
+import { NumberToBooleanConverter } from "./NumberToBooleanConverter.ts";
+import { NumberToIntegerConverter } from "./NumberToIntegerConverter.ts";
+import { integerText, StringToIntegerConverter } from "./StringToIntegerConverter.ts";
+import { StringToNumberConverter } from "./StringToNumberConverter.ts";
+import { NumberToStringConverter } from "./NumberToStringConverter.ts";
+import { BinaryToStringConverter } from "./BinaryToStringConverter.ts";
+import { BooleanToNumberConverter } from "./BooleanToNumberConverter.ts";
+import { DateToStringConverter } from "./DateToStringConverter.ts";
+import { StringToDateConverter } from "./StringToDateConverter.ts";
+import { StringToDecimalStringConverter } from "./StringToDecimalStringConverter.ts";
 
 describe("SqliteRowTypeConverters", () => {
   it("registers default types", () => {
@@ -23,6 +34,7 @@ describe("SqliteRowTypeConverters", () => {
       datetimeToDatetime: "datetime",
       guidToGuid: "uuid",
       binaryToGuid: "uuid",
+      textToBinary: "binary",
       boolToBoolean: "boolean",
     });
     expect(
@@ -54,7 +66,23 @@ describe("SqliteRowTypeConverters", () => {
       decimalToFloat: 1.23456789012346,
     });
     const tokenBytes = "550e8400-e29b-41d4-a716-446655440000";
-    expect(converter.convert({ binaryToGuid: Buffer.from(tokenBytes, "utf8") })).toEqual({
+    const stamp = new Uint8Array([1]);
+    expect(
+      converter.convert({ binaryToGuid: Uint8Array.from(Buffer.from(tokenBytes.replaceAll("-", ""), "hex")) }),
+    ).toEqual({
+      binaryToGuid: tokenBytes,
+    });
+    expect(converter.convert({ binaryToGuid: Uint8Array.from(Buffer.from(tokenBytes, "utf8")) })).toEqual({
+      binaryToGuid: tokenBytes,
+    });
+    expect(converter.convert({ binaryToGuid: stamp })).toEqual({ binaryToGuid: stamp });
+    expect(
+      converter.reverseConvert({
+        textToBinary: stamp,
+        binaryToGuid: Uint8Array.from(Buffer.from(tokenBytes.replaceAll("-", ""), "hex")),
+      }),
+    ).toEqual({
+      textToBinary: stamp,
       binaryToGuid: tokenBytes,
     });
     expect(converter.reverseConvert({ intToBoolean: true, boolToBoolean: false })).toEqual({
@@ -70,6 +98,47 @@ describe("SqliteRowTypeConverters", () => {
       datetimeToDatetime: "2020-01-02T03:04:05.000Z",
       decimalToDecimal: "10.5",
     });
+  });
+
+  it("canonicalizes decimal cells", () => {
+    expect(canonicalDecimal(1n)).toBe("1");
+    expect(canonicalDecimal(0)).toBe("0");
+    expect(canonicalDecimal("0.00")).toBe("0");
+    expect(canonicalDecimal(1e-7)).toBe("1e-7");
+    expect(canonicalDecimal("-0.10")).toBe("-0.1");
+    expect(canonicalDecimal("nope")).toBe("nope");
+    expect(canonicalDecimal(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
+    expect(canonicalDecimal(true)).toBe(true);
+  });
+
+  it("throws on the wrong discriminant", () => {
+    expect(() => new NumberToBooleanConverter().convert("1")).toThrow(/boolean/);
+    expect(() => new NumberToIntegerConverter().convert("1")).toThrow(/integer/);
+    expect(() => new NumberToIntegerConverter().convert(1.5)).toThrow(/is not a long/);
+    expect(new StringToIntegerConverter().convert("10")).toBe(10);
+    expect(integerText("10")).toBe(10);
+    expect(() => new StringToIntegerConverter().convert(1)).toThrow(/integer/);
+    expect(() => new StringToNumberConverter().convert(1)).toThrow(/number/);
+    expect(() => new StringToNumberConverter().convert("")).toThrow(/number/);
+    expect(() => new StringToNumberConverter().convert("nope")).toThrow(/number/);
+    expect(() => new NumberToStringConverter().convert("1")).toThrow(/string/);
+    expect(() => new NumberToStringConverter().convert(Number.NaN)).toThrow(/string/);
+    expect(() => new BinaryToStringConverter().convert("x")).toThrow(/string/);
+    expect(() => new BooleanToNumberConverter().convert(1)).toThrow(/number/);
+    expect(() => new DateToStringConverter().convert("x")).toThrow(/string/);
+    expect(() => new DateToStringConverter().convert(new Date(Number.NaN))).toThrow(/string/);
+    expect(() => new StringToDateConverter().convert(1)).toThrow(/Date/);
+    expect(() => new StringToDecimalStringConverter().convert(1)).toThrow(/string/);
+    expect(new StringToNumberConverter().reverseConvert(7)).toBe(7);
+  });
+
+  it("reverseConvert is unused identity", () => {
+    expect(new StringToNumberConverter().reverseConvert(7)).toBe(7);
+    for (const dests of Object.values(SqliteRowTypeConverters)) {
+      for (const converter of Object.values(dests)) {
+        expect(converter.reverseConvert(7)).toBe(7);
+      }
+    }
   });
 
   it("reverses booleans, dates, and bytes", () => {

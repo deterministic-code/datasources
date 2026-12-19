@@ -7,6 +7,7 @@ import {
   type ICommand,
   type IConnection,
   type IDriver,
+  type RowTypeConverters,
   type Information,
   type ITransaction,
   type IsolationLevel,
@@ -124,7 +125,7 @@ export class MysqlDriver implements IDriver {
     ],
     changeLogs: [],
   };
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>> = MysqlRowTypeConverters;
+  rowTypeConverters: RowTypeConverters = MysqlRowTypeConverters;
   readonly quoteLeft = "`";
   readonly quoteRight = "`";
   readonly typeConverter = types;

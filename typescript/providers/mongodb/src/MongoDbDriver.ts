@@ -7,6 +7,7 @@ import {
   type ICommand,
   type IConnection,
   type IDriver,
+  type RowTypeConverters,
   type ITransaction,
   type IsolationLevel,
   type TypeConverter,
@@ -14,7 +15,7 @@ import {
 import { MongoDbConnection } from "./connection.ts";
 
 export class MongoDbDriver implements IDriver {
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>> = {};
+  rowTypeConverters: RowTypeConverters = {};
   columnType = identityColumnType;
   defaultValueConverter = emptyDefaultValueConverter;
   connection = (options?: DatasourceOptions): IConnection =>

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { DatasourceError, type IDefaultValueConverter, type IMapping, type SpecField, type TypeConverter, type Value } from "@deterministic-code/datasources";
+import { DatasourceError, type IDefaultValueConverter, type IMapping, type SpecField, type TypeConverter, type Value, type RowTypeConverters } from "@deterministic-code/datasources";
 import { expect } from "vitest";
 
 type Row = {
@@ -94,13 +94,13 @@ export const assertDefaults = (driver: string, defaults: IDefaultValueConverter)
 
 export const assertCells = (
   driver: string,
-  catalog: Record<string, TypeConverter<Value, Value>>,
+  catalog: RowTypeConverters,
 ) => {
   for (const row of section(driver).rowTypeConverters) {
     const from = decode(row.from);
     expect(typeName(from)).toBe(row.fromType);
-    const converter = catalog[row.type];
-    const act = () => (row.reverse ? converter.reverseConvert(from as Value) : converter.convert(from as Value));
+    const converter = catalog[row.fromType!]?.[row.toType!];
+    const act = () => (converter ? converter.convert(from as Value) : from);
     const error = errorName(row.to);
     if (error) {
       throwOf(error, act);

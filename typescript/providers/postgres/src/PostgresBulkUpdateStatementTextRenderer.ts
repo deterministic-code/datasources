@@ -1,6 +1,6 @@
 import { BulkUpdateStatementTextRenderer, type Value } from "@deterministic-code/datasources";
 import { columnTypes } from "./columnTypes.ts";
-import { isBase64 } from "./converters/BinaryConverter.ts";
+import { isBase64 } from "./converters/StringToBinaryConverter.ts";
 import { isIsoDate } from "./converters/DateTimeConverter.ts";
 
 const logical = (value: Value): string | undefined =>

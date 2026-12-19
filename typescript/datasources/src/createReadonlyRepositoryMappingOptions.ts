@@ -1,6 +1,5 @@
-import type { Value } from "./converters/Value.ts";
 import type { Constructable } from "./converters/Constructable.ts";
-import type { TypeConverter } from "./converters/TypeConverter.ts";
+import type { RowTypeConverters } from "./IDriver.ts";
 import type { ReadonlyRepositoryMappingOptions } from "./ReadonlyRepositoryMappingOptions.ts";
 
 export const fieldNamesOf = <T>(type: Constructable<T>): string[] => {
@@ -10,7 +9,7 @@ export const fieldNamesOf = <T>(type: Constructable<T>): string[] => {
 
 export const createReadonlyRepositoryMappingOptions = <T>(
   type: Constructable<T>,
-  rowTypeConverters?: Record<string, TypeConverter<Value, Value>>,
+  rowTypeConverters?: RowTypeConverters,
 ): ReadonlyRepositoryMappingOptions<T> => ({
   type,
   entity: type.name,

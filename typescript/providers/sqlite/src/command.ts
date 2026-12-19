@@ -17,6 +17,7 @@ import {
   type IStatement,
   type Parameter,
   type Schema,
+  RowTypeConverter,
 } from "@deterministic-code/datasources";
 import type { SqliteConnection } from "./connection.ts";
 import type { SqliteStatement } from "./i-sqlite-driver.ts";
@@ -229,8 +230,10 @@ const converted = (
         done: false,
         value: Object.fromEntries(
           Object.entries(step.value).map(([name, cell]) => {
-            const converter = SqliteRowTypeConverters[types[name]!];
-            return [name, converter ? converter.convert(cell) : cell];
+            const dest = RowTypeConverter.destinationType(types[name]!);
+            const src = RowTypeConverter.sourceType(cell as Value);
+            const converter = src ? SqliteRowTypeConverters[src]?.[dest] : undefined;
+            return [name, converter ? converter.convert(cell as Value) : cell];
           }),
         ),
       };

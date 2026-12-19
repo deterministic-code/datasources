@@ -3,7 +3,7 @@ export { execute, executeReader } from "./ICommand.ts";
 export type { ICommandMiddleware } from "./ICommandMiddleware.ts";
 export type { IConnection } from "./IConnection.ts";
 export type { IDatasource } from "./IDatasource.ts";
-export type { IDriver } from "./IDriver.ts";
+export type { IDriver, RowTypeConverters } from "./IDriver.ts";
 export { columnType, emptyDefaultValueConverter } from "./IDriver.ts";
 export type { Information } from "./Information.ts";
 export type { DatasourceOptions } from "./DatasourceOptions.ts";

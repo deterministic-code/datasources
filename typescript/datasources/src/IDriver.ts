@@ -13,6 +13,8 @@ import { emptyDefaultValueConverter } from "./converters/EmptyDefaultValueConver
 
 export { emptyDefaultValueConverter };
 
+export type RowTypeConverters = Record<string, Record<string, TypeConverter<Value, Value>>>;
+
 export const columnType = (name: string): string => name;
 
 export interface IDriver {
@@ -22,7 +24,7 @@ export interface IDriver {
     connection: IConnection,
     isolation?: IsolationLevel,
   ): ITransaction;
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>>;
+  rowTypeConverters: RowTypeConverters;
   columnType(name: string): string;
   typeConverter?: IMapping<string, string> | null;
   defaultValueConverter: IDefaultValueConverter;
