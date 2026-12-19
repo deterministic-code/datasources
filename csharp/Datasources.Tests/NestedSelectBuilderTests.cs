@@ -169,15 +169,15 @@ public class NestedSelectBuilderTests
 
     sealed class ListContact
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public string firstName { get; set; } = "";
         public List<ListAddress> addresses { get; set; } = [];
     }
 
     sealed class ListAddress
     {
-        public int id { get; set; }
-        public int contactId { get; set; }
+        public long id { get; set; }
+        public long contactId { get; set; }
         public string line1 { get; set; } = "";
     }
 }

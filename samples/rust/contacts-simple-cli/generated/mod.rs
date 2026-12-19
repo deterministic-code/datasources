@@ -33,6 +33,8 @@ pub mod addressLabel;
 pub mod emailLabel;
 #[path = "types/datasource/phoneLabel.rs"]
 pub mod phoneLabel;
+#[path = "types/view/attributeMap.rs"]
+pub mod attributeMap;
 #[path = "types/view/address.rs"]
 pub mod address;
 #[path = "types/view/email.rs"]
@@ -58,10 +60,13 @@ pub use contactLabel::*;
 pub use addressLabel::*;
 pub use emailLabel::*;
 pub use phoneLabel::*;
+pub use attributeMap::*;
 pub use address::*;
 pub use email::*;
 pub use phone::*;
 pub use contact::*;
 mod schema_objects;
+pub mod schemas;
 pub mod repositories;
+pub mod services;
 pub use repositories::repositoryRegistry::Repositories;

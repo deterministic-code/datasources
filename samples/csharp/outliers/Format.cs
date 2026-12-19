@@ -73,7 +73,8 @@ public static class Format
 
     static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
     static string Text(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
-    static string Text(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+    static string Text(decimal value) =>
+        value.ToString("0.#############################", CultureInfo.InvariantCulture);
     static string Text(bool value) => value ? "true" : "false";
     static string Text(Guid value) => value == Guid.Empty ? "" : value.ToString("D");
     static string Text(byte[] value) => Convert.ToHexString(value).ToLowerInvariant();

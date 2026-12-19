@@ -3,7 +3,7 @@ use crate::command::Command;
 use crate::command_middleware::CommandMiddleware;
 use crate::connection::Connection;
 use crate::enrichment_via::EnrichmentVia;
-use crate::converters::SchemaObject;
+use crate::converters::{SchemaObject, TypeConverter};
 use crate::entity::Entity;
 use crate::i_repository::IRepository;
 use crate::schema_of::SchemaOf;
@@ -11,7 +11,7 @@ use crate::parameter::Parameter;
 use crate::readonly_enrichment_strategy::{ReadonlyEnrichmentStrategy, DEFAULT_FILL_BATCH_SIZE};
 use crate::readonly_repository_builder::ReadonlyRepositoryBuilder;
 use crate::readonly_repository_mapping_options::ReadonlyRepositoryMappingOptions;
-use crate::repository::{map_row, map_stream, to_stored, IReadonlyRepository};
+use crate::repository::{map_stream, IReadonlyRepository};
 use crate::result::Result;
 use crate::row::Row;
 use crate::row_children::ChildSpec;
@@ -32,7 +32,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct ReadonlyRepository<T: Entity = Row> {
-    pub(crate) read: RowRead,
+    pub(crate) read: RowRead<T>,
     pub(crate) entity_type: TypeId,
     pub(crate) enrichments: Arc<std::sync::Mutex<Vec<StoredEnrichment<T>>>>,
     entity: PhantomData<T>,
@@ -57,8 +57,8 @@ impl<T: SchemaObject> ReadonlyRepository<T> {
         if options.schema.columns.is_empty() {
             options.schema = SchemaOf::from::<T>();
         }
-        Ok(Self::from_built(ReadonlyRepositoryBuilder::parts(
-            connection, options,
+        Ok(Self::from_built(crate::readonly_repository_builder::assemble_entity(
+            connection, options, Vec::new(),
         )?))
     }
 }
@@ -68,7 +68,7 @@ impl<T: Entity> ReadonlyRepository<T> {
         &self.read.schema
     }
 
-    pub fn from_built(built: BuiltRepository) -> Self {
+    pub fn from_built(built: BuiltRepository<T>) -> Self {
         Self {
             read: RowRead::from_built(built),
             entity_type: TypeId::of::<T>(),
@@ -268,7 +268,10 @@ impl<T: Entity> ReadonlyRepository<T> {
         options: Option<&'a ReadonlyRepositoryMappingOptions>,
     ) -> Pin<Box<dyn Stream<Item = Result<T>> + Send + 'a>> {
         if !self.enriched_with(options) {
-            return map_stream(self.read_rows(query, None, options));
+            return map_stream(
+                self.read_rows(query, None, options),
+                self.read.object_converter.as_ref(),
+            );
         }
         Box::pin(try_unfold(None, move |state| async move {
             match state {
@@ -297,12 +300,15 @@ impl<T: Entity> ReadonlyRepository<T> {
                     Some(&sources),
                 )
                 .await?;
-            return rows.into_iter().map(nested_item).collect();
+            return rows
+                .into_iter()
+                .map(|row| nested_item(self.read.object_converter.as_ref(), row))
+                .collect();
         }
         let selection = options.and_then(|opts| opts.enrich.as_ref());
         let names = self.read.payload_names(selection);
         let rows = self.read.match_tracked(rows, &sources, selection).await?;
-        let mut items = attach_all::<T>(&rows, &names)?;
+        let mut items = attach_all(self.read.object_converter.as_ref(), &rows, &names)?;
         self.fill_selected(&mut items, Some(&sources), selection).await?;
         Ok(items)
     }
@@ -327,9 +333,12 @@ impl<T: Entity> ReadonlyRepository<T> {
         selection: Option<&crate::enrichment_selection::EnrichmentSelection>,
     ) -> Result<Vec<Row>> {
         let names = self.read.payload_names(selection);
-        let mut items = attach_all::<T>(&rows, &names)?;
+        let mut items = attach_all(self.read.object_converter.as_ref(), &rows, &names)?;
         self.fill_selected(&mut items, None, selection).await?;
-        items.iter().map(to_stored).collect()
+        items
+            .iter()
+            .map(|item| self.read.reverse_convert(item))
+            .collect()
     }
 }
 
@@ -343,18 +352,26 @@ fn next_entities_iter<T>(
     Ok(items.next().map(|item| (item, Some(items))))
 }
 
-fn nested_item<T: Entity>(row: Row) -> Result<T> {
-    let mut item: T = map_row(&row)?;
+fn nested_item<T: Entity>(converter: &dyn TypeConverter<T, Row>, row: Row) -> Result<T> {
+    let mut item = converter.convert(&row)?;
     item.hydrate_from_row(&row)?;
     Ok(item)
 }
 
-fn attach_all<T: Entity>(rows: &[Row], names: &[String]) -> Result<Vec<T>> {
-    rows.iter().map(|row| attach(row, names)).collect()
+fn attach_all<T: Entity>(
+    converter: &dyn TypeConverter<T, Row>,
+    rows: &[Row],
+    names: &[String],
+) -> Result<Vec<T>> {
+    rows.iter().map(|row| attach(converter, row, names)).collect()
 }
 
-fn attach<T: Entity>(row: &Row, names: &[String]) -> Result<T> {
-    let mut item: T = map_row(row)?;
+fn attach<T: Entity>(
+    converter: &dyn TypeConverter<T, Row>,
+    row: &Row,
+    names: &[String],
+) -> Result<T> {
+    let mut item = converter.convert(row)?;
     for name in names {
         item.set_payload(name, row.payload(name))?;
     }

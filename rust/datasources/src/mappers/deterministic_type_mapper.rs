@@ -24,6 +24,7 @@ impl Mapper<String, String> for DeterministicTypeMapper {
             "u32" | "usize" => "unsignedinteger".into(),
             "i64" => "biginteger".into(),
             "u64" => "unsignedbiginteger".into(),
+            "f32" | "f64" => "float".into(),
             "Uuid" => "uuid".into(),
             "DateTime<Utc>" | "DateTime" => "datetime".into(),
             "Decimal" => "decimal".into(),
@@ -41,6 +42,7 @@ impl Mapper<String, String> for DeterministicTypeMapper {
             "unsignedinteger" => "u32".into(),
             "biginteger" => "i64".into(),
             "unsignedbiginteger" => "u64".into(),
+            "float" => "f64".into(),
             "uuid" => "Uuid".into(),
             "datetime" => "DateTime<Utc>".into(),
             "decimal" => "Decimal".into(),
@@ -71,6 +73,8 @@ mod tests {
         assert_eq!(types.map("usize".into()), "unsignedinteger");
         assert_eq!(types.map("i64".into()), "biginteger");
         assert_eq!(types.map("u64".into()), "unsignedbiginteger");
+        assert_eq!(types.map("f32".into()), "float");
+        assert_eq!(types.map("f64".into()), "float");
         assert_eq!(types.map("DateTime<Utc>".into()), "datetime");
         assert_eq!(types.map("DateTime".into()), "datetime");
         assert_eq!(types.map("Uuid".into()), "uuid");
@@ -84,6 +88,7 @@ mod tests {
         assert_eq!(types.reverse_map("unsignedinteger".into()), "u32");
         assert_eq!(types.reverse_map("biginteger".into()), "i64");
         assert_eq!(types.reverse_map("unsignedbiginteger".into()), "u64");
+        assert_eq!(types.reverse_map("float".into()), "f64");
         assert_eq!(types.reverse_map("uuid".into()), "Uuid");
         assert_eq!(types.reverse_map("datetime".into()), "DateTime<Utc>");
         assert_eq!(types.reverse_map("decimal".into()), "Decimal");

@@ -16,16 +16,16 @@ public class ObjectEnrichmentRoundtripTests
 
     sealed class Kind
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 
     sealed class User
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public Guid Uuid { get; set; }
         public bool IsEnabled { get; set; }
-        public int Type { get; set; }
+        public long Type { get; set; }
         public string TypeName { get; set; } = "";
         public string Username { get; set; } = "";
     }

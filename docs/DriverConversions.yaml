@@ -114,9 +114,9 @@ sqlite:
         fromType: "Guid"
         from: &a1
           guid: "550e8400-e29b-41d4-a716-446655440000"
-        toType: "string"
+        toType: "Guid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "uuid"
         fromType: "byte[]"
         from:
@@ -137,51 +137,51 @@ sqlite:
             - 68
             - 0
             - 0
-        toType: "string"
+        toType: "Guid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "decimal"
         fromType: "long"
         from:
           long: 7
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "7"
+          decimal: "7"
       - type: "decimal"
         fromType: "double"
         from:
           float: 10.5
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "string"
         from:
           text: "10.50"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "string"
         from:
           text: "10.50000000000000"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "long"
         from:
           long: 0
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "decimal"
         fromType: "string"
         from:
           text: "0.00"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "integer"
         fromType: "string"
         from:
@@ -446,9 +446,9 @@ sqlite:
         fromType: "Uuid"
         from: &a2
           guid: "550e8400-e29b-41d4-a716-446655440000"
-        toType: "String"
+        toType: "Uuid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "uuid"
         fromType: "Vec<u8>"
         from:
@@ -469,51 +469,51 @@ sqlite:
             - 68
             - 0
             - 0
-        toType: "String"
+        toType: "Uuid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "decimal"
         fromType: "i64"
         from:
           long: 7
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "7"
+          decimal: "7"
       - type: "decimal"
         fromType: "f64"
         from:
           float: 10.5
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "String"
         from:
           text: "10.50"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.50"
       - type: "decimal"
         fromType: "String"
         from:
           text: "10.50000000000000"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.50000000000000"
       - type: "decimal"
         fromType: "i64"
         from:
           long: 0
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "decimal"
         fromType: "String"
         from:
           text: "0.00"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "0"
+          decimal: "0.00"
       - type: "integer"
         fromType: "String"
         from:
@@ -1501,58 +1501,58 @@ mysql:
         fromType: "Uuid"
         from: &a7
           guid: "550e8400-e29b-41d4-a716-446655440000"
-        toType: "String"
+        toType: "Uuid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "uuid"
         fromType: "Vec<u8>"
         from:
           bytes: *a3
-        toType: "String"
+        toType: "Uuid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "decimal"
         fromType: "i64"
         from:
           long: 7
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "7"
+          decimal: "7"
       - type: "decimal"
         fromType: "f64"
         from:
           float: 10.5
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "String"
         from:
           text: "10.50"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.50"
       - type: "decimal"
         fromType: "String"
         from:
           text: "10.50000000000000"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.50000000000000"
       - type: "decimal"
         fromType: "i64"
         from:
           long: 0
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "decimal"
         fromType: "String"
         from:
           text: "0.00"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "0"
+          decimal: "0.00"
       - type: "integer"
         fromType: "String"
         from:
@@ -2590,58 +2590,58 @@ postgres:
         fromType: "Uuid"
         from: &a10
           guid: "550e8400-e29b-41d4-a716-446655440000"
-        toType: "String"
+        toType: "Uuid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "uuid"
         fromType: "Vec<u8>"
         from:
           bytes: *a3
-        toType: "String"
+        toType: "Uuid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "decimal"
         fromType: "i64"
         from:
           long: 7
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "7"
+          decimal: "7"
       - type: "decimal"
         fromType: "f64"
         from:
           float: 10.5
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "String"
         from:
           text: "10.50"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.50"
       - type: "decimal"
         fromType: "String"
         from:
           text: "10.50000000000000"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "10.5"
+          decimal: "10.50000000000000"
       - type: "decimal"
         fromType: "i64"
         from:
           long: 0
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "decimal"
         fromType: "String"
         from:
           text: "0.00"
-        toType: "String"
+        toType: "Decimal"
         to:
-          text: "0"
+          decimal: "0.00"
       - type: "integer"
         fromType: "String"
         from:

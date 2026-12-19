@@ -98,12 +98,12 @@ impl NodesService {
         Ok(Default::default())
     }
     pub async fn update_by(&self, item: Node) -> Result<Response> {
-        self.repository.update(item.clone(), None).await
+        self.repository.update(item.clone(), None, None).await
     }
     pub async fn delete_by_value(&self, value: String) -> Result<Response> {
         let clause = Where::new(Operator::equals("value", Value::from(value.clone())));
         let _statement = DeleteStatement::new("Node", Some(&clause));
         let item = Node::default();
-        self.repository.delete(item.clone(), Some(&clause)).await
+        self.repository.delete(item.clone(), Some(&clause), None).await
     }
 }

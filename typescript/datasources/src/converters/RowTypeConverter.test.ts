@@ -34,28 +34,26 @@ describe("MetaDataRowTypeConverter", () => {
     expect(converter.convert({ flag: 1 }, Item)).toBeInstanceOf(Item);
   });
 
-  it("coerces text to a number property and keeps a string", () => {
+  it("assigns cells without converting types", () => {
     class Item {
       n = 0;
       code = "";
-    }
-    const converter = new MetaDataRowTypeConverter<Item>();
-    expect(converter.convert({ n: "007", code: "007" }, Item)).toMatchObject({ n: 7, code: "007" });
-    expect(converter.convert({ n: "+5", code: "+5" }, Item)).toMatchObject({ n: 5, code: "+5" });
-    expect(converter.convert({ n: "x" }, Item).n).toBe("x");
-    expect(converter.convert({ n: "" }, Item).n).toBe("");
-  });
-
-  it("coerces a number to a boolean property", () => {
-    class Item {
       flag = false;
     }
     const converter = new MetaDataRowTypeConverter<Item>();
-    expect(converter.convert({ flag: 1 }, Item).flag).toBe(true);
-    expect(converter.convert({ flag: 0 }, Item).flag).toBe(false);
-    expect(converter.convert({ flag: "true" }, Item).flag).toBe(true);
-    expect(converter.convert({ flag: "false" }, Item).flag).toBe(false);
-    expect(converter.convert({ flag: "maybe" }, Item).flag).toBe("maybe");
+    expect(converter.convert({ n: "007", code: "007" }, Item)).toMatchObject({ n: "007", code: "007" });
+    expect(converter.convert({ flag: 1 }, Item).flag).toBe(1);
+  });
+
+  it("leaves a nested default when the cell is not in schema", () => {
+    class Item {
+      id = 0;
+      attributes: Record<string, string> = {};
+    }
+    const converter = new MetaDataRowTypeConverter<Item>();
+    const item = converter.convert({ id: 1, attributes: "" }, Item);
+    expect(item.id).toBe(1);
+    expect(item.attributes).toEqual({});
   });
 
   it("keeps a null in a string field", () => {

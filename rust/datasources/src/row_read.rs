@@ -2,7 +2,7 @@ use crate::built_repository::BuiltRepository;
 use crate::command::Command;
 use crate::command_middleware::CommandMiddleware;
 use crate::connection::Connection;
-use crate::converters::{MetaDataRowTypeConverter, RowTypeConverter, TypeConverter};
+use crate::converters::{RowTypeConverter, TypeConverter};
 use crate::datasource_error::DatasourceError;
 use crate::enrichment_selection::EnrichmentSelection;
 use crate::mappers::{IdentityMapper, Mapper};
@@ -68,13 +68,13 @@ impl<'a> ReadQuery<'a> {
     }
 }
 
-/// Queries and child matching, compiled once. It does not know about a record type.
-pub(crate) struct RowRead {
+/// Queries and child matching, compiled once. Object convert is `T`; cells stay `Row`.
+pub(crate) struct RowRead<T = Row> {
     pub(crate) connection: Arc<dyn Connection>,
     middlewares: Vec<Arc<dyn CommandMiddleware>>,
     middleware_slot: Arc<Mutex<Vec<Arc<dyn CommandMiddleware>>>>,
     pub(crate) row_converter: Option<RowTypeConverter>,
-    pub(crate) object_converter: Box<dyn TypeConverter<Row, Row> + Send + Sync>,
+    pub(crate) object_converter: Box<dyn TypeConverter<T, Row> + Send + Sync>,
     entity_mapper: Arc<dyn Mapper<String, String> + Send + Sync>,
     property_mappings: Arc<dyn Mapper<String, String> + Send + Sync>,
     statement_mappers: StatementMappers,
@@ -84,8 +84,8 @@ pub(crate) struct RowRead {
     children: Mutex<Vec<ChildSpec>>,
 }
 
-impl RowRead {
-    pub(crate) fn from_built(built: BuiltRepository) -> Self {
+impl<T: crate::entity::Entity> RowRead<T> {
+    pub(crate) fn from_built(built: BuiltRepository<T>) -> Self {
         Self {
             connection: built.connection,
             middlewares: Vec::new(),
@@ -112,7 +112,7 @@ impl RowRead {
             middlewares: Vec::new(),
             middleware_slot: Arc::new(Mutex::new(Vec::new())),
             row_converter: None,
-            object_converter: Box::new(MetaDataRowTypeConverter::new()),
+            object_converter: T::object_converter(),
             entity_mapper: Arc::clone(&entity),
             property_mappings: Arc::clone(&property),
             statement_mappers: StatementMappers::new(Arc::clone(&entity), Arc::clone(&property)),
@@ -175,11 +175,18 @@ impl RowRead {
         command
     }
 
-    pub(crate) fn convert(&self, item: Row) -> Result<Row> {
-        self.convert_renamed(item, None)
+    pub(crate) fn convert_row(&self, item: Row) -> Result<Row> {
+        self.pipeline_row(item, None)
     }
 
-    pub(crate) fn reverse_convert(&self, item: &Row) -> Result<Row> {
+    pub(crate) fn reverse_row(&self, item: &Row) -> Result<Row> {
+        match &self.row_converter {
+            Some(converter) => converter.reverse_convert(item),
+            None => Ok(item.clone()),
+        }
+    }
+
+    pub(crate) fn reverse_convert(&self, item: &T) -> Result<Row> {
         let row = self.object_converter.reverse_convert(item)?;
         match &self.row_converter {
             Some(converter) => converter.reverse_convert(&row),
@@ -238,15 +245,6 @@ impl RowRead {
         }
     }
 
-    fn objects<'a>(
-        &'a self,
-        options: Option<&'a crate::ReadonlyRepositoryMappingOptions>,
-    ) -> &'a dyn TypeConverter<Row, Row> {
-        options
-            .and_then(|opts| opts.object_converter.as_deref())
-            .unwrap_or(self.object_converter.as_ref())
-    }
-
     fn rows<'a>(
         &'a self,
         options: Option<&'a crate::ReadonlyRepositoryMappingOptions>,
@@ -287,7 +285,7 @@ impl RowRead {
         }
         let mut pairs = Vec::new();
         for renamed in sources {
-            let item = self.convert_renamed(renamed.clone(), options)?;
+            let item = self.pipeline_row(renamed.clone(), options)?;
             pairs.push((item, Some(renamed)));
         }
         Ok(pairs)
@@ -400,19 +398,30 @@ impl RowRead {
         Ok(rows)
     }
 
-    fn convert_renamed(
+    fn cells(
         &self,
         renamed: Row,
         options: Option<&crate::ReadonlyRepositoryMappingOptions>,
     ) -> Result<Row> {
-        if self.memory.is_some() {
-            return Ok(renamed);
+        match self.memory.is_some() {
+            true => Ok(renamed),
+            false => match self.rows(options) {
+                Some(converter) => converter.convert_owned(renamed),
+                None => Ok(renamed),
+            },
         }
-        let cells = match self.rows(options) {
-            Some(converter) => converter.convert_owned(renamed)?,
-            None => renamed,
-        };
-        self.objects(options).convert_owned(cells)
+    }
+
+    fn pipeline_row(
+        &self,
+        renamed: Row,
+        options: Option<&crate::ReadonlyRepositoryMappingOptions>,
+    ) -> Result<Row> {
+        let cells = self.cells(renamed, options)?;
+        match options.and_then(|opts| opts.object_converter.as_deref()) {
+            Some(converter) => converter.convert_owned(cells),
+            None => Ok(cells),
+        }
     }
 
     async fn next_source(
@@ -429,7 +438,7 @@ impl RowRead {
             .take_current()
             .ok_or_else(|| DatasourceError::message("Reader current must be a row"))?;
         let renamed = self.column_to_property_name(current, &mappers, &mut plan);
-        let item = self.convert_renamed(renamed, options)?;
+        let item = self.pipeline_row(renamed, options)?;
         Ok(Some((item, ReadRun::Source { reader, mappers, plan })))
     }
 
@@ -524,7 +533,7 @@ impl RowRead {
                         let items = memory
                             .filter(query.memory_where())
                             .into_iter()
-                            .map(|row| self.convert_renamed(row, options))
+                            .map(|row| self.pipeline_row(row, options))
                             .collect::<Result<Vec<_>>>()?;
                         return next_buffered(items);
                     }

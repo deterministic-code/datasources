@@ -6,30 +6,29 @@ pub struct DecimalConverter;
 
 impl TypeConverter<Value, Value> for DecimalConverter {
     fn convert(&self, from: &Value) -> Result<Value> {
-        Ok(canonical(from))
+        Ok(number(from).unwrap_or_else(|| from.clone()))
     }
 
     fn reverse_convert(&self, to: &Value) -> Result<Value> {
-        Ok(canonical(to))
+        Ok(number(to).map(text).unwrap_or_else(|| to.clone()))
     }
 }
 
-fn canonical(value: &Value) -> Value {
+fn number(value: &Value) -> Option<Value> {
     match value {
-        Value::Int(number) => text(Decimal::from(*number)),
-        Value::Float(number) => Decimal::from_f64_retain(*number)
-            .map(text)
-            .unwrap_or_else(|| value.clone()),
-        Value::Decimal(number) => text(*number),
-        Value::Text(body) => Decimal::from_str(body)
-            .map(text)
-            .unwrap_or_else(|_| value.clone()),
-        other => other.clone(),
+        Value::Int(n) => Some(Value::Decimal(Decimal::from(*n))),
+        Value::Float(n) => Decimal::from_f64_retain(*n).map(Value::Decimal),
+        Value::Decimal(n) => Some(Value::Decimal(*n)),
+        Value::Text(body) => Decimal::from_str(body).ok().map(Value::Decimal),
+        _ => None,
     }
 }
 
-fn text(number: Decimal) -> Value {
-    Value::Text(number.normalize().to_string())
+fn text(value: Value) -> Value {
+    match value {
+        Value::Decimal(number) => Value::Text(number.normalize().to_string()),
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -37,31 +36,23 @@ mod tests {
     use super::*;
     use datasources::Value;
 
+    fn dec(text: &str) -> Value {
+        Value::Decimal(text.parse().unwrap())
+    }
+
     #[test]
     fn maps_decimal() {
         let converter = DecimalConverter;
-        assert_eq!(converter.convert(&Value::Int(7)).unwrap(), Value::from("7"));
-        assert_eq!(
-            converter.convert(&Value::Float(10.5)).unwrap(),
-            Value::from("10.5")
-        );
-        assert_eq!(
-            converter.convert(&Value::from("10.5")).unwrap(),
-            Value::from("10.5")
-        );
-        assert_eq!(
-            converter.convert(&Value::from("10.50")).unwrap(),
-            Value::from("10.5")
-        );
+        assert_eq!(converter.convert(&Value::Int(7)).unwrap(), dec("7"));
+        assert_eq!(converter.convert(&Value::Float(10.5)).unwrap(), dec("10.5"));
+        assert_eq!(converter.convert(&Value::from("10.5")).unwrap(), dec("10.5"));
+        assert_eq!(converter.convert(&Value::from("10.50")).unwrap(), dec("10.50"));
         assert_eq!(
             converter.convert(&Value::from("10.50000000000000")).unwrap(),
-            Value::from("10.5")
+            dec("10.50000000000000")
         );
-        assert_eq!(converter.convert(&Value::Int(0)).unwrap(), Value::from("0"));
-        assert_eq!(
-            converter.convert(&Value::from("0.00")).unwrap(),
-            Value::from("0")
-        );
+        assert_eq!(converter.convert(&Value::Int(0)).unwrap(), dec("0"));
+        assert_eq!(converter.convert(&Value::from("0.00")).unwrap(), dec("0.00"));
         assert_eq!(
             converter
                 .reverse_convert(&Value::Decimal("10.5".parse().unwrap()))

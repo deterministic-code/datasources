@@ -338,7 +338,7 @@ public class UserViewEnrichmentTests
 
     sealed class UserType
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 
@@ -419,7 +419,7 @@ public class UsersViewRoleTests
 
     sealed class UserType
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 
@@ -695,8 +695,8 @@ public class MultiTenantAccountTests
 {
     sealed class Account
     {
-        public int TenantId { get; set; }
-        public int Id { get; set; }
+        public long TenantId { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 

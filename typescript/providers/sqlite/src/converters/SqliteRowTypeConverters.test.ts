@@ -94,7 +94,7 @@ describe("SqliteRowTypeConverters", () => {
         decimalToDecimal: "10.50",
       }),
     ).toEqual({
-      intToInteger: 10n,
+      intToInteger: 10,
       datetimeToDatetime: "2020-01-02T03:04:05.000Z",
       decimalToDecimal: "10.5",
     });

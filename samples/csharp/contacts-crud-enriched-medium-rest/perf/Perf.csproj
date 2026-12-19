@@ -7,4 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <CollectCoverage>false</CollectCoverage>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContactsCrudEnrichedMediumRest.csproj" />
+  </ItemGroup>
 </Project>

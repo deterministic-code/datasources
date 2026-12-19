@@ -157,6 +157,25 @@ describe("StatementMappers", () => {
     );
   });
 
+  it("join maps parent id not parent contactId", () => {
+    const mappings = new StatementMappers(
+      new DictionaryMapper([
+        ["Contact", "contacts"],
+        ["Address", "addresses"],
+      ]),
+      new DictionaryMapper([["contactId", "contact_id"]]),
+    );
+    const select = new SelectStatement({
+      table: "Contact",
+      fields: ["Contact.id", "Address.id", "Address.contactId"],
+      joins: [Join.left("Address", "Contact.id", "Address.contactId")],
+    });
+    const sql = DefaultStatementTextRenderer.instance.render(mappings.apply(select, mapper) as SelectStatement);
+    expect(sql).toContain("contacts.id");
+    expect(sql).toContain("addresses.contact_id");
+    expect(sql).not.toContain("contacts.contact_id");
+  });
+
   it("maps a contacts select", () => {
     const mappings = new StatementMappers(
       new DictionaryMapper([

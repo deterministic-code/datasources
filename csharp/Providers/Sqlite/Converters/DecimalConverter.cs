@@ -5,11 +5,18 @@ namespace Datasources.Sqlite;
 
 internal sealed class DecimalConverter : TypeConverter<Value, Value>
 {
-    public override Value Convert(Value from) => Canonical(from);
+    public override Value Convert(Value from) => from switch
+    {
+        Value.Int(var n) => (decimal)n,
+        Value.Float(var n) when !double.IsNaN(n) && !double.IsInfinity(n) => (decimal)n,
+        Value.Decimal(var n) => n,
+        Value.Text(var text) when decimal.TryParse(
+            text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number) =>
+            number,
+        _ => from
+    };
 
-    public override Value ReverseConvert(Value to) => Canonical(to);
-
-    static Value Canonical(Value value) => value switch
+    public override Value ReverseConvert(Value to) => to switch
     {
         Value.Int(var n) => Text(n),
         Value.Float(var n) when !double.IsNaN(n) && !double.IsInfinity(n) => Text((decimal)n),
@@ -17,7 +24,7 @@ internal sealed class DecimalConverter : TypeConverter<Value, Value>
         Value.Text(var text) when decimal.TryParse(
             text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number) =>
             Text(number),
-        _ => value
+        _ => to
     };
 
     static Value Text(decimal number) =>

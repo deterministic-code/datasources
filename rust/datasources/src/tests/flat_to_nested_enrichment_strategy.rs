@@ -354,7 +354,18 @@ struct Parent {
     id: i64,
 }
 
-impl SchemaObject for Parent {}
+impl SchemaObject for Parent {
+    fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> crate::Result<()> {
+        self.id = crate::assign_i64(from, "id", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row
+    }
+}
 
 #[derive(Clone, Default, Facet)]
 struct Child {
@@ -363,7 +374,22 @@ struct Child {
     kind: i32,
 }
 
-impl SchemaObject for Child {}
+impl SchemaObject for Child {
+    fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> crate::Result<()> {
+        self.id = crate::assign_i64(from, "id", cells)?;
+        self.parent_id = crate::assign_i64(from, "parent_id", cells)?;
+        self.kind = crate::assign_i32(from, "kind", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("parent_id".into(), Value::from(self.parent_id));
+        row.insert("kind".into(), Value::from(self.kind));
+        row
+    }
+}
 
 fn row_options(entity: &str, schema: Schema) -> CRUDRepositoryOptions {
     let mut options = CRUDRepositoryOptions::default();
@@ -642,13 +668,95 @@ async fn empty_row_schema_drops_dictionary_values() {
 }
 
 #[derive(Clone, Default, Facet)]
+struct Address {
+    id: i64,
+    contact_id: i64,
+    city: String,
+}
+
+impl SchemaObject for Address {}
+
+#[derive(Clone, Default, Facet)]
+struct Contact {
+    id: i64,
+    first_name: String,
+    addresses: Vec<Address>,
+}
+
+impl SchemaObject for Contact {}
+
+#[tokio::test]
+async fn join_uses_contacts_id_not_contacts_contact_id() {
+    assert!(
+        SchemaOf::from::<Contact>().columns.contains_key("contact_id"),
+        "{:?}",
+        SchemaOf::from::<Contact>().columns.keys().collect::<Vec<_>>()
+    );
+    let command = QueueCommand::new(vec![
+        vec![record(&[("id", Value::Int(1))])],
+        vec![record(&[
+            ("id", Value::Int(1)),
+            ("Addressid", Value::Int(10)),
+            ("contact_id", Value::Int(1)),
+        ])],
+    ]);
+    let entities: Arc<dyn Mapper<String, String> + Send + Sync> = Arc::new(DictionaryMapper::new([
+        ("Contact".to_string(), "contacts".to_string()),
+        ("Address".to_string(), "addresses".to_string()),
+    ]));
+    let mut parent = row_options("Contact", named_schema("Contact", &[("id", true)]));
+    parent.entity_mapper = Some(Arc::clone(&entities));
+    parent.property_mappings = Some(Arc::new(DictionaryMapper::new([(
+        "contact_id".to_string(),
+        "contact_id".to_string(),
+    )])));
+    let mut child = row_options(
+        "Address",
+        named_schema("Address", &[("id", true), ("contact_id", false)]),
+    );
+    child.entity_mapper = Some(entities);
+    child.property_mappings = parent.property_mappings.clone();
+    let (_, sql) = join_once(
+        command,
+        parent,
+        child,
+        Enrichment::new(
+            "addresses",
+            "id",
+            "contact_id",
+            None,
+            EnrichmentPropertyType::List,
+        ),
+    )
+    .await;
+    assert!(sql[1].contains("contacts.id"), "{sql:?}");
+    assert!(sql[1].contains("addresses.contact_id"), "{sql:?}");
+    assert!(!sql[1].contains("contacts.contact_id"), "{sql:?}");
+}
+
+#[derive(Clone, Default, Facet)]
 struct Street {
     id: i64,
     contact_id: i64,
     city: String,
 }
 
-impl SchemaObject for Street {}
+impl SchemaObject for Street {
+    fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> crate::Result<()> {
+        self.id = crate::assign_i64(from, "id", cells)?;
+        self.contact_id = crate::assign_i64(from, "contact_id", cells)?;
+        self.city = crate::assign_string(from, "city", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("contact_id".into(), Value::from(self.contact_id));
+        row.insert("city".into(), Value::from(self.city.clone()));
+        row
+    }
+}
 
 #[tokio::test]
 async fn schema_of_omits_string_fields_from_the_join() {

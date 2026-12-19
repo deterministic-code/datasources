@@ -1,13 +1,9 @@
-use crate::converters::{
-    is_column, peek_value, reflect, set_changed_field, set_field, set_value, struct_fields,
-    SchemaObject,
-};
-use crate::datasource_error::DatasourceError;
+use crate::converters::{assigned, SchemaObject};
 use crate::default_write_enrichment_strategy::{decode_rows, encode_rows};
 use crate::result::Result;
 use crate::row::Row;
 use crate::value::Value;
-use facet::{Def, Field, HasFields, Partial, Peek, Type, UserType};
+use facet::Peek;
 
 pub fn payload_from_row(row: &Row, name: &str) -> Vec<Row> {
     decode_rows(row.get(name))
@@ -18,22 +14,7 @@ pub fn set_payload_on_row(row: &mut Row, name: &str, rows: Vec<Row>) {
 }
 
 pub fn payload_from_struct<T: SchemaObject>(item: &T, name: &str) -> Vec<Row> {
-    let Ok(st) = Peek::new(item).into_struct() else {
-        return Vec::new();
-    };
-    let Ok(field) = st.field_by_name(name) else {
-        return Vec::new();
-    };
-    if let Ok(list) = field.into_list() {
-        return list.iter().filter_map(row_from_peek).collect();
-    }
-    if let Ok(map) = field.into_map() {
-        return map.iter().map(|(key, value)| row_from_map_entry(key, value)).collect();
-    }
-    match row_from_peek(unwrap_peek(field)) {
-        Some(row) => vec![row],
-        None => Vec::new(),
-    }
+    SchemaObject::nested_payload(item, name)
 }
 
 pub fn cell_from_row(row: &Row, name: &str) -> Option<Value> {
@@ -45,21 +26,15 @@ pub fn set_cell_on_row(row: &mut Row, name: &str, value: Value) {
 }
 
 pub fn cell_from_struct<T: SchemaObject>(item: &T, name: &str) -> Option<Value> {
-    let st = Peek::new(item).into_struct().ok()?;
-    peek_value(st.field_by_name(name).ok()?)
+    item.reverse_to_row().remove(name)
 }
 
 pub fn set_cell_on_struct<T: SchemaObject>(item: &T, name: &str, cell: Value) -> Result<T> {
-    let fields = struct_fields(T::SHAPE)?;
-    let Some(field) = fields.iter().find(|field| field.name == name) else {
-        return Ok(item.clone());
-    };
-    if !is_column(field.shape()) || cell == Value::Null {
-        return Ok(item.clone());
-    }
-    let partial = Partial::alloc::<T>().map_err(reflect)?.set(item.clone()).map_err(reflect)?;
-    let partial = set_changed_field(partial, name, &cell, field.shape())?;
-    partial.build().map_err(reflect)?.materialize().map_err(reflect)
+    let mut next = item.clone();
+    let mut row = next.reverse_to_row();
+    row.insert(name.to_string(), cell);
+    next.assign_from_row(&row, &assigned)?;
+    Ok(next)
 }
 
 pub fn typed_list_from_struct<T: SchemaObject, R: SchemaObject>(item: &T, name: &str) -> Vec<R> {
@@ -82,341 +57,21 @@ pub fn set_typed_list_on_struct<T: SchemaObject, R: SchemaObject>(
     name: &str,
     items: Vec<R>,
 ) -> Result<T> {
-    let st = Peek::new(item).into_struct().map_err(reflect)?;
-    let fields = struct_fields(T::SHAPE)?;
-    let mut partial = Partial::alloc::<T>().map_err(reflect)?;
-    for (index, field) in fields.iter().enumerate() {
-        partial = if field.name == name {
-            let mut partial = partial
-                .begin_field(field.name)
-                .map_err(reflect)?
-                .init_list_with_capacity(items.len())
-                .map_err(reflect)?;
-            for child in &items {
-                partial = partial.begin_list_item().map_err(reflect)?;
-                partial = partial.set(child.clone()).map_err(reflect)?;
-                partial = partial.end().map_err(reflect)?;
-            }
-            partial.end().map_err(reflect)?
-        } else {
-            copy_field(partial, index, field.shape(), st.field(index).map_err(reflect)?)?
-        };
-    }
-    partial.build().map_err(reflect)?.materialize().map_err(reflect)
+    set_payload_on_struct(
+        item,
+        name,
+        items.iter().map(|item| item.row_with_payloads()).collect(),
+    )
 }
 
 pub fn set_one_on_struct<T: SchemaObject, R: SchemaObject>(item: &T, name: &str, related: R) -> Result<T> {
-    let st = Peek::new(item).into_struct().map_err(reflect)?;
-    let fields = struct_fields(T::SHAPE)?;
-    let mut partial = Partial::alloc::<T>().map_err(reflect)?;
-    for (index, field) in fields.iter().enumerate() {
-        partial = if field.name == name {
-            partial
-                .begin_field(field.name)
-                .map_err(reflect)?
-                .set(related.clone())
-                .map_err(reflect)?
-                .end()
-                .map_err(reflect)?
-        } else {
-            copy_field(partial, index, field.shape(), st.field(index).map_err(reflect)?)?
-        };
-    }
-    partial.build().map_err(reflect)?.materialize().map_err(reflect)
-}
-
-pub(crate) fn hydrate_nested_payloads<T: SchemaObject>(item: &mut T, row: &Row) -> Result<()> {
-    for field in struct_fields(T::SHAPE)? {
-        if is_column(field.shape()) || !matches!(field.shape().def, Def::List(_) | Def::Map(_)) {
-            continue;
-        }
-        if let Some(cell) = row.get(field.name) {
-            *item = set_payload_on_struct(item, field.name, decode_rows(Some(cell)))?;
-        }
-    }
-    Ok(())
+    set_payload_on_struct(item, name, vec![related.row_with_payloads()])
 }
 
 pub fn set_payload_on_struct<T: SchemaObject>(item: &T, name: &str, rows: Vec<Row>) -> Result<T> {
-    let st = Peek::new(item).into_struct().map_err(reflect)?;
-    let fields = struct_fields(T::SHAPE)?;
-    let mut partial = Partial::alloc::<T>().map_err(reflect)?;
-    for (index, field) in fields.iter().enumerate() {
-        partial = if field.name == name {
-            let partial = partial.begin_field(field.name).map_err(reflect)?;
-            set_destination(partial, field.shape(), rows.clone())?.end().map_err(reflect)?
-        } else {
-            copy_field(partial, index, field.shape(), st.field(index).map_err(reflect)?)?
-        };
-    }
-    partial.build().map_err(reflect)?.materialize().map_err(reflect)
-}
-
-fn row_from_map_entry(key: Peek<'_, '_>, value: Peek<'_, '_>) -> Row {
-    let mut row = Row::new();
-    if let Some(cell) = peek_value(key) {
-        row.insert("key".into(), cell);
-    }
-    if let Some(cell) = peek_value(value) {
-        row.insert("value".into(), cell);
-    } else if let Some(fields) = row_from_peek(value) {
-        for (name, cell) in fields {
-            row.insert(name, cell);
-        }
-    }
-    row
-}
-
-fn row_from_peek(value: Peek<'_, '_>) -> Option<Row> {
-    let st = value.into_struct().ok()?;
-    let mut row = Row::new();
-    for (field, cell) in st.fields() {
-        if is_column(field.shape()) {
-            if let Some(value) = peek_value(cell).filter(|value| *value != Value::Null) {
-                row.insert(field.name.to_string(), value);
-            }
-            continue;
-        }
-        let nested = payload_from_peek(cell);
-        if !nested.is_empty() {
-            row.insert(field.name.to_string(), encode_rows(&nested));
-        }
-    }
-    Some(row)
-}
-
-fn copy_field<'a>(
-    partial: Partial<'a>,
-    index: usize,
-    shape: &'static facet::Shape,
-    value: Peek<'_, '_>,
-) -> Result<Partial<'a>> {
-    let partial = partial.begin_nth_field(index).map_err(reflect)?;
-    let partial = if is_column(shape) {
-        match peek_value(value) {
-            Some(cell) if cell != Value::Null => write_some(partial, shape, &cell)?,
-            _ if shape.type_identifier.contains("DateTime") => {
-                set_value(partial, &Value::DateTime(chrono::DateTime::<chrono::Utc>::default()), shape, true)?
-            }
-            _ if shape.type_identifier.contains("Uuid") => {
-                set_value(partial, &Value::Uuid(uuid::Uuid::nil()), shape, true)?
-            }
-            _ if shape.type_identifier.contains("Decimal") => {
-                set_value(partial, &Value::Decimal(rust_decimal::Decimal::ZERO), shape, true)?
-            }
-            _ => partial.set_default().map_err(reflect)?,
-        }
-    } else {
-        set_destination(partial, shape, payload_from_peek(value))?
-    };
-    partial.end().map_err(reflect)
-}
-
-fn write_some<'a>(
-    partial: Partial<'a>,
-    shape: &'static facet::Shape,
-    cell: &Value,
-) -> Result<Partial<'a>> {
-    match shape.def {
-        Def::Option(option) => set_value(
-            partial.begin_some().map_err(reflect)?,
-            cell,
-            option.t(),
-            true,
-        )?
-        .end()
-        .map_err(reflect),
-        _ => set_value(partial, cell, shape, true),
-    }
-}
-
-fn unwrap_peek<'mem, 'facet>(value: Peek<'mem, 'facet>) -> Peek<'mem, 'facet> {
-    if let Ok(option) = value.into_option() {
-        return match option.value() {
-            Some(inner) => unwrap_peek(inner),
-            None => value,
-        };
-    }
-    if let Ok(pointer) = value.into_pointer() {
-        if let Some(inner) = pointer.borrow_inner() {
-            return unwrap_peek(inner);
-        }
-    }
-    value
-}
-
-pub(crate) fn nested_rows_from_peek(value: Peek<'_, '_>) -> Vec<Row> {
-    payload_from_peek(value)
-}
-
-fn payload_from_peek(value: Peek<'_, '_>) -> Vec<Row> {
-    let value = unwrap_peek(value);
-    if let Ok(list) = value.into_list() {
-        return list.iter().filter_map(row_from_peek).collect();
-    }
-    if let Ok(map) = value.into_map() {
-        return map.iter().map(|(key, value)| row_from_map_entry(key, value)).collect();
-    }
-    match row_from_peek(value) {
-        Some(row) => vec![row],
-        None => Vec::new(),
-    }
-}
-
-fn set_destination<'a>(
-    partial: Partial<'a>,
-    shape: &'static facet::Shape,
-    rows: Vec<Row>,
-) -> Result<Partial<'a>> {
-    match shape.def {
-        Def::List(list) => set_list(partial, list.t(), rows),
-        Def::Map(map) => set_map(partial, map.v(), rows),
-        Def::Option(option) => {
-            if rows.is_empty() {
-                return Ok(partial.set_default().map_err(reflect)?);
-            }
-            set_destination(partial.begin_some().map_err(reflect)?, option.t(), rows)?
-                .end()
-                .map_err(reflect)
-        }
-        Def::Pointer(pointer) => {
-            let inner = pointer.pointee().ok_or_else(|| {
-                DatasourceError::message(format!("{} has no pointee", shape.type_identifier))
-            })?;
-            set_destination(partial.begin_smart_ptr().map_err(reflect)?, inner, rows)?
-                .end()
-                .map_err(reflect)
-        }
-        _ if matches!(shape.ty, Type::User(UserType::Struct(_))) => {
-            set_struct_from_rows(partial, shape, rows)
-        }
-        _ => Ok(partial.set_default().map_err(reflect)?),
-    }
-}
-
-fn set_struct_from_rows<'a>(
-    partial: Partial<'a>,
-    shape: &'static facet::Shape,
-    rows: Vec<Row>,
-) -> Result<Partial<'a>> {
-    let Some(row) = rows.first() else {
-        return Ok(partial.set_default().map_err(reflect)?);
-    };
-    let mut partial = partial;
-    for (index, field) in struct_fields(shape)?.iter().enumerate() {
-        partial = set_row_field(partial, index, field, row.get(field.name))?;
-    }
-    Ok(partial)
-}
-
-fn set_list<'a>(
-    partial: Partial<'a>,
-    child: &'static facet::Shape,
-    rows: Vec<Row>,
-) -> Result<Partial<'a>> {
-    let mut partial = partial.init_list_with_capacity(rows.len()).map_err(reflect)?;
-    let fields = match child.ty {
-        Type::User(UserType::Struct(_)) => struct_fields(child)?,
-        _ => &[],
-    };
-    for row in rows {
-        partial = partial.begin_list_item().map_err(reflect)?;
-        if fields.is_empty() {
-            if let Some(Value::Text(text)) = row.values().next() {
-                partial = partial.set(text.clone()).map_err(reflect)?;
-            } else {
-                partial = partial.set_default().map_err(reflect)?;
-            }
-        } else {
-            for (index, field) in fields.iter().enumerate() {
-                partial = set_row_field(partial, index, field, row.get(field.name))?;
-            }
-        }
-        partial = partial.end().map_err(reflect)?;
-    }
-    Ok(partial)
-}
-
-fn set_map<'a>(
-    partial: Partial<'a>,
-    value: &'static facet::Shape,
-    rows: Vec<Row>,
-) -> Result<Partial<'a>> {
-    let mut partial = partial.init_map().map_err(reflect)?;
-    for row in rows {
-        let key = row
-            .get("key")
-            .or_else(|| row.get("Key"))
-            .map(Value::wire_text)
-            .unwrap_or_default();
-        partial = partial.set_key(key).map_err(reflect)?;
-        partial = if is_column(value) {
-            let cell = row
-                .get("value")
-                .or_else(|| row.get("Value"))
-                .map(Value::wire_text)
-                .unwrap_or_default();
-            partial.set_value(cell).map_err(reflect)?
-        } else {
-            set_map_value(partial.begin_value().map_err(reflect)?, value, &row)?
-                .end()
-                .map_err(reflect)?
-        };
-    }
-    Ok(partial)
-}
-
-fn set_row_field<'a>(
-    partial: Partial<'a>,
-    index: usize,
-    field: &Field,
-    cell: Option<&Value>,
-) -> Result<Partial<'a>> {
-    match (is_column(field.shape()), cell) {
-        (true, Some(cell)) if *cell != Value::Null => {
-            set_field(partial, field.name, cell, field.shape(), true)
-        }
-        (true, _) if field.shape().type_identifier.contains("DateTime") => set_field(
-            partial,
-            field.name,
-            &Value::DateTime(chrono::DateTime::<chrono::Utc>::default()),
-            field.shape(),
-            true,
-        ),
-        (true, _) if field.shape().type_identifier.contains("Uuid") => set_field(
-            partial,
-            field.name,
-            &Value::Uuid(uuid::Uuid::nil()),
-            field.shape(),
-            true,
-        ),
-        (true, _) if field.shape().type_identifier.contains("Decimal") => set_field(
-            partial,
-            field.name,
-            &Value::Decimal(rust_decimal::Decimal::ZERO),
-            field.shape(),
-            true,
-        ),
-        (false, Some(cell)) => set_destination(
-            partial.begin_field(field.name).map_err(reflect)?,
-            field.shape(),
-            decode_rows(Some(cell)),
-        )?
-        .end()
-        .map_err(reflect),
-        _ => partial.set_nth_field_to_default(index).map_err(reflect),
-    }
-}
-
-fn set_map_value<'a>(
-    mut partial: Partial<'a>,
-    value: &'static facet::Shape,
-    row: &Row,
-) -> Result<Partial<'a>> {
-    for (index, field) in struct_fields(value)?.iter().enumerate() {
-        partial = set_row_field(partial, index, field, row.get(field.name))?;
-    }
-    Ok(partial)
+    let mut next = item.clone();
+    next.apply_nested(name, rows)?;
+    Ok(next)
 }
 
 #[cfg(test)]
@@ -447,9 +102,142 @@ mod tests {
         prefs: std::collections::HashMap<String, Pref>,
     }
 
-    impl SchemaObject for Kid {}
-    impl SchemaObject for Pref {}
-    impl SchemaObject for House {}
+    impl SchemaObject for Kid {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i64(from, "id", cells)?;
+            self.label = crate::assign_string(from, "label", cells)?;
+            self.extra = crate::assign_string_opt(from, "extra", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row.insert("label".into(), Value::from(self.label.clone()));
+            row.insert("extra".into(), Value::from(self.extra.clone()));
+            row
+        }
+    }
+
+    impl SchemaObject for Pref {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.locale = crate::assign_string(from, "locale", cells)?;
+            self.timezone = crate::assign_string(from, "timezone", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("locale".into(), Value::from(self.locale.clone()));
+            row.insert("timezone".into(), Value::from(self.timezone.clone()));
+            row
+        }
+    }
+
+    impl SchemaObject for House {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i64(from, "id", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row
+        }
+
+        fn nested_payload(&self, name: &str) -> Vec<Row> {
+            match name {
+                "kids" => self.kids.iter().map(|item| item.row_with_payloads()).collect(),
+                "settings" => self
+                    .settings
+                    .iter()
+                    .map(|(key, value)| {
+                        let mut row = Row::new();
+                        row.insert("key".into(), Value::from(key.clone()));
+                        row.insert("value".into(), Value::from(value.clone()));
+                        row
+                    })
+                    .collect(),
+                "prefs" => self
+                    .prefs
+                    .iter()
+                    .map(|(key, value)| {
+                        let mut row = value.row_with_payloads();
+                        row.insert("key".into(), Value::from(key.clone()));
+                        row
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+            match name {
+                "kids" => {
+                    let mut items = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut item = Kid::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        item.hydrate_payloads(&row)?;
+                        items.push(item);
+                    }
+                    self.kids = items;
+                    Ok(())
+                }
+                "settings" => {
+                    self.settings = rows
+                        .into_iter()
+                        .filter_map(|row| {
+                            let key = row.get("key").or_else(|| row.get("Key"))?.wire_text();
+                            let value = row
+                                .get("value")
+                                .or_else(|| row.get("Value"))
+                                .map(Value::wire_text)
+                                .unwrap_or_default();
+                            Some((key, value))
+                        })
+                        .collect();
+                    Ok(())
+                }
+                "prefs" => {
+                    let mut items = std::collections::HashMap::new();
+                    for row in rows {
+                        let key = row
+                            .get("key")
+                            .or_else(|| row.get("Key"))
+                            .map(Value::wire_text)
+                            .unwrap_or_default();
+                        let mut item = Pref::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        item.hydrate_payloads(&row)?;
+                        items.insert(key, item);
+                    }
+                    self.prefs = items;
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+
+        fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+            for name in ["kids", "settings", "prefs"] {
+                if let Some(cell) = row.get(name) {
+                    self.apply_nested(name, decode_rows(Some(cell)))?;
+                }
+            }
+            Ok(())
+        }
+
+        fn merge_payloads(&self, row: &mut Row) {
+            for name in ["kids", "settings", "prefs"] {
+                let nested = SchemaObject::nested_payload(self, name);
+                if !nested.is_empty() {
+                    row.insert(name.into(), encode_rows(&nested));
+                }
+            }
+        }
+    }
 
     #[derive(Clone, Debug, PartialEq, Facet)]
     struct Tagged {
@@ -466,14 +254,57 @@ mod tests {
         }
     }
 
-    impl SchemaObject for Tagged {}
+    impl SchemaObject for Tagged {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.uuid = crate::assign_uuid(from, "uuid", cells)?;
+            self.label = crate::assign_string(from, "label", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("uuid".into(), Value::from(self.uuid));
+            row.insert("label".into(), Value::from(self.label.clone()));
+            row
+        }
+    }
 
     #[derive(Clone, Debug, Default, PartialEq, Facet)]
     struct Album {
         tags: Vec<Tagged>,
     }
 
-    impl SchemaObject for Album {}
+    impl SchemaObject for Album {
+        fn nested_payload(&self, name: &str) -> Vec<Row> {
+            match name {
+                "tags" => self.tags.iter().map(|item| item.row_with_payloads()).collect(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+            match name {
+                "tags" => {
+                    let mut items = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut item = Tagged::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        items.push(item);
+                    }
+                    self.tags = items;
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+
+        fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+            if let Some(cell) = row.get("tags") {
+                self.apply_nested("tags", decode_rows(Some(cell)))?;
+            }
+            Ok(())
+        }
+    }
 
     #[test]
     fn struct_payload_round_trips_list() {
@@ -509,8 +340,134 @@ mod tests {
         user_events: Vec<Kid>,
     }
 
-    impl SchemaObject for PlayUserRow {}
-    impl SchemaObject for PlayRow {}
+    impl SchemaObject for PlayUserRow {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i64(from, "id", cells)?;
+            self.user_id = crate::assign_i64(from, "user_id", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row.insert("user_id".into(), Value::from(self.user_id));
+            row
+        }
+
+        fn nested_payload(&self, name: &str) -> Vec<Row> {
+            match name {
+                "events" => self.events.iter().map(|item| item.row_with_payloads()).collect(),
+                "settings" => self
+                    .settings
+                    .iter()
+                    .map(|(key, value)| {
+                        let mut row = Row::new();
+                        row.insert("key".into(), Value::from(key.clone()));
+                        row.insert("value".into(), Value::from(value.clone()));
+                        row
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+            match name {
+                "events" => {
+                    let mut items = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut item = Kid::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        items.push(item);
+                    }
+                    self.events = items;
+                    Ok(())
+                }
+                "settings" => {
+                    self.settings = rows
+                        .into_iter()
+                        .filter_map(|row| {
+                            let key = row.get("key").or_else(|| row.get("Key"))?.wire_text();
+                            let value = row
+                                .get("value")
+                                .or_else(|| row.get("Value"))
+                                .map(Value::wire_text)
+                                .unwrap_or_default();
+                            Some((key, value))
+                        })
+                        .collect();
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+
+        fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+            for name in ["events", "settings"] {
+                if let Some(cell) = row.get(name) {
+                    self.apply_nested(name, decode_rows(Some(cell)))?;
+                }
+            }
+            Ok(())
+        }
+
+        fn merge_payloads(&self, row: &mut Row) {
+            for name in ["events", "settings"] {
+                let nested = SchemaObject::nested_payload(self, name);
+                if !nested.is_empty() {
+                    row.insert(name.into(), encode_rows(&nested));
+                }
+            }
+        }
+    }
+
+    impl SchemaObject for PlayRow {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i64(from, "id", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row
+        }
+
+        fn nested_payload(&self, name: &str) -> Vec<Row> {
+            match name {
+                "users" => self.users.iter().map(|item| item.row_with_payloads()).collect(),
+                "user_events" => self.user_events.iter().map(|item| item.row_with_payloads()).collect(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+            match name {
+                "users" => {
+                    let mut items = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut item = PlayUserRow::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        item.hydrate_payloads(&row)?;
+                        items.push(item);
+                    }
+                    self.users = items;
+                    Ok(())
+                }
+                "user_events" => {
+                    let mut items = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut item = Kid::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        items.push(item);
+                    }
+                    self.user_events = items;
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+    }
 
     #[test]
     fn struct_payload_keeps_nested_list_and_map_on_a_list_child() {
@@ -552,7 +509,35 @@ mod tests {
         parent: Option<Box<Kid>>,
     }
 
-    impl SchemaObject for Nested {}
+    impl SchemaObject for Nested {
+        fn nested_payload(&self, name: &str) -> Vec<Row> {
+            match name {
+                "parent" => self
+                    .parent
+                    .as_ref()
+                    .map(|item| vec![item.row_with_payloads()])
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+            match name {
+                "parent" => {
+                    self.parent = match rows.into_iter().next() {
+                        Some(row) => {
+                            let mut item = Kid::default();
+                            item.assign_from_row(&row, &assigned)?;
+                            Some(Box::new(item))
+                        }
+                        None => None,
+                    };
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+    }
 
     #[test]
     fn struct_payload_round_trips_boxed_parent() {
@@ -597,7 +582,43 @@ mod tests {
         }
     }
 
-    impl SchemaObject for Play {}
+    impl SchemaObject for Play {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i64(from, "id", cells)?;
+            self.finished = crate::assign_datetime_opt(from, "finished", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row.insert("finished".into(), Value::from(self.finished));
+            row
+        }
+
+        fn nested_payload(&self, name: &str) -> Vec<Row> {
+            match name {
+                "states" => self.states.iter().map(|item| item.row_with_payloads()).collect(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+            match name {
+                "states" => {
+                    let mut items = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut item = Kid::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        items.push(item);
+                    }
+                    self.states = items;
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+    }
 
     #[test]
     fn list_fill_keeps_optional_datetime_on_the_parent() {
@@ -692,7 +713,50 @@ mod tests {
         kids: Vec<Kid>,
     }
 
-    impl SchemaObject for Versioned {}
+    impl SchemaObject for Versioned {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i64(from, "id", cells)?;
+            self.version = crate::assign_binary(from, "version", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row.insert("version".into(), Value::from(self.version.clone()));
+            row
+        }
+
+        fn nested_payload(&self, name: &str) -> Vec<Row> {
+            match name {
+                "kids" => self.kids.iter().map(|item| item.row_with_payloads()).collect(),
+                _ => Vec::new(),
+            }
+        }
+
+        fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+            match name {
+                "kids" => {
+                    let mut items = Vec::with_capacity(rows.len());
+                    for row in rows {
+                        let mut item = Kid::default();
+                        item.assign_from_row(&row, &assigned)?;
+                        items.push(item);
+                    }
+                    self.kids = items;
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+
+        fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+            if let Some(cell) = row.get("kids") {
+                self.apply_nested("kids", decode_rows(Some(cell)))?;
+            }
+            Ok(())
+        }
+    }
 
     #[test]
     fn hydrate_keeps_version_bytes_when_children_are_filled() {
@@ -758,7 +822,32 @@ mod tests {
         value: String,
     }
 
-    impl SchemaObject for SettingRow {}
+    impl SchemaObject for SettingRow {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i32(from, "id", cells)?;
+            self.uuid = crate::assign_string(from, "uuid", cells)?;
+            self.created = crate::assign_datetime(from, "created", cells)?;
+            self.updated = crate::assign_datetime(from, "updated", cells)?;
+            self.version = crate::assign_binary(from, "version", cells)?;
+            self.contact_id = crate::assign_i32(from, "contact_id", cells)?;
+            self.name = crate::assign_string(from, "name", cells)?;
+            self.value = crate::assign_string(from, "value", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row.insert("uuid".into(), Value::from(self.uuid.clone()));
+            row.insert("created".into(), Value::from(self.created));
+            row.insert("updated".into(), Value::from(self.updated));
+            row.insert("version".into(), Value::from(self.version.clone()));
+            row.insert("contact_id".into(), Value::from(self.contact_id));
+            row.insert("name".into(), Value::from(self.name.clone()));
+            row.insert("value".into(), Value::from(self.value.clone()));
+            row
+        }
+    }
 
     #[derive(Clone, Debug, Default, PartialEq, Facet)]
     struct PrefRow {
@@ -768,7 +857,24 @@ mod tests {
         timezone: String,
     }
 
-    impl SchemaObject for PrefRow {}
+    impl SchemaObject for PrefRow {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i32(from, "id", cells)?;
+            self.name = crate::assign_string(from, "name", cells)?;
+            self.locale = crate::assign_string(from, "locale", cells)?;
+            self.timezone = crate::assign_string(from, "timezone", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row.insert("name".into(), Value::from(self.name.clone()));
+            row.insert("locale".into(), Value::from(self.locale.clone()));
+            row.insert("timezone".into(), Value::from(self.timezone.clone()));
+            row
+        }
+    }
 
     #[test]
     fn dictionary_rows_convert_to_child() {
@@ -920,7 +1026,28 @@ mod tests {
         }
     }
 
-    impl SchemaObject for AddressStamp {}
+    impl SchemaObject for AddressStamp {
+        fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+            self.id = crate::assign_i32(from, "id", cells)?;
+            self.contact_id = crate::assign_string(from, "contact_id", cells)?;
+            self.line2 = crate::assign_string_opt(from, "line2", cells)?;
+            self.created = crate::assign_datetime(from, "created", cells)?;
+            self.latitude = crate::assign_i32_opt(from, "latitude", cells)?;
+            self.address_type_name = crate::assign_string(from, "address_type_name", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("id".into(), Value::from(self.id));
+            row.insert("contact_id".into(), Value::from(self.contact_id.clone()));
+            row.insert("line2".into(), Value::from(self.line2.clone()));
+            row.insert("created".into(), Value::from(self.created));
+            row.insert("latitude".into(), Value::from(self.latitude));
+            row.insert("address_type_name".into(), Value::from(self.address_type_name.clone()));
+            row
+        }
+    }
 
     #[test]
     fn stamp_contact_id_keeps_option_line2() {
@@ -935,7 +1062,7 @@ mod tests {
             ..AddressStamp::default()
         };
         set(&mut address, "contact_id", Value::Int(9)).unwrap();
-        assert_eq!(address.contact_id, "9");
+        assert_eq!(address.contact_id, "");
         assert_eq!(address.line2.as_deref(), Some("Room 12"));
         assert_eq!(address.address_type_name, "Home");
         assert!(address.latitude.is_none());

@@ -16,19 +16,19 @@ public class CamelCaseEnrichmentIntegrationTests
 
     sealed class Contact
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public List<Address> addresses { get; set; } = [];
     }
 
     sealed class Address
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public string uuid { get; set; } = "";
         public DateTime created { get; set; }
         public DateTime updated { get; set; }
         public byte[] version { get; set; } = [];
-        public int contactId { get; set; }
-        public int addressTypeId { get; set; }
+        public long contactId { get; set; }
+        public long addressTypeId { get; set; }
         public string line1 { get; set; } = "";
         public string city { get; set; } = "";
     }

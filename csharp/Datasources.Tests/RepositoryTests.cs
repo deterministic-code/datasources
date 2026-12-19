@@ -6,7 +6,7 @@ public class RepositoryTests
 {
     sealed class Item
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 
@@ -17,25 +17,25 @@ public class RepositoryTests
 
     sealed class IdOnly
     {
-        public int id { get; set; }
+        public long id { get; set; }
     }
 
     sealed class UserRow
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public string name { get; set; } = "";
     }
 
     sealed class Composite
     {
-        public int org_id { get; set; }
-        public int user_id { get; set; }
-        public int name { get; set; }
+        public long org_id { get; set; }
+        public long user_id { get; set; }
+        public long name { get; set; }
     }
 
     sealed class Stamp
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public string name { get; set; } = "";
         public DateTime? created { get; set; }
         public byte[]? version { get; set; }
@@ -43,19 +43,19 @@ public class RepositoryTests
 
     sealed class AddressView
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Line1 { get; set; } = "";
         public string Description { get; set; } = "";
     }
 
     sealed class ContactRow
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
         public string GivenName { get; set; } = "";
         public bool IsStarred { get; set; }
         public string Uuid { get; set; } = "new-id";
-        public int GenderTypeId { get; set; }
+        public long GenderTypeId { get; set; }
     }
 
     static (CRUDRepository<T> Repo, MockCommand Command) Create<T>(

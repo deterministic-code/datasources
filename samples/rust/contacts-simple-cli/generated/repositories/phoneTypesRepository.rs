@@ -1,6 +1,6 @@
-use datasources::{Connection, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::PhoneType;
-use std::collections::HashMap;
+use super::super::schemas::phone_type_schema;
 use std::sync::Arc;
 
 pub struct PhoneTypesRepository {
@@ -14,15 +14,7 @@ impl PhoneTypesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("PhoneType".into(), "phone_types".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-        ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-        ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-        ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-        ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ("description".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: true, is_id: false }),
-    ]));
+    options.schema = phone_type_schema();
     options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into(), "description".into()];
 
         Ok(options)
@@ -40,15 +32,7 @@ impl PhoneTypesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("PhoneType".into(), "phone_types".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("description".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: true, is_id: false }),
-        ]));
+        options.schema = phone_type_schema();
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into(), "description".into()];
         let repo = ReadonlyRepository::<PhoneType>::new(connection, options.clone())?;
         Ok(repo)
@@ -63,7 +47,7 @@ impl Clone for PhoneTypesRepository {
     }
 }
 
-datasources::forward_repository!(readonly PhoneTypesRepository, PhoneType);
+datasources::forward_repository!(readonly PhoneTypesRepository, PhoneType, "PhoneType");
 pub fn phone_types_row_repository(connection: Arc<dyn Connection>) -> Result<ReadonlyRepository<datasources::Row>> {
         let options = PhoneTypesRepository::options()?;
     ReadonlyRepository::<datasources::Row>::new(connection, options)

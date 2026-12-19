@@ -12,6 +12,7 @@ public class MysqlRowTypeConvertersTests
             [
                 "boolean", "datetime", "uuid", "decimal", "float", "binary", "integer",
                 "unsignedinteger", "smallinteger", "unsignedsmallinteger", "biginteger", "unsignedbiginteger",
+                "string",
             ],
             types.Keys);
     }

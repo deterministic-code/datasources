@@ -1915,7 +1915,24 @@ struct ContactZeros {
     is_starred: bool,
 }
 
-impl SchemaObject for ContactZeros {}
+impl SchemaObject for ContactZeros {
+    fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+        self.id = crate::assign_i64(from, "id", cells)?;
+        self.name = crate::assign_string(from, "name", cells)?;
+        self.given_name = crate::assign_string(from, "given_name", cells)?;
+        self.is_starred = crate::assign_bool(from, "is_starred", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("name".into(), Value::from(self.name.clone()));
+        row.insert("given_name".into(), Value::from(self.given_name.clone()));
+        row.insert("is_starred".into(), Value::from(self.is_starred));
+        row
+    }
+}
 
 #[tokio::test]
 async fn create_fills_missing_string_and_bool_zeros() {
@@ -2411,7 +2428,20 @@ struct Note {
     title: String,
 }
 
-impl SchemaObject for Note {}
+impl SchemaObject for Note {
+    fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+        self.id = crate::assign_i64(from, "id", cells)?;
+        self.title = crate::assign_string(from, "title", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("title".into(), Value::from(self.title.clone()));
+        row
+    }
+}
 
 #[tokio::test]
 async fn typed_entity_create_and_read_single() {
@@ -2463,7 +2493,20 @@ impl Default for Stamp {
     }
 }
 
-impl SchemaObject for Stamp {}
+impl SchemaObject for Stamp {
+    fn assign_from_row(&mut self, from: &Row, cells: crate::AssignCells<'_>) -> Result<()> {
+        self.id = crate::assign_i64(from, "id", cells)?;
+        self.created = crate::assign_datetime(from, "created", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("created".into(), Value::from(self.created));
+        row
+    }
+}
 
 struct MysqlStamp;
 

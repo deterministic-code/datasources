@@ -6,7 +6,7 @@ public class CRUDRepositoryOptionsTests
 {
     sealed class UserRow
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public string name { get; set; } = "";
     }
 

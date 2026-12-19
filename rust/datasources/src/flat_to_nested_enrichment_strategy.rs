@@ -127,7 +127,7 @@ fn select_join<TParent: Entity, TRelated: Entity>(
     keys: Vec<Value>,
 ) -> NestedSelectStatement {
     let parent_name = entity_of(parent);
-    let related = columns(via.schema(), &enrichment.related_key);
+    let related = columns::<TRelated>(via.schema(), &enrichment.related_key);
     let child_key = child_key(via.schema(), enrichment, &related);
     let list = matches!(
         enrichment.r#type,
@@ -136,7 +136,7 @@ fn select_join<TParent: Entity, TRelated: Entity>(
     let root = NestedSelectType::new(
         parent_name.clone(),
         enrichment.source_property.clone(),
-        columns(parent.schema(), &enrichment.source_property),
+        columns::<TParent>(parent.schema(), &enrichment.source_property),
         vec![dictionary_relation(
             enrichment,
             if enrichment.r#type == EnrichmentPropertyType::Dictionary {
@@ -205,8 +205,11 @@ fn child_key(schema: &Schema, enrichment: &Enrichment, related: &[String]) -> St
         .unwrap_or_else(|| enrichment.related_key.clone())
 }
 
-fn columns(schema: &Schema, key: &str) -> Vec<String> {
-    let mut names: Vec<String> = schema.columns.keys().cloned().collect();
+fn columns<E: Entity>(schema: &Schema, key: &str) -> Vec<String> {
+    let mut names = E::column_names();
+    if names.is_empty() {
+        names = schema.columns.keys().cloned().collect();
+    }
     names.sort();
     if names.is_empty() {
         vec![key.to_string()]

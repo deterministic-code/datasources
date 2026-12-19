@@ -144,6 +144,11 @@ pub use converters::{
     Casing,
     ChangeCasingConverter, DefaultValueConverter, EmptyDefaultValueConverter,
     EMPTY_DEFAULT_VALUE_CONVERTER, FieldSize, Mapping, MetaDataRowTypeConverter, PluralizerConverter,
+    assign_binary, assign_binary_opt, assign_bool, assign_bool_opt, assign_datetime,
+    assign_datetime_opt, assign_decimal, assign_decimal_opt, assign_f64, assign_f64_opt,
+    assign_i32, assign_i32_opt, assign_i64, assign_i64_opt, assign_string, assign_string_opt,
+    assign_u16, assign_u16_opt, assign_u32, assign_u32_opt, assign_u64, assign_u64_opt,
+    assign_uuid, assign_uuid_opt, assigned, AssignCells,
     RegexConverter, ReplaceConverter, RowTypeConverter, SpecField,
     ToLowerCaseConverter, ToUpperCaseConverter, TypeConverter,
 };

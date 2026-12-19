@@ -19,7 +19,7 @@ struct AddressType {
 #[facet(crate = ::datasources::facet)]
 struct AddressView {
     id: i64,
-    contact_id: String,
+    contact_id: i64,
     line1: String,
     line2: Option<String>,
     latitude: Option<i32>,
@@ -30,7 +30,7 @@ impl Default for AddressView {
     fn default() -> Self {
         Self {
             id: 0,
-            contact_id: String::new(),
+            contact_id: 0,
             line1: String::new(),
             line2: None,
             latitude: None,
@@ -65,11 +65,150 @@ struct ContactView {
     prefs: HashMap<String, LocalePref>,
 }
 
-impl SchemaObject for AddressType {}
-impl SchemaObject for AddressView {}
-impl SchemaObject for LocalePref {}
-impl SchemaObject for PrefRow {}
-impl SchemaObject for ContactView {}
+impl SchemaObject for AddressType {
+    fn assign_from_row(&mut self, from: &datasources::Row, cells: datasources::AssignCells<'_>) -> datasources::Result<()> {
+        self.id = datasources::assign_i64(from, "id", cells)?;
+        self.name = datasources::assign_string(from, "name", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> datasources::Row {
+        let mut row = datasources::Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("name".into(), Value::from(self.name.clone()));
+        row
+    }
+}
+
+impl SchemaObject for AddressView {
+    fn assign_from_row(&mut self, from: &datasources::Row, cells: datasources::AssignCells<'_>) -> datasources::Result<()> {
+        self.id = datasources::assign_i64(from, "id", cells)?;
+        self.contact_id = datasources::assign_i64(from, "contact_id", cells)?;
+        self.line1 = datasources::assign_string(from, "line1", cells)?;
+        self.line2 = datasources::assign_string_opt(from, "line2", cells)?;
+        self.latitude = datasources::assign_i32_opt(from, "latitude", cells)?;
+        self.address_type_name = datasources::assign_string(from, "address_type_name", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> datasources::Row {
+        let mut row = datasources::Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("contact_id".into(), Value::from(self.contact_id));
+        row.insert("line1".into(), Value::from(self.line1.clone()));
+        row.insert("line2".into(), Value::from(self.line2.clone()));
+        row.insert("latitude".into(), Value::from(self.latitude));
+        row.insert("address_type_name".into(), Value::from(self.address_type_name.clone()));
+        row
+    }
+}
+
+impl SchemaObject for LocalePref {
+    fn assign_from_row(&mut self, from: &datasources::Row, cells: datasources::AssignCells<'_>) -> datasources::Result<()> {
+        self.locale = datasources::assign_string(from, "locale", cells)?;
+        self.timezone = datasources::assign_string(from, "timezone", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> datasources::Row {
+        let mut row = datasources::Row::new();
+        row.insert("locale".into(), Value::from(self.locale.clone()));
+        row.insert("timezone".into(), Value::from(self.timezone.clone()));
+        row
+    }
+}
+
+impl SchemaObject for PrefRow {
+    fn assign_from_row(&mut self, from: &datasources::Row, cells: datasources::AssignCells<'_>) -> datasources::Result<()> {
+        self.id = datasources::assign_i64(from, "id", cells)?;
+        self.contact_id = datasources::assign_i64(from, "contact_id", cells)?;
+        self.name = datasources::assign_string(from, "name", cells)?;
+        self.locale = datasources::assign_string(from, "locale", cells)?;
+        self.timezone = datasources::assign_string(from, "timezone", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> datasources::Row {
+        let mut row = datasources::Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("contact_id".into(), Value::from(self.contact_id));
+        row.insert("name".into(), Value::from(self.name.clone()));
+        row.insert("locale".into(), Value::from(self.locale.clone()));
+        row.insert("timezone".into(), Value::from(self.timezone.clone()));
+        row
+    }
+}
+
+impl SchemaObject for ContactView {
+    fn assign_from_row(&mut self, from: &datasources::Row, cells: datasources::AssignCells<'_>) -> datasources::Result<()> {
+        self.id = datasources::assign_i64(from, "id", cells)?;
+        self.name = datasources::assign_string(from, "name", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> datasources::Row {
+        let mut row = datasources::Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("name".into(), Value::from(self.name.clone()));
+        row
+    }
+
+    fn nested_payload(&self, name: &str) -> Vec<datasources::Row> {
+        match name {
+            "addresses" => self.addresses.iter().map(|item| item.row_with_payloads()).collect(),
+            "prefs" => self
+                .prefs
+                .iter()
+                .map(|(key, value)| {
+                    let mut row = value.row_with_payloads();
+                    row.insert("key".into(), Value::from(key.clone()));
+                    row
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn apply_nested(&mut self, name: &str, rows: Vec<datasources::Row>) -> datasources::Result<()> {
+        match name {
+            "addresses" => {
+                let mut items = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let mut item = AddressView::default();
+                    item.assign_from_row(&row, &datasources::assigned)?;
+                    items.push(item);
+                }
+                self.addresses = items;
+                Ok(())
+            }
+            "prefs" => {
+                let mut items = HashMap::new();
+                for row in rows {
+                    let key = row
+                        .get("key")
+                        .or_else(|| row.get("Key"))
+                        .map(Value::wire_text)
+                        .unwrap_or_default();
+                    let mut item = LocalePref::default();
+                    item.assign_from_row(&row, &datasources::assigned)?;
+                    items.insert(key, item);
+                }
+                self.prefs = items;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn hydrate_payloads(&mut self, row: &datasources::Row) -> datasources::Result<()> {
+        for name in ["addresses", "prefs"] {
+            if let Some(cell) = row.get(name) {
+                self.apply_nested(name, datasources::decode_rows(Some(cell)))?;
+            }
+        }
+        Ok(())
+    }
+}
 
 fn column(type_name: &str, nullable: bool, has_default: bool, is_id: bool) -> SchemaColumn {
     SchemaColumn {

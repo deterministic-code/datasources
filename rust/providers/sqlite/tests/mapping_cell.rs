@@ -8,6 +8,11 @@ use std::sync::Arc;
 
 use crate::connection::SqliteConnection;
 use crate::SqliteDriver;
+use rust_decimal::Decimal;
+
+fn dec(text: &str) -> Value {
+    Value::Decimal(text.parse::<Decimal>().unwrap())
+}
 
 fn columns() -> HashMap<String, String> {
     HashMap::from([
@@ -45,7 +50,7 @@ fn converts_mapping_cell_driver_cells() {
         ]))
         .unwrap();
     assert_eq!(converted.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(converted.get("TextToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("TextToDecimal"), Some(&dec("10.50")));
     assert!(matches!(
         converted.get("TextToDatetime"),
         Some(Value::DateTime(_))
@@ -53,7 +58,7 @@ fn converts_mapping_cell_driver_cells() {
     assert_eq!(converted.get("FloatToInteger"), Some(&Value::Int(10)));
     assert_eq!(
         converted.get("DecimalToDecimal"),
-        Some(&Value::from("10.5"))
+        Some(&dec("10.50000000000000"))
     );
     assert_eq!(converted.get("IntToBoolean"), Some(&Value::Bool(true)));
     let stored = converter
@@ -168,32 +173,32 @@ fn converts_and_reverses_the_mapping_cell_matrix() {
         .unwrap();
     assert_eq!(converted.get("TextToString"), Some(&Value::from("ada")));
     assert_eq!(converted.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(converted.get("TextToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("TextToDecimal"), Some(&dec("10.50")));
     assert_eq!(converted.get("TextToDatetime"), Some(&Value::DateTime(opened)));
     assert_eq!(converted.get("TextToBinary"), Some(&Value::from("AQIDBA==")));
-    assert_eq!(converted.get("TextToGuid"), Some(&Value::from(token)));
+    assert_eq!(converted.get("TextToGuid"), Some(&Value::Uuid(uuid)));
     assert_eq!(converted.get("IntToInteger"), Some(&Value::Int(10)));
     assert_eq!(converted.get("IntToFloat"), Some(&Value::Float(10.0)));
-    assert_eq!(converted.get("IntToDecimal"), Some(&Value::from("7")));
+    assert_eq!(converted.get("IntToDecimal"), Some(&dec("7")));
     assert_eq!(converted.get("IntToBoolean"), Some(&Value::Bool(true)));
     assert_eq!(converted.get("FloatToInteger"), Some(&Value::Int(10)));
     assert_eq!(converted.get("FloatToFloat"), Some(&Value::Float(10.9)));
-    assert_eq!(converted.get("FloatToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("FloatToDecimal"), Some(&dec("10.5")));
     assert_eq!(converted.get("DecimalToInteger"), Some(&Value::Int(10)));
     assert_eq!(
         converted.get("DecimalToFloat"),
         Some(&Value::Float("1.23456789012346".parse().unwrap()))
     );
-    assert_eq!(converted.get("DecimalToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("DecimalToDecimal"), Some(&dec("10.50000000000000")));
     assert_eq!(converted.get("BoolToBoolean"), Some(&Value::Bool(false)));
     assert_eq!(converted.get("DatetimeToDatetime"), Some(&Value::DateTime(opened)));
     assert_eq!(
         converted.get("BinaryToBinary"),
         Some(&Value::Binary(vec![1, 2, 3, 4]))
     );
-    assert_eq!(converted.get("BinaryToGuid"), Some(&Value::from(token)));
+    assert_eq!(converted.get("BinaryToGuid"), Some(&Value::Uuid(uuid)));
     assert_eq!(converted.get("GuidToString"), Some(&Value::from(token)));
-    assert_eq!(converted.get("GuidToGuid"), Some(&Value::from(token)));
+    assert_eq!(converted.get("GuidToGuid"), Some(&Value::Uuid(uuid)));
     let stored = converter
         .reverse_convert(&Row::from([
             ("IntToInteger".into(), Value::Int(10)),
@@ -307,14 +312,16 @@ async fn create_and_read_round_trip_mapping_cell_conversions() {
     let read = repo.read_single_by_id(&id).await.unwrap().unwrap();
     assert_eq!(read.get("TextToString"), Some(&Value::from("ada")));
     assert_eq!(read.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(read.get("TextToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(read.get("TextToDecimal"), Some(&dec("10.5")));
     assert!(matches!(read.get("TextToDatetime"), Some(Value::DateTime(_))));
     assert_eq!(read.get("IntToInteger"), Some(&Value::Int(10)));
     assert_eq!(read.get("IntToBoolean"), Some(&Value::Bool(true)));
     assert_eq!(read.get("BoolToBoolean"), Some(&Value::Bool(true)));
     assert_eq!(
         read.get("GuidToGuid"),
-        Some(&Value::from("550e8400-e29b-41d4-a716-446655440000"))
+        Some(&Value::Uuid(
+            uuid::Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap()
+        ))
     );
 }
 

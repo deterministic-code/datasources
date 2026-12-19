@@ -67,35 +67,15 @@ public class RowTypeConverterTests
     }
 
     [Fact]
-    public void CoercesTextToLongAndKeepsString()
+    public void LeavesLongWhenCellIsText()
     {
         var user = new MetaDataRowTypeConverter<User>().Convert(new Row
         {
             ["Id"] = "007",
             ["Username"] = "007",
         });
-        Assert.Equal(7L, user.Id);
+        Assert.Equal(0L, user.Id);
         Assert.Equal("007", user.Username);
-        var plus = new MetaDataRowTypeConverter<User>().Convert(new Row
-        {
-            ["Id"] = "+5",
-            ["Username"] = "+5",
-        });
-        Assert.Equal(5L, plus.Id);
-        Assert.Equal("+5", plus.Username);
-    }
-
-    [Fact]
-    public void CoercesLongToBool()
-    {
-        var user = new MetaDataRowTypeConverter<User>().Convert(new Row
-        {
-            ["Id"] = 7L,
-            ["Username"] = "ada",
-            ["IsEnabled"] = 1L,
-        });
-        Assert.True(user.IsEnabled);
-        Assert.False(new MetaDataRowTypeConverter<User>().Convert(new Row { ["IsEnabled"] = 0L }).IsEnabled);
     }
 
     [Fact]
@@ -106,26 +86,25 @@ public class RowTypeConverterTests
     }
 
     [Fact]
-    public void CoercesIntPropertyWhenShouldCoerceId()
+    public void LeavesIntPropertyWhenShouldCoerceId()
     {
         var converter = new MetaDataRowTypeConverter<Counted> { ShouldCoerceId = true };
-        Assert.Equal(1, converter.Convert(new Row { ["id"] = 1L }).id);
-        Assert.Throws<OverflowException>(() => converter.Convert(new Row { ["id"] = (long)int.MaxValue + 1 }));
+        Assert.Equal(0, converter.Convert(new Row { ["id"] = 1L }).id);
     }
 
     [Fact]
-    public void CoercesGuidOntoString()
+    public void LeavesStringWhenCellIsGuid()
     {
         var id = System.Guid.Parse("54ef41f2-0cb4-4c72-97a7-776fd183f5ed");
         var row = new MetaDataRowTypeConverter<Keyed>().Convert(new Row { ["Uuid"] = new Value.Guid(id) });
-        Assert.Equal(id.ToString(), row.Uuid);
+        Assert.Equal("", row.Uuid);
     }
 
     [Fact]
-    public void CoercesLongOntoString()
+    public void LeavesStringWhenCellIsLong()
     {
         var row = new MetaDataRowTypeConverter<Keyed>().Convert(new Row { ["Uuid"] = 1L });
-        Assert.Equal("1", row.Uuid);
+        Assert.Equal("", row.Uuid);
     }
 
     public class Keyed

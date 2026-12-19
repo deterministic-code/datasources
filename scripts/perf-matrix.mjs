@@ -227,10 +227,41 @@ const compilers = {
   },
 };
 
+const setupCwd = {
+  typescript: tsCwd,
+  rust: rustCwd,
+  csharp: (sample) => join(root, "samples/csharp", sample),
+};
+
+const setup = (sample, language) => {
+  const cwd = setupCwd[language](sample);
+  const result = spawnSync(
+    process.execPath,
+    [
+      join(root, "cli/bin/datasources.mjs"),
+      "setup",
+      "--yes",
+      "--local",
+      "--cwd",
+      cwd,
+      "--languages",
+      language === "typescript" ? "ts" : language,
+      "--datasources",
+      ...providers,
+    ],
+    { encoding: "utf8", env: { ...process.env, DATASOURCES_REPO: root } },
+  );
+  if ((result.status ?? 1) !== 0)
+    throw new Error(`datasources setup ${sample} ${language}: ${result.stderr || result.stdout}`);
+};
+
 const compile = () => {
   for (const sample of samples)
     for (const language of languages)
-      if (hasPerf(sample, language)) compilers[language]?.(sample);
+      if (hasPerf(sample, language)) {
+        setup(sample, language);
+        compilers[language]?.(sample);
+      }
 };
 
 const run = (sample, language, provider, strategy, url, phase = "write") => {

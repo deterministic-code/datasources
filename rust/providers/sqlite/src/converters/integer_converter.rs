@@ -53,6 +53,8 @@ mod tests {
     fn maps_integer() {
         let converter = IntegerConverter;
         assert_eq!(converter.convert(&Value::from("10")).unwrap(), Value::Int(10));
+        assert_eq!(converter.convert(&Value::from("007")).unwrap(), Value::Int(7));
+        assert_eq!(converter.convert(&Value::from("+5")).unwrap(), Value::Int(5));
         assert_eq!(converter.convert(&Value::from("0")).unwrap(), Value::Int(0));
         assert!(converter.convert(&Value::from("")).is_err());
         assert_eq!(converter.convert(&Value::from("1.0")).unwrap(), Value::Int(1));

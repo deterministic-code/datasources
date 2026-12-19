@@ -459,12 +459,12 @@ sealed class BytesFromArray : JsonConverter<byte[]>
 
 sealed class Contact
 {
-    public int id { get; set; }
+    public long id { get; set; }
     public string uuid { get; set; } = "";
     public DateTime created { get; set; }
     public DateTime updated { get; set; }
     public byte[] version { get; set; } = [];
-    public int contactSourceId { get; set; }
+    public long contactSourceId { get; set; }
     public string firstName { get; set; } = "";
     public string lastName { get; set; } = "";
     public string email { get; set; } = "";
@@ -476,33 +476,33 @@ sealed class Contact
 
 sealed class Address
 {
-    public int id { get; set; }
+    public long id { get; set; }
     public string uuid { get; set; } = "";
     public DateTime created { get; set; }
     public DateTime updated { get; set; }
     public byte[] version { get; set; } = [];
-    public int contactId { get; set; }
-    public int addressTypeId { get; set; }
+    public long contactId { get; set; }
+    public long addressTypeId { get; set; }
     public string line1 { get; set; } = "";
     public string city { get; set; } = "";
 }
 
 sealed class Phone
 {
-    public int id { get; set; }
+    public long id { get; set; }
     public string uuid { get; set; } = "";
     public DateTime created { get; set; }
     public DateTime updated { get; set; }
     public byte[] version { get; set; } = [];
-    public int contactId { get; set; }
-    public int phoneTypeId { get; set; }
+    public long contactId { get; set; }
+    public long phoneTypeId { get; set; }
     public string number { get; set; } = "";
     public string label { get; set; } = "";
 }
 
 sealed class Setting
 {
-    public int contactId { get; set; }
+    public long contactId { get; set; }
     public string key { get; set; } = "";
     public string value { get; set; } = "";
 }

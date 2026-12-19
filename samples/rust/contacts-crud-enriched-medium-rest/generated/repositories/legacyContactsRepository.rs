@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::LegacyContact;
-use std::collections::HashMap;
+use super::super::schemas::legacy_contact_schema;
 use std::sync::Arc;
 
 pub struct LegacyContactsRepository {
@@ -16,13 +16,7 @@ impl LegacyContactsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("LegacyContact".into(), "legacy_contacts".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("key".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("imported_at".into(), SchemaColumn { type_name: "datetime".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = legacy_contact_schema();
         options.ids = vec![];
         options.read_properties = vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()];
         options.create_properties = Some(vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()]);
@@ -42,13 +36,7 @@ impl LegacyContactsRepository {
             ("email".into(), "EmailAddr".into()),
             ("imported_at".into(), "ImpDate".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("key".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("imported_at".into(), SchemaColumn { type_name: "datetime".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = legacy_contact_schema();
         options.ids = vec!["key".into()];
         options.read_properties = vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()];
         options.create_properties = Some(vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()]);
@@ -68,13 +56,7 @@ impl LegacyContactsRepository {
             ("email".into(), "EmailAddr".into()),
             ("imported_at".into(), "ImpDate".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("key".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("imported_at".into(), SchemaColumn { type_name: "datetime".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = legacy_contact_schema();
         options.ids = vec!["key".into()];
         options.read_properties = vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()];
         options.create_properties = Some(vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()]);
@@ -94,13 +76,7 @@ impl LegacyContactsRepository {
             ("email".into(), "EmailAddr".into()),
             ("imported_at".into(), "ImpDate".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("key".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("imported_at".into(), SchemaColumn { type_name: "datetime".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = legacy_contact_schema();
         options.ids = vec!["key".into()];
         options.read_properties = vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()];
         options.create_properties = Some(vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()]);
@@ -124,13 +100,7 @@ impl LegacyContactsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("LegacyContact".into(), "legacy_contacts".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("key".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("imported_at".into(), SchemaColumn { type_name: "datetime".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = legacy_contact_schema();
         options.read_properties = vec!["key".into(), "first_name".into(), "last_name".into(), "email".into(), "imported_at".into()];
         let repo = ReadonlyRepository::<LegacyContact>::new(connection, options.clone())?;
         Ok(repo)
@@ -145,7 +115,7 @@ impl Clone for LegacyContactsRepository {
     }
 }
 
-datasources::forward_repository!(crud LegacyContactsRepository, LegacyContact);
+datasources::forward_repository!(crud LegacyContactsRepository, LegacyContact, "LegacyContact");
 pub fn legacy_contacts_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = LegacyContactsRepository::options(Arc::clone(&connection))?;
     CRUDRepository::<datasources::Row>::new(connection, options)

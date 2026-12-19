@@ -22,8 +22,92 @@ struct Child {
     Label: String,
 }
 
-impl SchemaObject for Parent {}
-impl SchemaObject for Child {}
+impl SchemaObject for Parent {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.Id = assign_i64(from, "Id", cells)?;
+        self.TypeName = assign_string(from, "TypeName", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("Id".into(), Value::from(self.Id));
+        row.insert("TypeName".into(), Value::from(self.TypeName.clone()));
+        row
+    }
+
+    fn nested_payload(&self, name: &str) -> Vec<Row> {
+        match name {
+            "Children" => self.Children.iter().map(|item| item.row_with_payloads()).collect(),
+            "Settings" => self
+                .Settings
+                .iter()
+                .map(|(key, value)| {
+                    let mut row = Row::new();
+                    row.insert("key".into(), Value::from(key.clone()));
+                    row.insert("value".into(), Value::from(value.clone()));
+                    row
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+        match name {
+            "Children" => {
+                let mut items = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let mut item = Child::default();
+                    item.assign_from_row(&row, &assigned)?;
+                    items.push(item);
+                }
+                self.Children = items;
+                Ok(())
+            }
+            "Settings" => {
+                self.Settings = rows
+                    .into_iter()
+                    .filter_map(|row| {
+                        let key = row.get("key").or_else(|| row.get("Key"))?.wire_text();
+                        let value = row
+                            .get("value")
+                            .or_else(|| row.get("Value"))
+                            .map(Value::wire_text)
+                            .unwrap_or_default();
+                        Some((key, value))
+                    })
+                    .collect();
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+        for name in ["Children", "Settings"] {
+            if let Some(cell) = row.get(name) {
+                self.apply_nested(name, decode_rows(Some(cell)))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl SchemaObject for Child {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.Id = assign_i64(from, "Id", cells)?;
+        self.Label = assign_string(from, "Label", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("Id".into(), Value::from(self.Id));
+        row.insert("Label".into(), Value::from(self.Label.clone()));
+        row
+    }
+}
 
 fn record(pairs: &[(&str, Value)]) -> Row {
     pairs

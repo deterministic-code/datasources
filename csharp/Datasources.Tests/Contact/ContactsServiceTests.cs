@@ -102,5 +102,5 @@ public class ContactsServiceTests
         return connection;
     }
 
-    static int Id(Row row) => (int)((Value.Int)row["id"]).Item;
+    static long Id(Row row) => ((Value.Int)row["id"]).Item;
 }

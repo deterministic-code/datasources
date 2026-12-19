@@ -20,6 +20,7 @@ export type PlannedEnrichment = {
   kind: "list" | "object" | "linked" | "dictionary" | "tree" | "graph";
   via: string;
   viaType: string;
+  payloadType?: string;
   link?: string;
   linkType?: string;
   parentFk?: string;

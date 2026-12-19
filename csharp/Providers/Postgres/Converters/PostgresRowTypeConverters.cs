@@ -21,6 +21,7 @@ internal static class PostgresRowTypeConverters
             ["unsignedsmallinteger"] = integer,
             ["biginteger"] = integer,
             ["unsignedbiginteger"] = integer,
+            ["string"] = new StringConverter(),
         };
     }
 

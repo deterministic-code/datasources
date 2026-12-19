@@ -17,6 +17,10 @@ public class DeterministicTypeMapperTests
         Assert.Equal("unsignedinteger", types.Map(nameof(UInt32)));
         Assert.Equal("biginteger", types.Map(nameof(Int64)));
         Assert.Equal("unsignedbiginteger", types.Map(nameof(UInt64)));
+        Assert.Equal("float", types.Map(nameof(Single)));
+        Assert.Equal("float", types.Map(nameof(Double)));
+        Assert.Equal("float", types.Map("float"));
+        Assert.Equal("float", types.Map("double"));
         Assert.Equal("uuid", types.Map(nameof(Guid)));
         Assert.Equal("datetime", types.Map(nameof(DateTime)));
         Assert.Equal("decimal", types.Map(nameof(Decimal)));
@@ -29,6 +33,7 @@ public class DeterministicTypeMapperTests
         Assert.Equal("UInt32", types.ReverseMap("unsignedinteger"));
         Assert.Equal("Int64", types.ReverseMap("biginteger"));
         Assert.Equal("UInt64", types.ReverseMap("unsignedbiginteger"));
+        Assert.Equal("Double", types.ReverseMap("float"));
         Assert.Equal("Guid", types.ReverseMap("uuid"));
         Assert.Equal("DateTime", types.ReverseMap("datetime"));
         Assert.Equal("Decimal", types.ReverseMap("decimal"));

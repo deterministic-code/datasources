@@ -6,7 +6,7 @@ public class DictionaryMapperTests
 {
     sealed class Account
     {
-        public int Key { get; set; }
+        public long Key { get; set; }
         public string Login { get; set; } = "";
     }
 

@@ -138,12 +138,12 @@ impl UsersService {
         Ok(Default::default())
     }
     pub async fn update_by(&self, item: UserBase) -> Result<Response> {
-        self.repository.update(item.clone(), None).await
+        self.repository.update(item.clone(), None, None).await
     }
     pub async fn delete_by_username(&self, username: String) -> Result<Response> {
         let clause = Where::new(Operator::equals("username", Value::from(username.clone())));
         let _statement = DeleteStatement::new("UserBase", Some(&clause));
         let item = UserBase::default();
-        self.repository.delete(item.clone(), Some(&clause)).await
+        self.repository.delete(item.clone(), Some(&clause), None).await
     }
 }

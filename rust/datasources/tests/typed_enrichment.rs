@@ -21,8 +21,71 @@ struct Child {
     created: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-impl SchemaObject for Parent {}
-impl SchemaObject for Child {}
+impl SchemaObject for Parent {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.id = assign_i64(from, "id", cells)?;
+        self.label = assign_string(from, "label", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("label".into(), Value::from(self.label.clone()));
+        row
+    }
+
+    fn nested_payload(&self, name: &str) -> Vec<Row> {
+        match name {
+            "children" => self.children.iter().map(|item| item.row_with_payloads()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+        match name {
+            "children" => {
+                let mut items = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let mut item = Child::default();
+                    item.assign_from_row(&row, &assigned)?;
+                    items.push(item);
+                }
+                self.children = items;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+        if let Some(cell) = row.get("children") {
+            self.apply_nested("children", decode_rows(Some(cell)))?;
+        }
+        Ok(())
+    }
+}
+
+impl SchemaObject for Child {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.id = assign_i64(from, "id", cells)?;
+        self.parent_id = assign_i64(from, "parent_id", cells)?;
+        self.label = assign_string(from, "label", cells)?;
+        self.line2 = assign_string_opt(from, "line2", cells)?;
+        self.created = assign_datetime_opt(from, "created", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("parent_id".into(), Value::from(self.parent_id));
+        row.insert("label".into(), Value::from(self.label.clone()));
+        row.insert("line2".into(), Value::from(self.line2.clone()));
+        row.insert("created".into(), Value::from(self.created));
+        row
+    }
+}
 
 fn parent_options() -> CRUDRepositoryOptions {
     let mut options = CRUDRepositoryOptions::default();
@@ -177,7 +240,20 @@ struct Person {
     gender_type_name: String,
 }
 
-impl SchemaObject for Person {}
+impl SchemaObject for Person {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.id = assign_i64(from, "id", cells)?;
+        self.gender_type_name = assign_string(from, "gender_type_name", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("gender_type_name".into(), Value::from(self.gender_type_name.clone()));
+        row
+    }
+}
 
 fn person_options() -> CRUDRepositoryOptions {
     let mut options = CRUDRepositoryOptions::default();
@@ -209,7 +285,20 @@ struct Gender {
     name: String,
 }
 
-impl SchemaObject for Gender {}
+impl SchemaObject for Gender {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.id = assign_i64(from, "id", cells)?;
+        self.name = assign_string(from, "name", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("name".into(), Value::from(self.name.clone()));
+        row
+    }
+}
 
 fn gender_options() -> CRUDRepositoryOptions {
     let mut options = CRUDRepositoryOptions::default();
@@ -325,8 +414,65 @@ struct ContactView {
     addresses: Vec<AddressView>,
 }
 
-impl SchemaObject for AddressView {}
-impl SchemaObject for ContactView {}
+impl SchemaObject for AddressView {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.id = assign_i64(from, "id", cells)?;
+        self.contact_id = assign_i64(from, "contact_id", cells)?;
+        self.line = assign_string(from, "line", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row.insert("contact_id".into(), Value::from(self.contact_id));
+        row.insert("line".into(), Value::from(self.line.clone()));
+        row
+    }
+}
+
+impl SchemaObject for ContactView {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        self.id = assign_i64(from, "id", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("id".into(), Value::from(self.id));
+        row
+    }
+
+    fn nested_payload(&self, name: &str) -> Vec<Row> {
+        match name {
+            "addresses" => self.addresses.iter().map(|item| item.row_with_payloads()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+        match name {
+            "addresses" => {
+                let mut items = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let mut item = AddressView::default();
+                    item.assign_from_row(&row, &assigned)?;
+                    items.push(item);
+                }
+                self.addresses = items;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+        if let Some(cell) = row.get("addresses") {
+            self.apply_nested("addresses", decode_rows(Some(cell)))?;
+        }
+        Ok(())
+    }
+}
 
 #[tokio::test]
 async fn typed_list_stamps_integer_contact_id() {
