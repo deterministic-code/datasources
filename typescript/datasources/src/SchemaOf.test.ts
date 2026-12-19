@@ -25,4 +25,18 @@ describe("SchemaOf", () => {
   it("from Object is empty", () => {
     expect(SchemaOf.from(Object).types()).toEqual({});
   });
+
+  it("from includes nested list columns", () => {
+    class Stamp {
+      opened = new Date(0);
+      label = "";
+    }
+    class Parent {
+      stamps = [new Stamp()];
+    }
+    const schema = SchemaOf.from(Parent);
+    expect(schema.types().opened).toBe("datetime");
+    expect(schema.types().label).toBeUndefined();
+    expect(schema.types().stamps).toBeUndefined();
+  });
 });

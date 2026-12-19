@@ -1,7 +1,7 @@
 namespace Datasources.Tests.Contact;
 
 internal sealed record ContactView(
-    int id,
+    long id,
     string first_name,
     string last_name,
     string? email,
@@ -21,5 +21,5 @@ internal sealed record ContactView(
         && addresses.SequenceEqual(other.addresses)
         && phones.SequenceEqual(other.phones);
 
-    public override int GetHashCode() => id;
+    public override int GetHashCode() => id.GetHashCode();
 }

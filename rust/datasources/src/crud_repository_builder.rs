@@ -43,8 +43,16 @@ impl CRUDRepositoryBuilder {
     pub fn parts(
         connection: Arc<dyn Connection>,
         options: CRUDRepositoryOptions,
-    ) -> Result<BuiltRepository> {
+    ) -> Result<BuiltRepository<crate::row::Row>> {
         let ids = options.ids;
         assemble(connection, options.read, ids)
+    }
+
+    pub fn parts_for<T: crate::entity::Entity>(
+        connection: Arc<dyn Connection>,
+        options: CRUDRepositoryOptions,
+    ) -> Result<BuiltRepository<T>> {
+        let ids = options.ids;
+        crate::readonly_repository_builder::assemble_entity(connection, options.read, ids)
     }
 }

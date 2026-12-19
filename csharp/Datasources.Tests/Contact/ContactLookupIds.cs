@@ -7,7 +7,7 @@ internal static class ContactLookupIds
 {
     public static async Task<ContactLookups> Resolve(IConnection connection)
     {
-        async Task<int> Of<T>(string name) where T : Base, new()
+        async Task<long> Of<T>(string name) where T : Base, new()
         {
             var row = await new CRUDRepository<T>(connection, new CRUDRepositoryOptions<T>
             {

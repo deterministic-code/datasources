@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::UserBase;
-use std::collections::HashMap;
+use super::super::schemas::user_base_schema;
 use std::sync::Arc;
 
 pub struct UserBasesRepository {
@@ -14,15 +14,7 @@ impl UserBasesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("UserBase".into(), "users".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-        ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: false, is_id: false }),
-        ("updated".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-        ("username".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ("password".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ("is_enabled".into(), SchemaColumn { type_name: "boolean".into(), nullable: false, has_default: true, is_id: false }),
-    ]));
+    options.schema = user_base_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "username".into(), "password".into(), "is_enabled".into()];
     options.create_properties = Some(vec!["username".into(), "password".into(), "is_enabled".into()]);
@@ -43,15 +35,7 @@ impl UserBasesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("UserBase".into(), "users".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: false, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("username".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("password".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("is_enabled".into(), SchemaColumn { type_name: "boolean".into(), nullable: false, has_default: true, is_id: false }),
-        ]));
+        options.schema = user_base_schema();
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "username".into(), "password".into(), "is_enabled".into()];
         let repo = ReadonlyRepository::<UserBase>::new(connection, options.clone())?;
         Ok(repo)
@@ -66,7 +50,7 @@ impl Clone for UserBasesRepository {
     }
 }
 
-datasources::forward_repository!(crud UserBasesRepository, UserBase);
+datasources::forward_repository!(crud UserBasesRepository, UserBase, "UserBase");
 pub fn user_bases_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = UserBasesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

@@ -123,12 +123,14 @@ public sealed class FlatToNestedEnrichmentStrategy<T> : DefaultReadonlyEnrichmen
             : enrichment.RelatedKey;
     }
 
-    static IReadOnlyList<string> Columns(Type type, Schema schema) =>
-        schema.Columns.Count > 0
-            ? [.. schema.Columns.Keys]
-            : [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(prop => prop.CanRead && prop.GetIndexParameters().Length == 0 && Scalar(prop.PropertyType))
-                .Select(prop => prop.Name)];
+    static IReadOnlyList<string> Columns(Type type, Schema schema)
+    {
+        if (typeof(IDictionary).IsAssignableFrom(type))
+            return schema.Columns.Count > 0 ? [.. schema.Columns.Keys] : [];
+        return [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(prop => prop.CanRead && prop.GetIndexParameters().Length == 0 && Scalar(prop.PropertyType))
+            .Select(prop => prop.Name)];
+    }
 
     static bool Scalar(Type type) =>
         (Nullable.GetUnderlyingType(type) ?? type) is { } kind

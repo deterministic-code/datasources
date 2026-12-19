@@ -4,6 +4,7 @@ import type { Constructable } from "./Constructable.ts";
 import type { IMapper } from "../mappers/IMapper.ts";
 import { IdentityMapper } from "../mappers/IdentityMapper.ts";
 import { identityKey } from "../identity.ts";
+import { SchemaOf } from "../SchemaOf.ts";
 
 const scalarId = (value: Value | object | undefined, names: readonly string[]): Value | undefined => {
   if (value === undefined || value === null || typeof value !== "object")
@@ -15,22 +16,6 @@ const scalarId = (value: Value | object | undefined, names: readonly string[]): 
   return undefined;
 };
 
-const asNumber = (value: Value): Value => {
-  if (value === "") return value;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : value;
-};
-
-const asBoolean: Record<string, (value: Value) => Value> = {
-  number: (value) => (value as number) !== 0,
-  string: (value) => (value === "true" ? true : value === "false" ? false : value),
-};
-
-const coerceCell: Record<string, Record<string, (value: Value) => Value>> = {
-  boolean: asBoolean,
-  number: { string: asNumber },
-};
-
 export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells> {
   fields: Record<string, TypeConverter<Value, Value>>;
   references = new Set<string>();
@@ -39,7 +24,6 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
   private lastType: Constructable<T> | undefined;
   private lastKeys: string[] | undefined;
   private lastConverters: (TypeConverter<Value, Value> | undefined)[] | undefined;
-  private lastKinds: string[] | undefined;
 
   constructor(fields: Record<string, TypeConverter<Value, Value>> = {}) {
     super();
@@ -49,8 +33,9 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
   convert = (row: Cells, type?: Constructable<T>): T => {
     const dest = (type ? new type() : {}) as T;
     const record = dest as Record<string, Value | object>;
+    const types = type && type !== Object ? SchemaOf.from(type).types() : undefined;
     const keys = Object.keys(row);
-    const { converters, kinds } = this.plan(keys, type, record);
+    const converters = this.plan(keys, type);
     for (let index = 0; index < keys.length; index++) {
       const key = keys[index]!;
       const value = row[key] as Value;
@@ -64,13 +49,9 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
         record[key] = target;
         continue;
       }
+      if (types && types[key] === undefined && nested(record[key])) continue;
       const converter = converters[index];
-      if (converter) {
-        record[key] = converter.convert(value);
-        continue;
-      }
-      const coerce = coerceCell[kinds[index]!]?.[typeof value];
-      record[key] = coerce ? coerce(value) : value;
+      record[key] = converter ? converter.convert(value) : value;
     }
     return dest;
   };
@@ -78,22 +59,19 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
   private plan(
     keys: string[],
     type: Constructable<T> | undefined,
-    record: Record<string, Value | object>,
-  ): { converters: (TypeConverter<Value, Value> | undefined)[]; kinds: string[] } {
+  ): (TypeConverter<Value, Value> | undefined)[] {
     if (
       this.lastKeys &&
       this.lastConverters &&
-      this.lastKinds &&
       this.lastType === type &&
       this.lastKeys.length === keys.length &&
       this.lastKeys.every((key, index) => key === keys[index])
     )
-      return { converters: this.lastConverters, kinds: this.lastKinds };
+      return this.lastConverters;
     this.lastType = type;
     this.lastKeys = keys;
     this.lastConverters = keys.map((key) => this.fields[key]);
-    this.lastKinds = keys.map((key) => typeof record[key]);
-    return { converters: this.lastConverters, kinds: this.lastKinds };
+    return this.lastConverters;
   }
 
   reverseConvert = (row: T): Cells => {
@@ -124,3 +102,6 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
     return converter ? converter.reverseConvert(value) : value;
   };
 };
+
+const nested = (value: Value | object | undefined): boolean =>
+  Array.isArray(value) || (value !== null && typeof value === "object");

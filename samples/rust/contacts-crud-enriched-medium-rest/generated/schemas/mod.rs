@@ -1,0 +1,25 @@
+#![allow(non_snake_case)]
+mod addressSchema;
+pub use addressSchema::address_schema;
+mod addressTypeSchema;
+pub use addressTypeSchema::address_type_schema;
+mod contactSchema;
+pub use contactSchema::contact_schema;
+mod contactChangeLogSchema;
+pub use contactChangeLogSchema::contact_change_log_schema;
+mod contactGroupSchema;
+pub use contactGroupSchema::contact_group_schema;
+mod contactGroupMemberSchema;
+pub use contactGroupMemberSchema::contact_group_member_schema;
+mod contactPreferencesSchema;
+pub use contactPreferencesSchema::contact_preferences_schema;
+mod contactSettingsSchema;
+pub use contactSettingsSchema::contact_settings_schema;
+mod contactSourceSchema;
+pub use contactSourceSchema::contact_source_schema;
+mod legacyContactSchema;
+pub use legacyContactSchema::legacy_contact_schema;
+mod phoneSchema;
+pub use phoneSchema::phone_schema;
+mod phoneTypeSchema;
+pub use phoneTypeSchema::phone_type_schema;

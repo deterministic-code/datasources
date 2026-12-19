@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::Category;
-use std::collections::HashMap;
+use super::super::schemas::category_schema;
 use std::sync::Arc;
 
 pub struct CategoriesRepository {
@@ -14,11 +14,7 @@ impl CategoriesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("Category".into(), "categories".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("parent_category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-        ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = category_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "parent_category_id".into(), "name".into()];
     options.create_properties = Some(vec!["parent_category_id".into(), "name".into()]);
@@ -39,11 +35,7 @@ impl CategoriesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("Category".into(), "categories".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("parent_category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = category_schema();
         options.read_properties = vec!["id".into(), "parent_category_id".into(), "name".into()];
         let repo = ReadonlyRepository::<Category>::new(connection, options.clone())?;
         Ok(repo)
@@ -58,7 +50,7 @@ impl Clone for CategoriesRepository {
     }
 }
 
-datasources::forward_repository!(crud CategoriesRepository, Category);
+datasources::forward_repository!(crud CategoriesRepository, Category, "Category");
 pub fn categories_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = CategoriesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

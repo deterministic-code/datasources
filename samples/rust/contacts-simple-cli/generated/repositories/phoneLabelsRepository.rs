@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::PhoneLabel;
-use std::collections::HashMap;
+use super::super::schemas::phone_label_schema;
 use std::sync::Arc;
 
 pub struct PhoneLabelsRepository {
@@ -14,15 +14,7 @@ impl PhoneLabelsRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("PhoneLabel".into(), "phone_labels".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-        ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-        ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-        ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-        ("phone_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("label_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = phone_label_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "phone_id".into(), "label_id".into()];
     options.create_properties = Some(vec!["uuid".into(), "created".into(), "updated".into(), "version".into(), "phone_id".into(), "label_id".into()]);
@@ -43,15 +35,7 @@ impl PhoneLabelsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("PhoneLabel".into(), "phone_labels".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("phone_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-            ("label_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = phone_label_schema();
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "phone_id".into(), "label_id".into()];
         let repo = ReadonlyRepository::<PhoneLabel>::new(connection, options.clone())?;
         Ok(repo)
@@ -66,7 +50,7 @@ impl Clone for PhoneLabelsRepository {
     }
 }
 
-datasources::forward_repository!(crud PhoneLabelsRepository, PhoneLabel);
+datasources::forward_repository!(crud PhoneLabelsRepository, PhoneLabel, "PhoneLabel");
 pub fn phone_labels_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = PhoneLabelsRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

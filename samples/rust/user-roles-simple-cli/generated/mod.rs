@@ -18,6 +18,7 @@ pub use userGroup::*;
 pub use userRole::*;
 pub use userBaseCreate::*;
 mod schema_objects;
+pub mod schemas;
 pub mod repositories;
 pub mod services;
 pub use repositories::repositoryRegistry::Repositories;

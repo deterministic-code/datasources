@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::AddressAttribute;
-use std::collections::HashMap;
+use super::super::schemas::address_attribute_schema;
 use std::sync::Arc;
 
 pub struct AddressAttributesRepository {
@@ -14,16 +14,7 @@ impl AddressAttributesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("AddressAttribute".into(), "address_attributes".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-        ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-        ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-        ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-        ("address_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("key".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = address_attribute_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "address_id".into(), "key".into(), "value".into()];
     options.create_properties = Some(vec!["uuid".into(), "created".into(), "updated".into(), "version".into(), "address_id".into(), "key".into(), "value".into()]);
@@ -44,16 +35,7 @@ impl AddressAttributesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("AddressAttribute".into(), "address_attributes".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("address_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-            ("key".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = address_attribute_schema();
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "address_id".into(), "key".into(), "value".into()];
         let repo = ReadonlyRepository::<AddressAttribute>::new(connection, options.clone())?;
         Ok(repo)
@@ -68,7 +50,7 @@ impl Clone for AddressAttributesRepository {
     }
 }
 
-datasources::forward_repository!(crud AddressAttributesRepository, AddressAttribute);
+datasources::forward_repository!(crud AddressAttributesRepository, AddressAttribute, "AddressAttribute");
 pub fn address_attributes_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = AddressAttributesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

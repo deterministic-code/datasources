@@ -126,6 +126,29 @@ public class StatementMappersTests
     }
 
     [Fact]
+    public void JoinMapsParentIdNotParentContactId()
+    {
+        var mappings = new StatementMappers(
+            new DictionaryMapper<string>(new Dictionary<string, string>
+            {
+                ["Contact"] = "contacts",
+                ["Address"] = "addresses",
+            }),
+            new DictionaryMapper<string>(new Dictionary<string, string> { ["contactId"] = "contact_id" }));
+        Value Mapper(string name, Value value) => value;
+        var select = new SelectStatement(new SelectStatementOptions
+        {
+            Table = "Contact",
+            Fields = ["Contact.id", "Address.id", "Address.contactId"],
+            Joins = [Join.Left("Address", "Contact.id", "Address.contactId")],
+        });
+        var sql = DefaultStatementTextRenderer.Instance.Render(mappings.Apply(select, Mapper)!);
+        Assert.Contains("contacts.id", sql, StringComparison.Ordinal);
+        Assert.Contains("addresses.contact_id", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("contacts.contact_id", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MapsContactsSelect()
     {
         var mappings = new StatementMappers(

@@ -1,0 +1,15 @@
+---
+description: Stop if the work is type conversion outside type and row converters
+alwaysApply: true
+---
+
+# Halt on type conversion outside type and row converters
+
+HALT IMMEDIATELY if the task is converting a cell (int→bool, text→integer, uuid/datetime/decimal parse, number→string, omitted zeros) anywhere except:
+
+- a catalog type converter (`boolean`, `datetime`, `uuid`, `decimal`, `binary`, `integer`, …)
+- `RowTypeConverter` / `rowTypeConverters` / `row_type_converters` calling that catalog
+
+`MetaDataRowTypeConverter` assigns. It does not coerce. Do not add `Coerced`, `coerceCell`, `coerced`, `changed`, `assign_*` parse helpers, or Facet `ScalarType` matches to do that work.
+
+Do not relocate the conversion into enrichment, assign helpers, or generated `assign_from_row`.

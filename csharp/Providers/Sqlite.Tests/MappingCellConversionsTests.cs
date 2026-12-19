@@ -67,15 +67,15 @@ public class MappingCellConversionsTests
             ["GuidToGuid"] = Token,
         });
         Assert.Equal(new Value.Int(10), row["TextToInteger"]);
-        Assert.Equal(new Value.Text("10.5"), row["TextToDecimal"]);
+        Assert.Equal(new Value.Decimal(10.5m), row["TextToDecimal"]);
         Assert.Equal(new Value.DateTime(Opened), row["TextToDatetime"]);
         Assert.Equal(new Value.Text(Convert.ToBase64String(Blob)), row["TextToBinary"]);
         Assert.Equal(new Value.Int(10), row["FloatToInteger"]);
-        Assert.Equal(new Value.Text("10.5"), row["DecimalToDecimal"]);
+        Assert.Equal(new Value.Decimal(10.5m), row["DecimalToDecimal"]);
         Assert.Equal(new Value.Bool(true), row["IntToBoolean"]);
         Assert.Equal(new Value.DateTime(Opened), row["DatetimeToDatetime"]);
-        Assert.Equal(new Value.Text(Token.ToString("D")), row["BinaryToGuid"]);
-        Assert.Equal(new Value.Text(Token.ToString("D")), row["GuidToGuid"]);
+        Assert.Equal(new Value.Guid(Token), row["BinaryToGuid"]);
+        Assert.Equal(new Value.Guid(Token), row["GuidToGuid"]);
     }
 
     [Fact]
@@ -137,26 +137,26 @@ public class MappingCellConversionsTests
         Assert.Equal(new Value.Int(1), row["Id"]);
         Assert.Equal(new Value.Text("ada"), row["TextToString"]);
         Assert.Equal(new Value.Int(10), row["TextToInteger"]);
-        Assert.Equal(new Value.Text("10.5"), row["TextToDecimal"]);
+        Assert.Equal(new Value.Decimal(10.5m), row["TextToDecimal"]);
         Assert.Equal(new Value.DateTime(Opened), row["TextToDatetime"]);
         Assert.Equal(new Value.Text(Convert.ToBase64String(Blob)), row["TextToBinary"]);
-        Assert.Equal(new Value.Text(Token.ToString("D")), row["TextToGuid"]);
+        Assert.Equal(new Value.Guid(Token), row["TextToGuid"]);
         Assert.Equal(new Value.Int(10), row["IntToInteger"]);
         Assert.Equal(new Value.Float(10), row["IntToFloat"]);
-        Assert.Equal(new Value.Text("7"), row["IntToDecimal"]);
+        Assert.Equal(new Value.Decimal(7m), row["IntToDecimal"]);
         Assert.Equal(new Value.Bool(true), row["IntToBoolean"]);
         Assert.Equal(new Value.Int(10), row["FloatToInteger"]);
         Assert.Equal(new Value.Float(10.9), row["FloatToFloat"]);
-        Assert.Equal(new Value.Text("10.5"), row["FloatToDecimal"]);
+        Assert.Equal(new Value.Decimal(10.5m), row["FloatToDecimal"]);
         Assert.Equal(new Value.Int(10), row["DecimalToInteger"]);
         Assert.Equal(new Value.Float(double.Parse("1.23456789012346", System.Globalization.CultureInfo.InvariantCulture)), row["DecimalToFloat"]);
-        Assert.Equal(new Value.Text("10.5"), row["DecimalToDecimal"]);
+        Assert.Equal(new Value.Decimal(10.5m), row["DecimalToDecimal"]);
         Assert.Equal(new Value.Bool(false), row["BoolToBoolean"]);
         Assert.Equal(new Value.DateTime(Opened), row["DatetimeToDatetime"]);
         Assert.Equal(Blob, row["BinaryToBinary"].ToObject());
-        Assert.Equal(new Value.Text(Token.ToString("D")), row["BinaryToGuid"]);
+        Assert.Equal(new Value.Guid(Token), row["BinaryToGuid"]);
         Assert.Equal(new Value.Text(Token.ToString("D")), row["GuidToString"]);
-        Assert.Equal(new Value.Text(Token.ToString("D")), row["GuidToGuid"]);
+        Assert.Equal(new Value.Guid(Token), row["GuidToGuid"]);
         var stored = converter.ReverseConvert(new Row
         {
             ["IntToInteger"] = 10L,

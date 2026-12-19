@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::BadgeSetting;
-use std::collections::HashMap;
+use super::super::schemas::badge_setting_schema;
 use std::sync::Arc;
 
 pub struct BadgeSettingsRepository {
@@ -14,13 +14,7 @@ impl BadgeSettingsRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("BadgeSetting".into(), "badge_settings".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("parent_badge_id".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: false, is_id: false }),
-        ("parent_code".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = badge_setting_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "parent_badge_id".into(), "parent_code".into(), "name".into(), "value".into()];
     options.create_properties = Some(vec!["parent_badge_id".into(), "parent_code".into(), "name".into(), "value".into()]);
@@ -41,13 +35,7 @@ impl BadgeSettingsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("BadgeSetting".into(), "badge_settings".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("parent_badge_id".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: false, is_id: false }),
-            ("parent_code".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = badge_setting_schema();
         options.read_properties = vec!["id".into(), "parent_badge_id".into(), "parent_code".into(), "name".into(), "value".into()];
         let repo = ReadonlyRepository::<BadgeSetting>::new(connection, options.clone())?;
         Ok(repo)
@@ -62,7 +50,7 @@ impl Clone for BadgeSettingsRepository {
     }
 }
 
-datasources::forward_repository!(crud BadgeSettingsRepository, BadgeSetting);
+datasources::forward_repository!(crud BadgeSettingsRepository, BadgeSetting, "BadgeSetting");
 pub fn badge_settings_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = BadgeSettingsRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

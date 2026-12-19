@@ -1,7 +1,7 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, GraphCreateEnrichmentStrategy, GraphReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, GraphCreateEnrichmentStrategy, GraphReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::NodeGraph;
+use super::super::schemas::node_graph_schema;
 use super::nodeEdgesRepository::NodeEdgesRepository;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct NodeGraphsRepository {
@@ -16,10 +16,7 @@ impl NodeGraphsRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("NodeGraph".into(), "nodes".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = node_graph_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "value".into()];
     options.create_properties = Some(vec!["value".into()]);
@@ -42,10 +39,7 @@ impl NodeGraphsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("NodeGraph".into(), "nodes".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = node_graph_schema();
         options.read_properties = vec!["id".into(), "value".into()];
         let node_edge = NodeEdgesRepository::new(Arc::clone(&connection))?;
         let mut repo = ReadonlyRepository::<NodeGraph>::new(Arc::clone(&connection), options.clone())?;
@@ -63,7 +57,7 @@ impl Clone for NodeGraphsRepository {
     }
 }
 
-datasources::forward_repository!(crud NodeGraphsRepository, NodeGraph);
+datasources::forward_repository!(crud NodeGraphsRepository, NodeGraph, "NodeGraph");
 pub fn node_graphs_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let node_edge = Arc::new(super::nodeEdgesRepository::node_edges_row_repository(Arc::clone(&connection))?);
         let options = NodeGraphsRepository::options()?;

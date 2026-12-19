@@ -365,7 +365,7 @@ public static class RepositoryTestsSpec
 
     sealed class SpecUser
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public Guid uuid { get; set; }
         public string username { get; set; } = "";
         public bool is_enabled { get; set; }
@@ -382,7 +382,7 @@ public static class RepositoryTestsSpec
 
     sealed class MappedUser
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public Guid uuid { get; set; }
         public string username { get; set; } = "";
         public string usertypename { get; set; } = "";

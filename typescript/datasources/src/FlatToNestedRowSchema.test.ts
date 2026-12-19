@@ -14,6 +14,7 @@ import { Response } from "./Response.ts";
 import type { Row } from "./Row.ts";
 import { MockConnection } from "./mocks/mock-connection.ts";
 import { MockReader } from "./mocks/mock-reader.ts";
+import { DictionaryMapper } from "./mappers/DictionaryMapper.ts";
 
 const listed = (row: Cells | undefined, name: string): Cells[] => {
   const value = row?.[name];
@@ -23,6 +24,18 @@ const listed = (row: Cells | undefined, name: string): Cells[] => {
 class ContactRow {}
 class AddressRow {}
 class SettingRow {}
+class Address {
+  id = 0;
+  contactId = 0;
+  city = "";
+}
+
+class Contact {
+  id = 0;
+  firstName = "";
+  addresses = [new Address()];
+}
+
 class Street {
   id = 0;
   contact_id = 0;
@@ -120,6 +133,47 @@ describe("flat to nested row schema", () => {
     const item = await parents.readSingle();
     expect(item?.settings).toBeUndefined();
     expect(command.texts.some((text) => /\bkey\b/.test(text) && text.toUpperCase().includes("JOIN"))).toBe(false);
+  });
+
+  it("join uses contacts.id not contacts.contact_id", async () => {
+    expect(SchemaOf.from(Contact).columns.contactId).toBeDefined();
+    const connection = new MockConnection();
+    const command = new QueueCommand(
+      connection,
+      [{ id: 1, firstName: "First1" }],
+      [{ id: 1, firstName: "First1", Addressid: 10, contactId: 1, city: "Town" }],
+    );
+    connection.command = command;
+    const entities = new DictionaryMapper([
+      ["Contact", "contacts"],
+      ["Address", "addresses"],
+    ]);
+    const properties = new DictionaryMapper([
+      ["contactId", "contact_id"],
+      ["firstName", "first_name"],
+    ]);
+    const parents = new CRUDRepository(connection, {
+      type: Contact,
+      entity: "Contact",
+      entityMapper: entities,
+      propertyMappings: properties,
+    });
+    const children = new CRUDRepository(connection, {
+      type: Address,
+      entity: "Address",
+      entityMapper: entities,
+      propertyMappings: properties,
+    });
+    parents.addEnriched(
+      { destinationProperty: "addresses", sourceProperty: "id", relatedKey: "contactId", type: EnrichmentPropertyType.List },
+      children,
+      new FlatToNestedEnrichmentStrategy(parents),
+    );
+    await parents.readSingle();
+    const sql = command.texts[1] ?? "";
+    expect(sql).toContain("contacts.id");
+    expect(sql).toContain("addresses.contact_id");
+    expect(sql).not.toContain("contacts.contact_id");
   });
 
   it("SchemaOf omits string fields and Object is empty", () => {

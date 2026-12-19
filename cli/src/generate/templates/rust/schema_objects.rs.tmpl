@@ -2,6 +2,136 @@ use datasources::SchemaObject;
 use super::*;
 
 {{#schemaTypes}}
-impl SchemaObject for {{name}} {}
+impl SchemaObject for {{name}} {
+{{#assign}}
+    fn assign_from_row(
+        &mut self,
+        from: &datasources::Row,
+        cells: datasources::AssignCells<'_>,
+    ) -> datasources::Result<()> {
+{{#columns}}
+        self.{{field}} = datasources::{{helper}}(from, "{{field}}", cells)?;
+{{/columns}}
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> datasources::Row {
+        let mut row = datasources::Row::new();
+{{#columns}}
+        row.insert("{{field}}".to_string(), datasources::Value::from(self.{{field}}.clone()));
+{{/columns}}
+        row
+    }
+{{/assign}}
+{{#hasPayloads}}
+    fn nested_payload(&self, name: &str) -> Vec<datasources::Row> {
+        match name {
+{{#payloads}}
+{{#list}}
+            "{{dest}}" => self.{{dest}}.iter().map(|item| item.row_with_payloads()).collect(),
+{{/list}}
+{{#dictString}}
+            "{{dest}}" => self
+                .{{dest}}
+                .iter()
+                .map(|(key, value)| {
+                    let mut row = datasources::Row::new();
+                    row.insert("key".to_string(), datasources::Value::from(key.clone()));
+                    row.insert("value".to_string(), datasources::Value::from(value.clone()));
+                    row
+                })
+                .collect(),
+{{/dictString}}
+{{#dictObject}}
+            "{{dest}}" => self
+                .{{dest}}
+                .iter()
+                .map(|(key, value)| {
+                    let mut row = value.row_with_payloads();
+                    row.insert("key".to_string(), datasources::Value::from(key.clone()));
+                    row
+                })
+                .collect(),
+{{/dictObject}}
+{{/payloads}}
+            _ => Vec::new(),
+        }
+    }
+
+    fn apply_nested(&mut self, name: &str, rows: Vec<datasources::Row>) -> datasources::Result<()> {
+        match name {
+{{#payloads}}
+{{#list}}
+            "{{dest}}" => {
+                let mut items = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let mut item = {{viaType}}::default();
+                    item.assign_from_row(&row, &datasources::assigned)?;
+                    item.hydrate_payloads(&row)?;
+                    items.push(item);
+                }
+                self.{{dest}} = items;
+                Ok(())
+            }
+{{/list}}
+{{#dictString}}
+            "{{dest}}" => {
+                self.{{dest}} = rows
+                    .into_iter()
+                    .filter_map(|row| {
+                        let key = row.get("key").or_else(|| row.get("Key"))?.wire_text();
+                        let value = row
+                            .get("value")
+                            .or_else(|| row.get("Value"))
+                            .map(datasources::Value::wire_text)
+                            .unwrap_or_default();
+                        Some((key, value))
+                    })
+                    .collect();
+                Ok(())
+            }
+{{/dictString}}
+{{#dictObject}}
+            "{{dest}}" => {
+                let mut items = std::collections::HashMap::new();
+                for row in rows {
+                    let key = row
+                        .get("key")
+                        .or_else(|| row.get("Key"))
+                        .map(datasources::Value::wire_text)
+                        .unwrap_or_default();
+                    let mut item = {{viaType}}::default();
+                    item.assign_from_row(&row, &datasources::assigned)?;
+                    item.hydrate_payloads(&row)?;
+                    items.insert(key, item);
+                }
+                self.{{dest}} = items;
+                Ok(())
+            }
+{{/dictObject}}
+{{/payloads}}
+            _ => Ok(()),
+        }
+    }
+
+    fn hydrate_payloads(&mut self, row: &datasources::Row) -> datasources::Result<()> {
+{{#payloads}}
+        if let Some(cell) = row.get("{{dest}}") {
+            self.apply_nested("{{dest}}", datasources::decode_rows(Some(cell)))?;
+        }
+{{/payloads}}
+        Ok(())
+    }
+
+    fn merge_payloads(&self, row: &mut datasources::Row) {
+{{#payloads}}
+        let nested = SchemaObject::nested_payload(self, "{{dest}}");
+        if !nested.is_empty() {
+            row.insert("{{dest}}".to_string(), datasources::encode_rows(&nested));
+        }
+{{/payloads}}
+    }
+{{/hasPayloads}}
+}
 
 {{/schemaTypes}}

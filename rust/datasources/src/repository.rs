@@ -1,4 +1,5 @@
 use crate::command_middleware::CommandMiddleware;
+use crate::converters::TypeConverter;
 use crate::crud_write_options::CRUDWriteOptions;
 use crate::entity::Entity;
 use crate::i_repository::IRepository;
@@ -166,16 +167,13 @@ pub fn as_readonly<T: Entity>(repo: Arc<dyn ICRUDRepository<T>>) -> Arc<dyn IRea
     Arc::new(AsReadonly(repo))
 }
 
-pub(crate) fn map_row<T: Entity>(row: &Row) -> Result<T> {
-    T::object_converter().convert(row)
-}
-
 pub(crate) fn to_stored<T: Entity>(item: &T) -> Result<Row> {
     T::object_converter().reverse_convert(item)
 }
 
 pub(crate) fn map_stream<'a, T: Entity>(
     rows: Pin<Box<dyn Stream<Item = Result<Row>> + Send + 'a>>,
+    converter: &'a (dyn TypeConverter<T, Row> + Send + Sync),
 ) -> Pin<Box<dyn Stream<Item = Result<T>> + Send + 'a>> {
-    Box::pin(rows.map(|row| row.and_then(|row| map_row(&row))))
+    Box::pin(rows.map(|row| row.and_then(|row| converter.convert(&row))))
 }

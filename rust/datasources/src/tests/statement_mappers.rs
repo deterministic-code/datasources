@@ -194,6 +194,30 @@ fn maps_select_field_alias() {
 }
 
 #[test]
+fn join_maps_parent_id_not_parent_contact_id() {
+    let entities: Arc<dyn Mapper<String, String> + Send + Sync> = Arc::new(DictionaryMapper::new([
+        ("Contact".to_string(), "contacts".to_string()),
+        ("Address".to_string(), "addresses".to_string()),
+    ]));
+    let properties: Arc<dyn Mapper<String, String> + Send + Sync> =
+        Arc::new(DictionaryMapper::new([(
+            "contactId".to_string(),
+            "contact_id".to_string(),
+        )]));
+    let mappings = StatementMappers::new(entities, properties);
+    let fields = ["Contact.id", "Address.id", "Address.contactId"];
+    let joins = [Join::left("Address", "Contact.id", "Address.contactId")];
+    let select = SelectStatement::new(SelectStatementOptions {
+        joins: &joins,
+        ..SelectStatementOptions::new("Contact", &fields)
+    });
+    let sql = stmt_text(&mappings.apply_select(&select, &mapper).unwrap());
+    assert!(sql.contains("contacts.id"), "{sql}");
+    assert!(sql.contains("addresses.contact_id"), "{sql}");
+    assert!(!sql.contains("contacts.contact_id"), "{sql}");
+}
+
+#[test]
 fn maps_contacts_select() {
     let entities: Arc<dyn Mapper<String, String> + Send + Sync> = Arc::new(DictionaryMapper::new([
         ("Contact".to_string(), "contacts_base".to_string()),

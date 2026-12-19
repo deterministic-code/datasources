@@ -149,10 +149,9 @@ const idsOf = <TRelated extends object>(repo: IReadonlyRepository<TRelated>): re
 };
 
 const columns = (type: Constructable, schema: Schema): string[] => {
-  const named = Object.keys(schema.columns);
-  if (named.length > 0) return named;
   const sample = new type() as Record<string, unknown>;
-  return Object.keys(sample).filter((name) => scalar(sample[name]));
+  const own = Object.keys(sample).filter((name) => scalar(sample[name]));
+  return own.length > 0 ? own : Object.keys(schema.columns);
 };
 
 const scalar = (value: unknown): boolean =>

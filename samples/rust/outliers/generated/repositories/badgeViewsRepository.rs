@@ -1,9 +1,9 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::BadgeView;
+use super::super::schemas::badge_view_schema;
 use super::badgeAliasesRepository::BadgeAliasesRepository;
 use super::badgeSettingsRepository::BadgeSettingsRepository;
 use super::badgeNodesRepository::BadgeNodesRepository;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct BadgeViewsRepository {
@@ -20,11 +20,7 @@ impl BadgeViewsRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("BadgeView".into(), "badges".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("badge_id".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: false, is_id: true }),
-        ("code".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: true }),
-        ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = badge_view_schema();
     options.ids = vec!["badge_id".into(), "code".into()];
     options.read_properties = vec!["badge_id".into(), "code".into(), "name".into()];
     options.create_properties = Some(vec!["badge_id".into(), "code".into(), "name".into()]);
@@ -51,11 +47,7 @@ impl BadgeViewsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("BadgeView".into(), "badges".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("badge_id".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: false, is_id: true }),
-            ("code".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: true }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = badge_view_schema();
         options.read_properties = vec!["badge_id".into(), "code".into(), "name".into()];
         let badge_alias = BadgeAliasesRepository::new(Arc::clone(&connection))?;
         let badge_setting = BadgeSettingsRepository::new(Arc::clone(&connection))?;
@@ -79,7 +71,7 @@ impl Clone for BadgeViewsRepository {
     }
 }
 
-datasources::forward_repository!(crud BadgeViewsRepository, BadgeView);
+datasources::forward_repository!(crud BadgeViewsRepository, BadgeView, "BadgeView");
 pub fn badge_views_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let badge_alias = Arc::new(super::badgeAliasesRepository::badge_aliases_row_repository(Arc::clone(&connection))?);
         let badge_setting = Arc::new(super::badgeSettingsRepository::badge_settings_row_repository(Arc::clone(&connection))?);

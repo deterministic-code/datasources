@@ -70,11 +70,7 @@ impl StoredProcedureBulkWriteStrategy {
             .repo
             .get()
             .ok_or_else(|| DatasourceError::message("Repository required"))?;
-        let row = repo.read.object_converter.reverse_convert(item)?;
-        match &repo.read.row_converter {
-            Some(converter) => converter.reverse_convert(&row),
-            None => Ok(row),
-        }
+        repo.read.reverse_row(item)
     }
 
     fn column(&self, property: &str) -> String {

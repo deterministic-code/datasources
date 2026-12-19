@@ -1,8 +1,8 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, GraphReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::ContactGroup;
+use super::super::schemas::contact_group_schema;
 use super::contactsRepository::ContactsRepository;
 use super::contactGroupMembersRepository::ContactGroupMembersRepository;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct ContactGroupsRepository {
@@ -20,15 +20,7 @@ impl ContactGroupsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("ContactGroup".into(), "contact_groups_bases".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("description".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = contact_group_schema();
         options.ids = vec!["id".into()];
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into(), "description".into()];
         options.create_properties = Some(vec!["name".into(), "description".into()]);
@@ -41,15 +33,7 @@ impl ContactGroupsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("ContactGroup".into(), "contact_groups_bases".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("description".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = contact_group_schema();
         options.ids = vec!["id".into()];
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into(), "description".into()];
         options.create_properties = Some(vec!["uuid".into(), "created".into(), "version".into(), "name".into(), "description".into()]);
@@ -76,19 +60,12 @@ impl ContactGroupsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("ContactGroup".into(), "contact_groups_bases".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("description".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = contact_group_schema();
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into(), "description".into()];
         let contact = ContactsRepository::new(Arc::clone(&connection))?;
+        let contact_group_member = ContactGroupMembersRepository::new(Arc::clone(&connection))?;
         let mut repo = ReadonlyRepository::<ContactGroup>::new(connection, options.clone())?;
-        repo.add_enriched(Enrichment::new("members", "id", "id", None, EnrichmentPropertyType::List), &contact, None);
+        repo.add_enriched(Enrichment::new("members", "id", "id", None, EnrichmentPropertyType::List).linked(Association::new("contact_group_id", "contact_id")), &contact, Some(Arc::new(GraphReadonlyEnrichmentStrategy::new(&contact_group_member))));
         Ok(repo)
     }
 }
@@ -103,7 +80,7 @@ impl Clone for ContactGroupsRepository {
     }
 }
 
-datasources::forward_repository!(crud ContactGroupsRepository, ContactGroup);
+datasources::forward_repository!(crud ContactGroupsRepository, ContactGroup, "ContactGroup");
 pub fn contact_groups_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let contact = Arc::new(super::contactsRepository::contacts_row_repository(Arc::clone(&connection))?);
         let contact_group_member = Arc::new(super::contactGroupMembersRepository::contact_group_members_row_repository(Arc::clone(&connection))?);

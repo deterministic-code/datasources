@@ -88,8 +88,8 @@ describe("MysqlRowTypeConverters", () => {
         floatToDecimal: 10.5,
       }),
     ).toEqual({
-      intToInteger: 10n,
-      floatToInteger: 10n,
+      intToInteger: 10,
+      floatToInteger: 10,
       textToBinary: blob,
       datetimeToDatetime: "2020-01-02 03:04:05.000",
       decimalToDecimal: "10.5",

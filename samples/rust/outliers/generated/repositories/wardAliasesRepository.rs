@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::WardAlias;
-use std::collections::HashMap;
+use super::super::schemas::ward_alias_schema;
 use std::sync::Arc;
 
 pub struct WardAliasesRepository {
@@ -14,12 +14,7 @@ impl WardAliasesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("WardAlias".into(), "ward_aliases".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("parent_region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("parent_ward_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = ward_alias_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "parent_region_id".into(), "parent_ward_id".into(), "name".into()];
     options.create_properties = Some(vec!["parent_region_id".into(), "parent_ward_id".into(), "name".into()]);
@@ -40,12 +35,7 @@ impl WardAliasesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("WardAlias".into(), "ward_aliases".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("parent_region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-            ("parent_ward_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = ward_alias_schema();
         options.read_properties = vec!["id".into(), "parent_region_id".into(), "parent_ward_id".into(), "name".into()];
         let repo = ReadonlyRepository::<WardAlias>::new(connection, options.clone())?;
         Ok(repo)
@@ -60,7 +50,7 @@ impl Clone for WardAliasesRepository {
     }
 }
 
-datasources::forward_repository!(crud WardAliasesRepository, WardAlias);
+datasources::forward_repository!(crud WardAliasesRepository, WardAlias, "WardAlias");
 pub fn ward_aliases_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = WardAliasesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

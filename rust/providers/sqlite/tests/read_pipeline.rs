@@ -121,7 +121,7 @@ async fn maps_and_converts_users_through_the_read_pipeline() {
     );
     assert_eq!(
         converted_rows[0].get("Uuid"),
-        Some(&Value::from(ada.to_string()))
+        Some(&Value::Uuid(ada))
     );
     assert_eq!(converted_rows[0].get("IsEnabled"), Some(&Value::Bool(true)));
     assert!(matches!(
@@ -132,7 +132,7 @@ async fn maps_and_converts_users_through_the_read_pipeline() {
     assert_eq!(final_entities[0].get("Id"), Some(&Value::Int(1)));
     assert_eq!(
         final_entities[0].get("Uuid"),
-        Some(&Value::from(ada.to_string()))
+        Some(&Value::Uuid(ada))
     );
     assert_eq!(
         final_entities[0].get("Username"),

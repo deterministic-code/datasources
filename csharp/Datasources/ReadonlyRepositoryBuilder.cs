@@ -18,21 +18,20 @@ public class ReadonlyRepositoryBuilder<T> where T : new()
         var columns = names
             .OrderBy(name => property.Map(name), StringComparer.Ordinal)
             .ToArray();
+        var schema = options.Schema ?? SchemaOf.From<T>();
         var converter = options.ObjectConverter ?? new MetaDataRowTypeConverter<T> { ShouldCoerceId = true };
         if (converter is MetaDataRowTypeConverter<T> meta)
         {
             meta.References.Clear();
             meta.ReferenceColumns = property;
-            meta.Ids = Identity.Ids(options.Schema) is { Count: > 0 } keyed ? keyed : Ids(options);
+            meta.Ids = Identity.Ids(schema) is { Count: > 0 } keyed ? keyed : Ids(options);
             foreach (var name in names)
                 if (typeof(T).GetProperty(name) is { } prop && IsReference(prop.PropertyType))
                     meta.References.Add(name);
         }
         var types = options.RowTypeConverters ?? DatasourceFactory.RowTypeConverters(connection.Provider);
         var rows = options.RowConverter
-            ?? (options.Schema is { } schema && types is not null
-                ? RowTypeConverter.From(types, schema.Types)
-                : null);
+            ?? (types is not null ? RowTypeConverter.From(types, schema.Types) : null);
         return new(
             connection,
             rows,
@@ -41,7 +40,7 @@ public class ReadonlyRepositoryBuilder<T> where T : new()
             entity,
             Statements(options.Entity ?? typeof(T).Name, columns),
             Ids(options),
-            options.Schema ?? new Schema(new Dictionary<string, SchemaColumn>()));
+            schema);
     }
 
     protected virtual IReadOnlyList<string> Ids(ReadonlyRepositoryMappingOptions<T> options) => [];

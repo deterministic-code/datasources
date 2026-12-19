@@ -18,10 +18,10 @@ public class UserViewCRUDRepositoryTests
 
     sealed class UserView
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Username { get; set; } = "";
         public bool IsEnabled { get; set; }
-        public int UserTypeId { get; set; }
+        public long UserTypeId { get; set; }
         public UserType? UserType { get; set; }
         public List<Role>? Roles { get; set; }
         public List<Group>? Groups { get; set; }
@@ -29,32 +29,32 @@ public class UserViewCRUDRepositoryTests
 
     sealed class UserType
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 
     sealed class Role
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 
     sealed class Group
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Name { get; set; } = "";
     }
 
     sealed class UserRole
     {
-        public int UserId { get; set; }
-        public int RoleId { get; set; }
+        public long UserId { get; set; }
+        public long RoleId { get; set; }
     }
 
     sealed class UserGroup
     {
-        public int UserId { get; set; }
-        public int GroupId { get; set; }
+        public long UserId { get; set; }
+        public long GroupId { get; set; }
     }
 
     sealed record Graph(

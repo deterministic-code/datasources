@@ -136,9 +136,51 @@ class RustRepositoryGenerators extends RepositoryGenerator {
           !enumNames.has(item.via)
         )
           names.add(item.viaType);
+        if (item.kind === "dictionary" && item.relatedProperty === undefined && !enumNames.has(item.via)) {
+          names.add(item.viaType);
+          if (item.payloadType !== undefined) names.add(item.payloadType);
+        }
       }
     }
-    return { schemaTypes: [...names].map((name) => ({ name })) };
+    const byType = new Map(models.map((model) => [model.typeName, model]));
+    return {
+      schemaTypes: [...names].map((name) => {
+        const model = byType.get(name);
+        const specType = spec.types.find((type) => type.name === model?.specName);
+        const tableAndView =
+          specType?.tags.includes("datasource_type") === true && specType?.tags.includes("view_type") === true;
+        const columns = (model?.schema ?? []).flatMap((column) => {
+          const helper = assignHelper(column.type, column.nullable);
+          return helper === undefined ? [] : [{ field: column.from, helper }];
+        });
+        const payloads = (model?.typeHome === "view" && !tableAndView ? model.enrichments : [])
+          .filter(
+            (item) =>
+              item.kind === "list" ||
+              item.kind === "linked" ||
+              item.kind === "tree" ||
+              item.kind === "graph" ||
+              item.kind === "dictionary",
+          )
+          .map((item) => ({
+            dest: item.destination,
+            viaType: item.payloadType ?? item.viaType,
+            list:
+              item.kind === "list" || item.kind === "linked" || item.kind === "tree" || item.kind === "graph"
+                ? {}
+                : undefined,
+            dictString: item.kind === "dictionary" && item.relatedProperty !== undefined ? {} : undefined,
+            dictObject: item.kind === "dictionary" && item.relatedProperty === undefined ? {} : undefined,
+          }));
+        return {
+          name,
+          columns,
+          assign: columns.length === 0 ? undefined : {},
+          payloads,
+          hasPayloads: payloads.length === 0 ? undefined : {},
+        };
+      }),
+    };
   }
 
   private isRustEnum(spec: IDeterministic, specName: string): boolean {
@@ -215,5 +257,26 @@ class RustRepositoryGenerators extends RepositoryGenerator {
   }
 
 }
+
+const assignHelper = (type: string, nullable: boolean): string | undefined => {
+  const helpers: Record<string, [string, string]> = {
+    integer: ["assign_i32", "assign_i32_opt"],
+    biginteger: ["assign_i64", "assign_i64_opt"],
+    unsignedsmallinteger: ["assign_u16", "assign_u16_opt"],
+    unsignedinteger: ["assign_u32", "assign_u32_opt"],
+    unsignedbiginteger: ["assign_u64", "assign_u64_opt"],
+    boolean: ["assign_bool", "assign_bool_opt"],
+    string: ["assign_string", "assign_string_opt"],
+    text: ["assign_string", "assign_string_opt"],
+    datetime: ["assign_datetime", "assign_datetime_opt"],
+    uuid: ["assign_uuid", "assign_uuid_opt"],
+    binary: ["assign_binary", "assign_binary_opt"],
+    decimal: ["assign_decimal", "assign_decimal_opt"],
+    float: ["assign_f64", "assign_f64_opt"],
+    double: ["assign_f64", "assign_f64_opt"],
+  };
+  const pair = helpers[type];
+  return pair === undefined ? undefined : nullable ? pair[1] : pair[0];
+};
 
 export const rustRepositoryGenerators = new RustRepositoryGenerators();

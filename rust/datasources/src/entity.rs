@@ -1,11 +1,11 @@
 use crate::connection::Connection;
-use crate::converters::{MetaDataRowTypeConverter, SchemaObject, TypeConverter};
+use crate::converters::{is_column, struct_fields, MetaDataRowTypeConverter, SchemaObject, TypeConverter};
 use crate::crud_repository::CRUDRepository;
 use crate::crud_repository_options::CRUDRepositoryOptions;
 use crate::enrichment_fields::{
-    cell_from_row, cell_from_struct, hydrate_nested_payloads, payload_from_row,
-    payload_from_struct, set_cell_on_row, set_cell_on_struct, set_one_on_struct,
-    set_payload_on_row, set_payload_on_struct, set_typed_list_on_struct, typed_list_from_struct,
+    cell_from_row, cell_from_struct, payload_from_row, payload_from_struct, set_cell_on_row,
+    set_cell_on_struct, set_one_on_struct, set_payload_on_row, set_payload_on_struct,
+    set_typed_list_on_struct, typed_list_from_struct,
 };
 use crate::readonly_repository::ReadonlyRepository;
 use crate::readonly_repository_mapping_options::ReadonlyRepositoryMappingOptions;
@@ -22,6 +22,10 @@ pub trait Entity: Clone + Default + Send + Sync + 'static {
 
     fn is_dictionary() -> bool {
         false
+    }
+
+    fn column_names() -> Vec<String> {
+        Vec::new()
     }
 
     fn payload(&self, name: &str) -> Vec<Row> {
@@ -195,22 +199,30 @@ impl Entity for Row {
 
 impl<T: SchemaObject> Entity for T {
     fn object_converter() -> Box<dyn TypeConverter<T, Row> + Send + Sync> {
-        let mut converter = MetaDataRowTypeConverter::<T>::new();
-        converter.should_coerce_id = true;
-        Box::new(converter)
+        Box::new(MetaDataRowTypeConverter::<T>::new())
+    }
+
+    fn column_names() -> Vec<String> {
+        match struct_fields(T::SHAPE) {
+            Ok(fields) => fields
+                .iter()
+                .filter(|field| is_column(field.shape()))
+                .map(|field| field.name.to_string())
+                .collect(),
+            Err(_) => Vec::new(),
+        }
     }
 
     fn payload(&self, name: &str) -> Vec<Row> {
-        payload_from_struct(self, name)
+        SchemaObject::nested_payload(self, name)
     }
 
     fn set_payload(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
-        *self = set_payload_on_struct(self, name, rows)?;
-        Ok(())
+        SchemaObject::apply_nested(self, name, rows)
     }
 
     fn hydrate_from_row(&mut self, row: &Row) -> Result<()> {
-        hydrate_nested_payloads(self, row)
+        SchemaObject::hydrate_payloads(self, row)
     }
 
     fn cell(&self, name: &str) -> Option<Value> {

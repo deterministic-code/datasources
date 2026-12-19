@@ -371,6 +371,7 @@ const relations = (
         kind: "dictionary",
         via: via.via,
         viaType: via.viaType,
+        ...(nested !== undefined ? { payloadType: typeName(nested.name) } : {}),
         ...(keys !== undefined ? { keys } : {}),
       });
       continue;

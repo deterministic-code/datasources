@@ -5,30 +5,40 @@ pub struct UuidConverter;
 
 impl TypeConverter<Value, Value> for UuidConverter {
     fn convert(&self, from: &Value) -> Result<Value> {
-        Ok(canonical(from))
+        Ok(to_uuid(from).unwrap_or_else(|| from.clone()))
     }
-
     fn reverse_convert(&self, to: &Value) -> Result<Value> {
-        Ok(canonical(to))
+        Ok(to_text(to).unwrap_or_else(|| to.clone()))
     }
 }
 
-fn guid_bytes(bytes: &[u8]) -> Option<Value> {
-    if let Ok(id) = Uuid::from_slice(bytes) {
-        return Some(Value::Text(id.to_string()));
-    }
-    let text = std::str::from_utf8(bytes).ok()?;
-    Uuid::parse_str(text.trim()).ok().map(|id| Value::Text(id.to_string()))
-}
-
-fn canonical(value: &Value) -> Value {
+fn to_uuid(value: &Value) -> Option<Value> {
     match value {
-        Value::Uuid(id) => Value::Text(id.to_string()),
+        Value::Uuid(id) => Some(Value::Uuid(*id)),
+        Value::Text(text) => Uuid::parse_str(text).ok().map(Value::Uuid),
+        Value::Binary(bytes) if bytes.len() == 16 => Uuid::from_slice(bytes).ok().map(Value::Uuid),
+        Value::Binary(bytes) => std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| Uuid::parse_str(text.trim()).ok())
+            .map(Value::Uuid),
+        _ => None,
+    }
+}
+
+fn to_text(value: &Value) -> Option<Value> {
+    match value {
+        Value::Uuid(id) => Some(Value::Text(id.to_string())),
         Value::Text(text) => Uuid::parse_str(text)
-            .map(|id| Value::Text(id.to_string()))
-            .unwrap_or_else(|_| value.clone()),
-        Value::Binary(bytes) => guid_bytes(bytes).unwrap_or_else(|| value.clone()),
-        other => other.clone(),
+            .ok()
+            .map(|id| Value::Text(id.to_string())),
+        Value::Binary(bytes) if bytes.len() == 16 => Uuid::from_slice(bytes)
+            .ok()
+            .map(|id| Value::Text(id.to_string())),
+        Value::Binary(bytes) => std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| Uuid::parse_str(text.trim()).ok())
+            .map(|id| Value::Text(id.to_string())),
+        _ => None,
     }
 }
 
@@ -42,20 +52,21 @@ mod tests {
         let converter = UuidConverter;
         let id = "550e8400-e29b-41d4-a716-446655440000";
         let uuid = Uuid::parse_str(id).unwrap();
+        let as_uuid = Value::Uuid(uuid);
         let text = Value::from(id);
-        assert_eq!(converter.convert(&Value::from(id)).unwrap(), text);
-        assert_eq!(converter.convert(&Value::Uuid(uuid)).unwrap(), text);
+        assert_eq!(converter.convert(&Value::from(id)).unwrap(), as_uuid);
+        assert_eq!(converter.convert(&Value::Uuid(uuid)).unwrap(), as_uuid);
         assert_eq!(
             converter
                 .convert(&Value::Binary(uuid.as_bytes().to_vec()))
                 .unwrap(),
-            text
+            as_uuid
         );
         assert_eq!(
             converter
                 .convert(&Value::Binary(id.as_bytes().to_vec()))
                 .unwrap(),
-            text
+            as_uuid
         );
         assert_eq!(converter.reverse_convert(&Value::Uuid(uuid)).unwrap(), text);
         assert_eq!(

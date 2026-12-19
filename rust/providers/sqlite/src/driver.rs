@@ -194,7 +194,9 @@ mod tests {
         let converted = converter.convert(&row).unwrap();
         assert_eq!(
             converted.get("Key"),
-            Some(&Value::from("11111111-1111-1111-1111-111111111111"))
+            Some(&Value::Uuid(
+                uuid::Uuid::parse_str("11111111-1111-1111-1111-111111111111").unwrap()
+            ))
         );
         assert_eq!(converted.get("Active"), Some(&Value::Bool(true)));
         assert_eq!(converted.get("Login"), Some(&Value::from("ada")));

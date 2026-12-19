@@ -12,7 +12,26 @@ struct GeneratedShape {
     line2: Option<String>,
 }
 
-impl SchemaObject for GeneratedShape {}
+impl SchemaObject for GeneratedShape {
+    fn assign_from_row(&mut self, from: &Row, cells: datasources::AssignCells<'_>) -> datasources::Result<()> {
+        self.uuid = datasources::assign_string(from, "uuid", cells)?;
+        self.created = datasources::assign_datetime(from, "created", cells)?;
+        self.version = datasources::assign_binary(from, "version", cells)?;
+        self.contact_id = datasources::assign_string(from, "contact_id", cells)?;
+        self.line2 = datasources::assign_string_opt(from, "line2", cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        let mut row = Row::new();
+        row.insert("uuid".into(), Value::from(self.uuid.clone()));
+        row.insert("created".into(), Value::from(self.created));
+        row.insert("version".into(), Value::from(self.version.clone()));
+        row.insert("contact_id".into(), Value::from(self.contact_id.clone()));
+        row.insert("line2".into(), Value::from(self.line2.clone()));
+        row
+    }
+}
 
 #[test]
 fn generated_shape_tokens_compile() {

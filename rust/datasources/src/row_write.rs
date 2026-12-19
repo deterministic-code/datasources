@@ -70,7 +70,7 @@ impl RowWrite {
         !self.persist.lock().expect("persist").is_empty()
     }
 
-    pub(crate) fn write_sources(&self, read: &RowRead) -> HashSet<String> {
+    pub(crate) fn write_sources<T: crate::entity::Entity>(&self, read: &RowRead<T>) -> HashSet<String> {
         sources(&self.persist.lock().expect("persist"), |name| read.column(name))
     }
 
@@ -87,7 +87,7 @@ impl RowWrite {
     }
 
     #[inline(never)]
-    pub(crate) async fn create(&self, read: &RowRead, mut row: Row) -> Result<Row> {
+    pub(crate) async fn create<T: crate::entity::Entity>(&self, read: &RowRead<T>, mut row: Row) -> Result<Row> {
         let tx = self.open_tx(read, self.use_transaction).await?;
         let result = self.create_body(read, &mut row).await;
         self.close_tx(tx, result.is_ok()).await?;
@@ -95,9 +95,9 @@ impl RowWrite {
     }
 
     #[inline(never)]
-    pub(crate) async fn update(
+    pub(crate) async fn update<T: crate::entity::Entity>(
         &self,
-        read: &RowRead,
+        read: &RowRead<T>,
         mut row: Row,
         by_where: Option<&dyn IWhere>,
         options: Option<&CRUDWriteOptions>,
@@ -110,9 +110,9 @@ impl RowWrite {
     }
 
     #[inline(never)]
-    pub(crate) async fn delete(
+    pub(crate) async fn delete<T: crate::entity::Entity>(
         &self,
-        read: &RowRead,
+        read: &RowRead<T>,
         mut row: Row,
         by_where: Option<&dyn IWhere>,
         options: Option<&CRUDWriteOptions>,
@@ -127,7 +127,7 @@ impl RowWrite {
     }
 
     #[inline(never)]
-    pub(crate) async fn read_row_by_id(&self, read: &RowRead, id: &dyn IdKey) -> Result<Option<Row>> {
+    pub(crate) async fn read_row_by_id<T: crate::entity::Entity>(&self, read: &RowRead<T>, id: &dyn IdKey) -> Result<Option<Row>> {
         if let Some(memory) = read.memory_items() {
             let mut row = memory.by_id(id)?;
             if self.enriched() {
@@ -144,7 +144,7 @@ impl RowWrite {
         rows.try_next().await
     }
 
-    async fn create_body(&self, read: &RowRead, row: &mut Row) -> Result<Row> {
+    async fn create_body<T: crate::entity::Entity>(&self, read: &RowRead<T>, row: &mut Row) -> Result<Row> {
         self.lookup(read, row).await?;
         let created = self.insert_parent(read, row).await?;
         if self.engine_persist && self.enriched() {
@@ -161,9 +161,9 @@ impl RowWrite {
         Ok(created)
     }
 
-    async fn update_body(
+    async fn update_body<T: crate::entity::Entity>(
         &self,
-        read: &RowRead,
+        read: &RowRead<T>,
         row: &mut Row,
         by_where: Option<&dyn IWhere>,
         require_one: bool,
@@ -179,9 +179,9 @@ impl RowWrite {
         Ok(response)
     }
 
-    async fn delete_body(
+    async fn delete_body<T: crate::entity::Entity>(
         &self,
-        read: &RowRead,
+        read: &RowRead<T>,
         row: &mut Row,
         by_where: Option<&dyn IWhere>,
         require_one: bool,
@@ -200,7 +200,7 @@ impl RowWrite {
         Ok(response)
     }
 
-    async fn persist(&self, read: &RowRead, parents: &mut [Row], mode: WriteMode) -> Result<()> {
+    async fn persist<T: crate::entity::Entity>(&self, read: &RowRead<T>, parents: &mut [Row], mode: WriteMode) -> Result<()> {
         let _ = read;
         let specs = self.persist.lock().expect("persist").clone();
         persist_rows(
@@ -214,7 +214,7 @@ impl RowWrite {
         .await
     }
 
-    pub(crate) async fn lookup(&self, read: &RowRead, row: &mut Row) -> Result<()> {
+    pub(crate) async fn lookup<T: crate::entity::Entity>(&self, read: &RowRead<T>, row: &mut Row) -> Result<()> {
         let specs = self.persist.lock().expect("persist").clone();
         let columns = mapped_sources(&specs, |name| read.column(name));
         let mut record = row.clone();
@@ -227,7 +227,7 @@ impl RowWrite {
         Ok(())
     }
 
-    async fn insert_parent(&self, read: &RowRead, item: &mut Row) -> Result<Row> {
+    async fn insert_parent<T: crate::entity::Entity>(&self, read: &RowRead<T>, item: &mut Row) -> Result<Row> {
         if let Some(memory) = read.memory_items().cloned() {
             let mut stored = self.without_enrichment(item);
             let created = memory.insert(&mut stored);
@@ -243,8 +243,8 @@ impl RowWrite {
         Ok(item.clone())
     }
 
-    async fn execute_insert(&self, read: &RowRead, stored: &Row, target: &mut Row) -> Result<Response> {
-        let record = read.reverse_convert(stored)?;
+    async fn execute_insert<T: crate::entity::Entity>(&self, read: &RowRead<T>, stored: &Row, target: &mut Row) -> Result<Response> {
+        let record = read.reverse_row(stored)?;
         let fields = self.insert_params(read, &record)?;
         let needs_id = self.ids.len() == 1 && !fields.iter().any(|field| field.name == self.ids[0]);
         let statement = if needs_id {
@@ -265,21 +265,21 @@ impl RowWrite {
         Ok(response)
     }
 
-    fn write_inserted_id(&self, read: &RowRead, item: &mut Row, row: Row) -> Result<()> {
+    fn write_inserted_id<T: crate::entity::Entity>(&self, read: &RowRead<T>, item: &mut Row, row: Row) -> Result<()> {
         let column = self.ids[0].clone();
-        let mapped = read.convert(row)?;
+        let mapped = read.convert_row(row)?;
         if let Some(value) = mapped.get(&column).filter(|value| **value != Value::Null) {
             item.insert(column, value.clone());
         }
         Ok(())
     }
 
-    async fn save(&self, read: &RowRead, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response> {
+    async fn save<T: crate::entity::Entity>(&self, read: &RowRead<T>, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response> {
         if read.memory_items().is_some() {
             let stored = self.without_enrichment(item);
             return Ok(read.memory_items().expect("memory").save(&stored));
         }
-        let record = read.reverse_convert(item)?;
+        let record = read.reverse_row(item)?;
         let fields = self.params(read, &record, false)?;
         self.distinct_columns(read, &fields)?;
         if fields.is_empty() {
@@ -303,11 +303,11 @@ impl RowWrite {
             .await
     }
 
-    async fn remove(&self, read: &RowRead, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response> {
+    async fn remove<T: crate::entity::Entity>(&self, read: &RowRead<T>, item: &Row, by_where: Option<&dyn IWhere>) -> Result<Response> {
         if let Some(memory) = read.memory_items() {
             return Ok(memory.remove(item, by_where));
         }
-        let record = read.reverse_convert(item)?;
+        let record = read.reverse_row(item)?;
         let owned;
         let predicate: &dyn IWhere = match by_where {
             Some(clause) => clause,
@@ -336,7 +336,7 @@ impl RowWrite {
             .await
     }
 
-    fn params(&self, read: &RowRead, record: &Row, include_ids: bool) -> Result<Vec<Parameter>> {
+    fn params<T: crate::entity::Entity>(&self, read: &RowRead<T>, record: &Row, include_ids: bool) -> Result<Vec<Parameter>> {
         self.fields(
             read,
             record,
@@ -352,7 +352,7 @@ impl RowWrite {
         )
     }
 
-    fn insert_params(&self, read: &RowRead, record: &Row) -> Result<Vec<Parameter>> {
+    fn insert_params<T: crate::entity::Entity>(&self, read: &RowRead<T>, record: &Row) -> Result<Vec<Parameter>> {
         let extras = self.write_sources(read);
         let fields = self.fields(
             read,
@@ -368,7 +368,7 @@ impl RowWrite {
         Ok(fields)
     }
 
-    fn distinct_columns(&self, read: &RowRead, fields: &[Parameter]) -> Result<()> {
+    fn distinct_columns<T: crate::entity::Entity>(&self, read: &RowRead<T>, fields: &[Parameter]) -> Result<()> {
         let mut seen = HashSet::new();
         for field in fields {
             let column = read.column(&field.name);
@@ -381,9 +381,9 @@ impl RowWrite {
         Ok(())
     }
 
-    fn fields(
+    fn fields<T: crate::entity::Entity>(
         &self,
-        read: &RowRead,
+        read: &RowRead<T>,
         record: &Row,
         include: impl Fn(&str, &Value) -> bool,
         omit_null: bool,
@@ -458,7 +458,7 @@ impl RowWrite {
             .collect()
     }
 
-    async fn open_tx(&self, read: &RowRead, needed: bool) -> Result<Option<UnitOfWorkTransaction>> {
+    async fn open_tx<T: crate::entity::Entity>(&self, read: &RowRead<T>, needed: bool) -> Result<Option<UnitOfWorkTransaction>> {
         if !read.connection.is_open() {
             read.connection.open().await?;
         }

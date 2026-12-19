@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::Node;
-use std::collections::HashMap;
+use super::super::schemas::node_schema;
 use std::sync::Arc;
 
 pub struct NodesRepository {
@@ -14,10 +14,7 @@ impl NodesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("Node".into(), "nodes".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = node_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "value".into()];
     options.create_properties = Some(vec!["value".into()]);
@@ -38,10 +35,7 @@ impl NodesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("Node".into(), "nodes".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("value".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = node_schema();
         options.read_properties = vec!["id".into(), "value".into()];
         let repo = ReadonlyRepository::<Node>::new(connection, options.clone())?;
         Ok(repo)
@@ -56,7 +50,7 @@ impl Clone for NodesRepository {
     }
 }
 
-datasources::forward_repository!(crud NodesRepository, Node);
+datasources::forward_repository!(crud NodesRepository, Node, "Node");
 pub fn nodes_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = NodesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

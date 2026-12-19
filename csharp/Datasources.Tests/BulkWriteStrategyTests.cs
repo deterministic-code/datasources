@@ -6,7 +6,7 @@ public class BulkWriteStrategyTests
 {
     sealed class Parent
     {
-        public int? id { get; set; }
+        public long? id { get; set; }
         public string label { get; set; } = "";
     }
 
@@ -41,7 +41,7 @@ public class BulkWriteStrategyTests
 
     sealed class AddressRow
     {
-        public int Id { get; set; }
+        public long Id { get; set; }
         public string Label { get; set; } = "";
     }
 
@@ -197,14 +197,14 @@ public class BulkWriteStrategyTests
 
     sealed class Child
     {
-        public int? id { get; set; }
-        public int? parent_id { get; set; }
+        public long? id { get; set; }
+        public long? parent_id { get; set; }
         public string label { get; set; } = "";
     }
 
     sealed class Family
     {
-        public int? id { get; set; }
+        public long? id { get; set; }
         public string label { get; set; } = "";
         public List<Child> children { get; set; } = [];
     }
@@ -228,14 +228,14 @@ public class BulkWriteStrategyTests
 
     sealed class Setting
     {
-        public int contactId { get; set; }
+        public long contactId { get; set; }
         public string key { get; set; } = "";
         public string value { get; set; } = "";
     }
 
     sealed class Contact
     {
-        public int? id { get; set; }
+        public long? id { get; set; }
         public List<Setting> settings { get; set; } = [];
     }
 

@@ -1,22 +1,57 @@
+use crate::converters::assign::AssignCells;
 use crate::converters::type_converter::TypeConverter;
 use crate::datasource_error::DatasourceError;
-use crate::default_write_enrichment_strategy::encode_rows;
-use crate::enrichment_fields::nested_rows_from_peek;
 use crate::mappers::{IdentityMapper, Mapper};
 use crate::result::Result;
 use crate::row::Row;
 use crate::value::Value;
-use facet::{Def, Facet, Field, HasFields, Partial, Peek, ScalarType, Shape, Type, UserType};
+use chrono::{DateTime, Utc};
+use facet::{Def, Facet, Field, HasFields, Partial, Peek, Shape, Type, UserType};
+use rust_decimal::Decimal;
 use std::collections::HashMap;
 use std::marker::PhantomData;
+use uuid::Uuid;
 
-pub trait SchemaObject: Facet<'static> + Clone + Default + Send + Sync + 'static {}
+pub trait SchemaObject: Facet<'static> + Clone + Default + Send + Sync + 'static {
+    fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+        *self = facet_from_row(from, cells)?;
+        Ok(())
+    }
+
+    fn reverse_to_row(&self) -> Row {
+        facet_to_row(self)
+    }
+
+    fn nested_payload(&self, name: &str) -> Vec<Row> {
+        let _ = name;
+        Vec::new()
+    }
+
+    fn apply_nested(&mut self, name: &str, rows: Vec<Row>) -> Result<()> {
+        let _ = (name, rows);
+        Ok(())
+    }
+
+    fn hydrate_payloads(&mut self, row: &Row) -> Result<()> {
+        let _ = row;
+        Ok(())
+    }
+
+    fn merge_payloads(&self, row: &mut Row) {
+        let _ = row;
+    }
+
+    fn row_with_payloads(&self) -> Row {
+        let mut row = self.reverse_to_row();
+        self.merge_payloads(&mut row);
+        row
+    }
+}
 
 pub struct MetaDataRowTypeConverter<T = Row> {
     pub fields: HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
     references: Vec<String>,
     reference_columns: Box<dyn Mapper<String, String> + Send + Sync>,
-    pub should_coerce_id: bool,
     entity: PhantomData<T>,
 }
 
@@ -26,7 +61,6 @@ impl<T> MetaDataRowTypeConverter<T> {
             fields: HashMap::new(),
             references: Vec::new(),
             reference_columns: Box::new(IdentityMapper::new()),
-            should_coerce_id: false,
             entity: PhantomData,
         }
     }
@@ -49,11 +83,11 @@ impl<T> MetaDataRowTypeConverter<T> {
         self
     }
 
-    fn converted(&self, key: &str, value: Value, reverse: bool) -> Result<Value> {
+    fn converted(&self, key: &str, value: &Value, reverse: bool) -> Result<Value> {
         match self.fields.get(key) {
-            Some(field) if reverse => field.reverse_convert(&value),
-            Some(field) => field.convert(&value),
-            None => Ok(value),
+            Some(field) if reverse => field.reverse_convert(value),
+            Some(field) => field.convert(value),
+            None => Ok(value.clone()),
         }
     }
 }
@@ -86,7 +120,7 @@ impl TypeConverter<Row, Row> for MetaDataRowTypeConverter<Row> {
 
     fn convert(&self, from: &Row) -> Result<Row> {
         from.iter()
-            .map(|(key, value)| Ok((key.clone(), self.converted(key, value.clone(), false)?)))
+            .map(|(key, value)| Ok((key.clone(), self.converted(key, value, false)?)))
             .collect()
     }
 
@@ -98,7 +132,7 @@ impl TypeConverter<Row, Row> for MetaDataRowTypeConverter<Row> {
             } else {
                 key.clone()
             };
-            row.insert(key.clone(), self.converted(&key, value.clone(), true)?);
+            row.insert(key.clone(), self.converted(&key, value, true)?);
         }
         Ok(row)
     }
@@ -106,289 +140,150 @@ impl TypeConverter<Row, Row> for MetaDataRowTypeConverter<Row> {
 
 impl<T: SchemaObject> TypeConverter<T, Row> for MetaDataRowTypeConverter<T> {
     fn convert(&self, from: &Row) -> Result<T> {
-        let mut partial = Partial::alloc::<T>().map_err(reflect)?;
-        for (index, field) in struct_fields(T::SHAPE)?.iter().enumerate() {
-            let cell = from
-                .get(field.name)
-                .cloned()
-                .map(|value| self.converted(field.name, value, false))
-                .transpose()?;
-            partial = match (is_column(field.shape()), cell.as_ref()) {
-                (true, Some(cell)) if *cell != Value::Null => {
-                    set_field(partial, field.name, cell, field.shape(), self.should_coerce_id)?
-                }
-                (true, _) if field.shape().type_identifier.contains("DateTime") => set_field(
-                    partial,
-                    field.name,
-                    &Value::DateTime(chrono::DateTime::<chrono::Utc>::default()),
-                    field.shape(),
-                    self.should_coerce_id,
-                )?,
-                (true, _) if field.shape().type_identifier.contains("Uuid") => set_field(
-                    partial,
-                    field.name,
-                    &Value::Uuid(uuid::Uuid::nil()),
-                    field.shape(),
-                    self.should_coerce_id,
-                )?,
-                (true, _) if field.shape().type_identifier.contains("Decimal") => set_field(
-                    partial,
-                    field.name,
-                    &Value::Decimal(rust_decimal::Decimal::ZERO),
-                    field.shape(),
-                    self.should_coerce_id,
-                )?,
-                _ => partial.set_nth_field_to_default(index).map_err(reflect)?,
-            };
-        }
-        partial.build().map_err(reflect)?.materialize().map_err(reflect)
+        let mut target = T::default();
+        target.assign_from_row(from, &|key, value| self.converted(key, value, false))?;
+        Ok(target)
     }
 
     fn reverse_convert(&self, to: &T) -> Result<Row> {
-        let mut row = Row::new();
-        for (field, value) in Peek::new(to).into_struct().map_err(reflect)?.fields() {
-            if is_column(field.shape()) {
-                if let Some(cell) = peek_value(value) {
-                    row.insert(
-                        field.name.to_string(),
-                        self.converted(field.name, cell, true)?,
-                    );
-                }
-                continue;
-            }
-            let nested = nested_rows_from_peek(value);
-            if !nested.is_empty() {
-                row.insert(field.name.to_string(), encode_rows(&nested));
+        let mut row = to.row_with_payloads();
+        let keys: Vec<String> = row.keys().cloned().collect();
+        for key in keys {
+            if let Some(value) = row.get(&key).cloned() {
+                row.insert(key.clone(), self.converted(&key, &value, true)?);
             }
         }
         Ok(row)
     }
 }
 
-pub(crate) fn set_field<'a>(
-    partial: Partial<'a>,
-    name: &str,
-    cell: &Value,
-    shape: &'static Shape,
-    coerce_id: bool,
-) -> Result<Partial<'a>> {
-    write_field(partial, name, cell, shape, coerce_id, false)
-}
-
-pub(crate) fn set_changed_field<'a>(
-    partial: Partial<'a>,
-    name: &str,
-    cell: &Value,
-    shape: &'static Shape,
-) -> Result<Partial<'a>> {
-    write_field(partial, name, cell, shape, true, true)
-}
-
-fn write_field<'a>(
-    partial: Partial<'a>,
-    name: &str,
-    cell: &Value,
-    shape: &'static Shape,
-    coerce_id: bool,
-    change: bool,
-) -> Result<Partial<'a>> {
-    let partial = partial.begin_field(name).map_err(reflect)?;
-    let assign = if change { change_value } else { set_value };
-    let partial = if is_option(shape) {
-        assign(
-            partial.begin_some().map_err(reflect)?,
-            cell,
-            option_inner(shape)?,
-            coerce_id,
-        )?
-        .end()
+fn facet_from_row<T: SchemaObject>(from: &Row, cells: AssignCells<'_>) -> Result<T> {
+    let mut partial = Partial::alloc::<T>().map_err(reflect)?;
+    for (index, field) in struct_fields(T::SHAPE)?.iter().enumerate() {
+        if is_column(field.shape()) {
+            partial = set_column(partial, index, field, from, cells)?;
+        }
+    }
+    partial
+        .build()
         .map_err(reflect)?
-    } else {
-        assign(partial, cell, shape, coerce_id)?
-    };
-    partial.end().map_err(reflect)
+        .materialize()
+        .map_err(|error| DatasourceError::message(error.to_string()))
 }
 
-pub(crate) fn set_value<'a>(
-    partial: Partial<'a>,
-    cell: &Value,
-    shape: &'static Shape,
-    coerce_id: bool,
-) -> Result<Partial<'a>> {
-    let cell = match assignable(cell, shape, coerce_id) {
-        true => cell.clone(),
-        false => match coerced(cell, shape, coerce_id).or_else(|| changed(cell, shape, coerce_id)) {
-            Some(cell) => cell,
-            None => return partial.set_default().map_err(reflect),
-        },
+fn facet_to_row<T: SchemaObject>(item: &T) -> Row {
+    let mut row = Row::new();
+    let Ok(st) = Peek::new(item).into_struct() else {
+        return row;
     };
-    write_value(partial, &cell, shape, coerce_id)
-}
-
-pub(crate) fn change_value<'a>(
-    partial: Partial<'a>,
-    cell: &Value,
-    shape: &'static Shape,
-    coerce_id: bool,
-) -> Result<Partial<'a>> {
-    let cell = match assignable(cell, shape, coerce_id) {
-        true => cell.clone(),
-        false => changed(cell, shape, coerce_id).ok_or_else(|| {
-            DatasourceError::message(format!("Cannot assign {cell:?} to {}", shape.type_identifier))
-        })?,
-    };
-    write_value(partial, &cell, shape, coerce_id)
-}
-
-fn write_value<'a>(
-    partial: Partial<'a>,
-    cell: &Value,
-    shape: &'static Shape,
-    coerce_id: bool,
-) -> Result<Partial<'a>> {
-    let set = match cell {
-        Value::Bool(flag) => partial.set(*flag),
-        Value::Int(n) if coerce_id && ScalarType::try_from_shape(shape) == Some(ScalarType::I32) => {
-            partial.set(*n as i32)
+    for (field, peek) in st.fields() {
+        if !is_column(peek.shape()) {
+            continue;
         }
-        Value::Int(n) if ScalarType::try_from_shape(shape) == Some(ScalarType::U32) => {
-            partial.set(*n as u32)
+        if let Some(value) = value_from_peek(peek) {
+            row.insert(field.name.to_string(), value);
         }
-        Value::Int(n) => partial.set(*n),
-        Value::Float(n) => partial.set(*n),
-        Value::Text(text) => partial.set(text.clone()),
-        Value::DateTime(date) => partial.set(*date),
-        Value::Uuid(id) => partial.set(*id),
-        Value::Decimal(number) => partial.set(*number),
-        Value::Binary(bytes) => partial.set(bytes.clone()),
-        Value::Rows(_) => partial.set_default(),
-        Value::Null if shape.type_identifier.contains("DateTime") => {
-            partial.set(chrono::DateTime::<chrono::Utc>::default())
-        }
-        Value::Null if shape.type_identifier.contains("Uuid") => {
-            partial.set(uuid::Uuid::nil())
-        }
-        Value::Null if shape.type_identifier.contains("Decimal") => {
-            partial.set(rust_decimal::Decimal::ZERO)
-        }
-        Value::Null => partial.set_default(),
-    };
-    set.map_err(reflect)
-}
-
-fn assignable(cell: &Value, shape: &'static Shape, coerce_id: bool) -> bool {
-    match (cell, ScalarType::try_from_shape(shape)) {
-        (Value::Bool(_), Some(ScalarType::Bool)) => true,
-        (Value::Int(_), Some(ScalarType::I64)) => true,
-        (Value::Int(_), Some(ScalarType::I32)) if coerce_id => true,
-        (Value::Int(_), Some(ScalarType::U32)) => true,
-        (Value::Float(_), Some(ScalarType::F64)) => true,
-        (Value::Text(_), Some(ScalarType::String)) => true,
-        (Value::DateTime(_), None) => true,
-        (Value::Uuid(_), None) => true,
-        (Value::Decimal(_), None) => true,
-        (Value::Binary(_), None) => true,
-        (Value::Null, _) => true,
-        _ => false,
     }
+    row
 }
 
-fn coerced(cell: &Value, shape: &'static Shape, coerce_id: bool) -> Option<Value> {
-    if shape.type_identifier.contains("DateTime") {
-        return match cell {
-            Value::DateTime(date) => Some(Value::DateTime(*date)),
-            Value::Text(text) => chrono::DateTime::parse_from_rfc3339(text)
-                .ok()
-                .map(|date| Value::DateTime(date.with_timezone(&chrono::Utc))),
-            _ => None,
+fn set_column<'a>(
+    partial: Partial<'a>,
+    index: usize,
+    field: &Field,
+    from: &Row,
+    cells: AssignCells<'_>,
+) -> Result<Partial<'a>> {
+    let name = field.name;
+    let shape = field.shape();
+    if is_option(shape) {
+        let inner = option_inner(shape)?;
+        if is_binary(inner) {
+            return set_nth(partial, index, crate::assign_binary_opt(from, name, cells)?);
+        }
+        return match inner.type_identifier {
+            "i32" => set_nth(partial, index, crate::assign_i32_opt(from, name, cells)?),
+            "i64" => set_nth(partial, index, crate::assign_i64_opt(from, name, cells)?),
+            "u16" => set_nth(partial, index, crate::assign_u16_opt(from, name, cells)?),
+            "u32" | "usize" => set_nth(partial, index, crate::assign_u32_opt(from, name, cells)?),
+            "u64" => set_nth(partial, index, crate::assign_u64_opt(from, name, cells)?),
+            "bool" => set_nth(partial, index, crate::assign_bool_opt(from, name, cells)?),
+            "String" => set_nth(partial, index, crate::assign_string_opt(from, name, cells)?),
+            "f64" | "f32" => set_nth(partial, index, crate::assign_f64_opt(from, name, cells)?),
+            "Uuid" => set_nth(partial, index, crate::assign_uuid_opt(from, name, cells)?),
+            "DateTime" | "DateTime<Utc>" => {
+                set_nth(partial, index, crate::assign_datetime_opt(from, name, cells)?)
+            }
+            "Decimal" => set_nth(partial, index, crate::assign_decimal_opt(from, name, cells)?),
+            _ => Ok(partial),
         };
     }
-    if shape.type_identifier.contains("Uuid") {
-        return match cell {
-            Value::Uuid(id) => Some(Value::Uuid(*id)),
-            Value::Text(text) => text.parse().ok().map(Value::Uuid),
-            _ => None,
-        };
+    if is_binary(shape) {
+        return set_nth(partial, index, crate::assign_binary(from, name, cells)?);
     }
-    if shape.type_identifier.contains("Decimal") {
-        return match cell {
-            Value::Decimal(number) => Some(Value::Decimal(*number)),
-            Value::Text(text) => text.parse().ok().map(Value::Decimal),
-            Value::Int(n) => Some(Value::Decimal(rust_decimal::Decimal::from(*n))),
-            _ => None,
-        };
-    }
-    match (cell, ScalarType::try_from_shape(shape)?) {
-        (Value::Int(n), ScalarType::I32) if coerce_id => Some(Value::Int(*n)),
-        (Value::Int(n), ScalarType::I64) => Some(Value::Int(*n)),
-        (Value::Int(n), ScalarType::Bool) => Some(Value::Bool(*n != 0)),
-        (Value::Text(text), ScalarType::I64) => text.parse::<i64>().ok().map(Value::Int),
-        (Value::Text(text), ScalarType::I32) => text
-            .parse::<i32>()
-            .ok()
-            .map(|number| Value::Int(number.into())),
-        (Value::Text(text), ScalarType::U32) => text
-            .parse::<u32>()
-            .ok()
-            .map(|number| Value::Int(number.into())),
-        (Value::Text(text), ScalarType::Bool) => match text.as_str() {
-            "true" => Some(Value::Bool(true)),
-            "false" => Some(Value::Bool(false)),
-            _ => None,
-        },
-        (Value::Uuid(id), ScalarType::String) => Some(Value::from(id.to_string())),
-        _ => None,
+    match shape.type_identifier {
+        "i32" => set_nth(partial, index, crate::assign_i32(from, name, cells)?),
+        "i64" => set_nth(partial, index, crate::assign_i64(from, name, cells)?),
+        "u16" => set_nth(partial, index, crate::assign_u16(from, name, cells)?),
+        "u32" | "usize" => set_nth(partial, index, crate::assign_u32(from, name, cells)?),
+        "u64" => set_nth(partial, index, crate::assign_u64(from, name, cells)?),
+        "bool" => set_nth(partial, index, crate::assign_bool(from, name, cells)?),
+        "String" => set_nth(partial, index, crate::assign_string(from, name, cells)?),
+        "f64" | "f32" => set_nth(partial, index, crate::assign_f64(from, name, cells)?),
+        "Uuid" => set_nth(partial, index, crate::assign_uuid(from, name, cells)?),
+        "DateTime" | "DateTime<Utc>" => set_nth(partial, index, crate::assign_datetime(from, name, cells)?),
+        "Decimal" => set_nth(partial, index, crate::assign_decimal(from, name, cells)?),
+        _ => Ok(partial),
     }
 }
 
-fn changed(cell: &Value, shape: &'static Shape, coerce_id: bool) -> Option<Value> {
-    if let Some(cell) = coerced(cell, shape, coerce_id) {
-        return Some(cell);
-    }
-    match (cell, ScalarType::try_from_shape(shape)?) {
-        (Value::Int(n), ScalarType::String) => Some(Value::from(n.to_string())),
-        (Value::Bool(flag), ScalarType::String) => Some(Value::from(flag.to_string())),
-        (Value::Float(n), ScalarType::String) => Some(Value::from(n.to_string())),
-        _ => None,
-    }
+fn set_nth<'a, U: Facet<'a>>(partial: Partial<'a>, index: usize, value: U) -> Result<Partial<'a>> {
+    partial.set_nth_field(index, value).map_err(reflect)
 }
 
-pub(crate) fn peek_value(value: Peek<'_, '_>) -> Option<Value> {
-    if let Ok(option) = value.into_option() {
+fn value_from_peek(peek: Peek<'_, '_>) -> Option<Value> {
+    if is_option(peek.shape()) {
+        let option = peek.into_option().ok()?;
         return match option.value() {
-            Some(inner) => peek_value(inner),
+            Some(inner) => value_from_peek(inner),
             None => Some(Value::Null),
         };
     }
-    value
-        .get::<bool>()
-        .ok()
-        .map(|flag| Value::from(*flag))
-        .or_else(|| value.get::<i32>().ok().map(|n| Value::from(*n)))
-        .or_else(|| value.get::<u32>().ok().map(|n| Value::from(*n as i64)))
-        .or_else(|| value.get::<i64>().ok().map(|n| Value::from(*n)))
-        .or_else(|| value.get::<f64>().ok().map(|n| Value::from(*n)))
-        .or_else(|| value.get::<String>().ok().map(|text| Value::from(text.clone())))
-        .or_else(|| {
-            value
-                .get::<chrono::DateTime<chrono::Utc>>()
-                .ok()
-                .map(|date| Value::from(*date))
-        })
-        .or_else(|| value.get::<uuid::Uuid>().ok().map(|id| Value::from(*id)))
-        .or_else(|| {
-            value
-                .get::<rust_decimal::Decimal>()
-                .ok()
-                .map(|number| Value::from(*number))
-        })
-        .or_else(|| value.get::<Vec<u8>>().ok().map(|bytes| Value::from(bytes.clone())))
+    if is_binary(peek.shape()) {
+        return peek.get::<Vec<u8>>().ok().cloned().map(Value::from);
+    }
+    match peek.shape().type_identifier {
+        "i32" => peek.get::<i32>().ok().copied().map(Value::from),
+        "i64" => peek.get::<i64>().ok().copied().map(Value::from),
+        "u16" => peek.get::<u16>().ok().copied().map(Value::from),
+        "u32" | "usize" => peek.get::<u32>().ok().copied().map(Value::from),
+        "u64" => peek.get::<u64>().ok().copied().map(Value::from),
+        "bool" => peek.get::<bool>().ok().copied().map(Value::from),
+        "String" => peek.get::<String>().ok().cloned().map(Value::from),
+        "f64" => peek.get::<f64>().ok().copied().map(Value::from),
+        "f32" => peek.get::<f32>().ok().copied().map(|n| Value::from(n as f64)),
+        "Uuid" => peek.get::<Uuid>().ok().copied().map(Value::from),
+        "DateTime" | "DateTime<Utc>" => peek.get::<DateTime<Utc>>().ok().copied().map(Value::from),
+        "Decimal" => peek.get::<Decimal>().ok().copied().map(Value::from),
+        _ => None,
+    }
+}
+
+fn is_binary(shape: &'static Shape) -> bool {
+    matches!(shape.def, Def::List(list) if list.t.type_identifier == "u8")
+}
+
+fn reflect(error: impl std::fmt::Display) -> DatasourceError {
+    DatasourceError::message(error.to_string())
 }
 
 pub(crate) fn struct_fields(shape: &'static Shape) -> Result<&'static [Field]> {
     match shape.ty {
         Type::User(UserType::Struct(st)) => Ok(st.fields),
-        _ => Err(DatasourceError::message(format!("{} is not a struct", shape.type_identifier))),
+        _ => Err(DatasourceError::message(format!(
+            "{} is not a struct",
+            shape.type_identifier
+        ))),
     }
 }
 
@@ -415,12 +310,11 @@ fn is_option(shape: &'static Shape) -> bool {
 fn option_inner(shape: &'static Shape) -> Result<&'static Shape> {
     match shape.def {
         Def::Option(option) => Ok(option.t()),
-        _ => Err(DatasourceError::message(format!("{} is not an option", shape.type_identifier))),
+        _ => Err(DatasourceError::message(format!(
+            "{} is not an option",
+            shape.type_identifier
+        ))),
     }
-}
-
-pub(crate) fn reflect(error: impl std::fmt::Display) -> DatasourceError {
-    DatasourceError::message(error.to_string())
 }
 
 #[cfg(test)]
@@ -487,7 +381,20 @@ mod tests {
         }
     }
 
-    impl SchemaObject for Card {}
+    impl SchemaObject for Card {
+        fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+            self.uuid = crate::assign_uuid(from, "uuid", cells)?;
+            self.name = crate::assign_string(from, "name", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("uuid".into(), Value::from(self.uuid));
+            row.insert("name".into(), Value::from(self.name.clone()));
+            row
+        }
+    }
 
     #[derive(Clone, Debug, PartialEq, Facet)]
     struct Flag {
@@ -500,7 +407,18 @@ mod tests {
         }
     }
 
-    impl SchemaObject for Flag {}
+    impl SchemaObject for Flag {
+        fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+            self.is_enabled = crate::assign_bool(from, "is_enabled", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("is_enabled".into(), Value::from(self.is_enabled));
+            row
+        }
+    }
 
     #[derive(Clone, Debug, Default, PartialEq, Facet)]
     struct Count {
@@ -508,42 +426,42 @@ mod tests {
         code: String,
     }
 
-    impl SchemaObject for Count {}
+    impl SchemaObject for Count {
+        fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+            self.n = crate::assign_i64(from, "n", cells)?;
+            self.code = crate::assign_string(from, "code", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("n".into(), Value::from(self.n));
+            row.insert("code".into(), Value::from(self.code.clone()));
+            row
+        }
+    }
 
     #[test]
-    fn coerces_text_to_integer_and_keeps_string() {
+    fn leaves_integer_when_cell_is_text() {
         let converter = MetaDataRowTypeConverter::<Count>::new();
         let count = TypeConverter::<Count, Row>::convert(
             &converter,
             &record(&[("n", Value::from("007")), ("code", Value::from("007"))]),
         )
         .unwrap();
-        assert_eq!(count.n, 7);
+        assert_eq!(count.n, 0);
         assert_eq!(count.code, "007");
-        let plus = TypeConverter::<Count, Row>::convert(
-            &converter,
-            &record(&[("n", Value::from("+5")), ("code", Value::from("+5"))]),
-        )
-        .unwrap();
-        assert_eq!(plus.n, 5);
-        assert_eq!(plus.code, "+5");
     }
 
     #[test]
-    fn coerces_int_to_bool() {
+    fn leaves_bool_when_cell_is_int() {
         let converter = MetaDataRowTypeConverter::<Flag>::new();
         let on = TypeConverter::<Flag, Row>::convert(
             &converter,
             &record(&[("is_enabled", Value::Int(1))]),
         )
         .unwrap();
-        let off = TypeConverter::<Flag, Row>::convert(
-            &converter,
-            &record(&[("is_enabled", Value::Int(0))]),
-        )
-        .unwrap();
-        assert!(on.is_enabled);
-        assert!(!off.is_enabled);
+        assert!(!on.is_enabled);
     }
 
     #[test]
@@ -573,7 +491,20 @@ mod tests {
         }
     }
 
-    impl SchemaObject for Score {}
+    impl SchemaObject for Score {
+        fn assign_from_row(&mut self, from: &Row, cells: AssignCells<'_>) -> Result<()> {
+            self.rating = crate::assign_decimal(from, "rating", cells)?;
+            self.name = crate::assign_string(from, "name", cells)?;
+            Ok(())
+        }
+
+        fn reverse_to_row(&self) -> Row {
+            let mut row = Row::new();
+            row.insert("rating".into(), Value::from(self.rating));
+            row.insert("name".into(), Value::from(self.name.clone()));
+            row
+        }
+    }
 
     #[test]
     fn omitted_decimal_converts_to_zero() {
@@ -588,13 +519,46 @@ mod tests {
     }
 
     #[test]
-    fn text_decimal_converts_to_decimal() {
+    fn leaves_decimal_when_cell_is_text() {
         let converter = MetaDataRowTypeConverter::<Score>::new();
         let score = TypeConverter::<Score, Row>::convert(
             &converter,
-            &record(&[("name", Value::from("ada")), ("rating", Value::from("10.5"))]),
+            &record(&[
+                ("name", Value::from("ada")),
+                ("rating", Value::from("10.5")),
+            ]),
         )
         .unwrap();
-        assert_eq!(score.rating, "10.5".parse().unwrap());
+        assert_eq!(score.rating, rust_decimal::Decimal::ZERO);
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Facet)]
+    struct Cell {
+        id: i64,
+        name: String,
+        rating: rust_decimal::Decimal,
+    }
+
+    impl SchemaObject for Cell {}
+
+    #[test]
+    fn default_schema_object_round_trips_columns() {
+        let converter = MetaDataRowTypeConverter::<Cell>::new();
+        let cell = TypeConverter::<Cell, Row>::convert(
+            &converter,
+            &record(&[
+                ("id", Value::Int(1)),
+                ("name", Value::from("ada")),
+                ("rating", Value::from(rust_decimal::Decimal::new(105, 1))),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(cell.id, 1);
+        assert_eq!(cell.name, "ada");
+        assert_eq!(cell.rating, rust_decimal::Decimal::new(105, 1));
+        let row = TypeConverter::<Cell, Row>::reverse_convert(&converter, &cell).unwrap();
+        assert_eq!(row.get("id"), Some(&Value::Int(1)));
+        assert_eq!(row.get("name"), Some(&Value::from("ada")));
+        assert_eq!(row.get("rating"), Some(&Value::from(rust_decimal::Decimal::new(105, 1))));
     }
 }

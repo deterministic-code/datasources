@@ -64,11 +64,11 @@ internal static class AsContactsView
     static string? NullText(Dictionary<string, MappedValue> row, string name) =>
         Cell(row, name) is Value.Text(var text) ? text : null;
 
-    static int Id(Dictionary<string, MappedValue> row, string name) =>
+    static long Id(Dictionary<string, MappedValue> row, string name) =>
         Cell(row, name) switch
         {
-            Value.Int(var number) => (int)number,
-            var value => int.TryParse(value?.ToObject()?.ToString(), out var parsed) ? parsed : 0
+            Value.Int(var number) => number,
+            var value => long.TryParse(value?.ToObject()?.ToString(), out var parsed) ? parsed : 0
         };
 
     static Value? Cell(Dictionary<string, MappedValue> row, string name) =>

@@ -27,4 +27,26 @@ public class SchemaOfTests
     [Fact]
     public void FromDictionaryIsEmpty() =>
         Assert.Empty(SchemaOf.From<Dictionary<string, object>>().Columns);
+
+    public class UserRole
+    {
+        public Guid UserId { get; set; }
+        public string Name { get; set; } = "";
+    }
+
+    public class UsersView
+    {
+        public Guid Key { get; set; }
+        public List<UserRole> Roles { get; set; } = [];
+    }
+
+    [Fact]
+    public void FromIncludesNestedListColumns()
+    {
+        var schema = SchemaOf.From<UsersView>();
+        Assert.Equal("uuid", schema.Types["Key"]);
+        Assert.Equal("uuid", schema.Types["UserId"]);
+        Assert.False(schema.Types.ContainsKey("Name"));
+        Assert.False(schema.Types.ContainsKey("Roles"));
+    }
 }

@@ -23,6 +23,7 @@ internal static class SqliteRowTypeConverters
             ["unsignedsmallinteger"] = integer,
             ["biginteger"] = integer,
             ["unsignedbiginteger"] = integer,
+            ["string"] = new StringConverter(),
         };
     }
 

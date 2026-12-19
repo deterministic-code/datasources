@@ -56,7 +56,7 @@ pub(crate) fn tree_for<T: Entity>(readonly: &ReadonlyRepository<T>) -> Repositor
 impl CRUDRepository<Row> {
     pub fn new(connection: Arc<dyn Connection>, options: CRUDRepositoryOptions) -> Result<Self> {
         let write = options.write.clone();
-        let mut repo = Self::from_options(connection, options)?;
+        let mut repo = Self::from_built_options(connection, options, CRUDRepositoryBuilder::parts)?;
         if let Some(write) = write {
             repo = repo.with_write(write);
         }
@@ -69,16 +69,20 @@ impl<T: SchemaObject> CRUDRepository<T> {
         if options.schema.columns.is_empty() {
             options.schema = SchemaOf::from::<T>();
         }
-        Self::from_options(connection, options)
+        Self::from_built_options(connection, options, CRUDRepositoryBuilder::parts_for::<T>)
     }
 }
 
 impl<T: Entity> CRUDRepository<T> {
-    fn from_options(connection: Arc<dyn Connection>, options: CRUDRepositoryOptions) -> Result<Self> {
+    fn from_built_options(
+        connection: Arc<dyn Connection>,
+        options: CRUDRepositoryOptions,
+        parts: fn(Arc<dyn Connection>, CRUDRepositoryOptions) -> Result<BuiltRepository<T>>,
+    ) -> Result<Self> {
         let create_properties = options.create_properties.clone();
         let update_properties = options.update_properties.clone();
         let require_one_row = options.require_one_row;
-        let built = CRUDRepositoryBuilder::parts(connection, options)?;
+        let built = parts(connection, options)?;
         let crud_statements = write_statements(&built.statements);
         Self::from_built(
             built,
@@ -90,7 +94,7 @@ impl<T: Entity> CRUDRepository<T> {
     }
 
     fn from_built(
-        built: BuiltRepository,
+        built: BuiltRepository<T>,
         crud_statements: crate::crud_repository_statements::CRUDRepositoryStatements,
         create_properties: Option<Vec<String>>,
         update_properties: Option<Vec<String>>,

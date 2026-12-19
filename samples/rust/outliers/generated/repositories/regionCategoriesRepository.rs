@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::RegionCategory;
-use std::collections::HashMap;
+use super::super::schemas::region_category_schema;
 use std::sync::Arc;
 
 pub struct RegionCategoriesRepository {
@@ -14,13 +14,7 @@ impl RegionCategoriesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("RegionCategory".into(), "region_categories".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("parent_region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-        ("parent_category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-        ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = region_category_schema();
     options.ids = vec!["region_id".into(), "category_id".into()];
     options.read_properties = vec!["region_id".into(), "category_id".into(), "parent_region_id".into(), "parent_category_id".into(), "name".into()];
     options.create_properties = Some(vec!["region_id".into(), "category_id".into(), "parent_region_id".into(), "parent_category_id".into(), "name".into()]);
@@ -41,13 +35,7 @@ impl RegionCategoriesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("RegionCategory".into(), "region_categories".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("parent_region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-            ("parent_category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = region_category_schema();
         options.read_properties = vec!["region_id".into(), "category_id".into(), "parent_region_id".into(), "parent_category_id".into(), "name".into()];
         let repo = ReadonlyRepository::<RegionCategory>::new(connection, options.clone())?;
         Ok(repo)
@@ -62,7 +50,7 @@ impl Clone for RegionCategoriesRepository {
     }
 }
 
-datasources::forward_repository!(crud RegionCategoriesRepository, RegionCategory);
+datasources::forward_repository!(crud RegionCategoriesRepository, RegionCategory, "RegionCategory");
 pub fn region_categories_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = RegionCategoriesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

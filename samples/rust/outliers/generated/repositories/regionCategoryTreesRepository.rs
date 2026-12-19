@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, TreeCreateEnrichmentStrategy, TreeReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, TreeCreateEnrichmentStrategy, TreeReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::RegionCategoryTree;
-use std::collections::HashMap;
+use super::super::schemas::region_category_tree_schema;
 use std::sync::Arc;
 
 pub struct RegionCategoryTreesRepository {
@@ -14,13 +14,7 @@ impl RegionCategoryTreesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("RegionCategoryTree".into(), "region_categories".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-        ("parent_region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-        ("parent_category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-        ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = region_category_tree_schema();
     options.ids = vec!["region_id".into(), "category_id".into()];
     options.read_properties = vec!["region_id".into(), "category_id".into(), "parent_region_id".into(), "parent_category_id".into(), "name".into()];
     options.create_properties = Some(vec!["region_id".into(), "category_id".into(), "parent_region_id".into(), "parent_category_id".into(), "name".into()]);
@@ -42,13 +36,7 @@ impl RegionCategoryTreesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("RegionCategoryTree".into(), "region_categories".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: true }),
-            ("parent_region_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-            ("parent_category_id".into(), SchemaColumn { type_name: "integer".into(), nullable: true, has_default: false, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = region_category_tree_schema();
         options.read_properties = vec!["region_id".into(), "category_id".into(), "parent_region_id".into(), "parent_category_id".into(), "name".into()];
         let mut repo = ReadonlyRepository::<RegionCategoryTree>::new(Arc::clone(&connection), options.clone())?;
         let via_children = Arc::new(ReadonlyRepository::<RegionCategoryTree>::new(Arc::clone(&connection), options.clone())?); repo.add_enriched(Enrichment::new("children", "region_id", "parent_region_id", None, EnrichmentPropertyType::List).with_keys(&[("region_id", "parent_region_id"), ("category_id", "parent_category_id")]), via_children, Some(Arc::new(TreeReadonlyEnrichmentStrategy)));
@@ -64,7 +52,7 @@ impl Clone for RegionCategoryTreesRepository {
     }
 }
 
-datasources::forward_repository!(crud RegionCategoryTreesRepository, RegionCategoryTree);
+datasources::forward_repository!(crud RegionCategoryTreesRepository, RegionCategoryTree, "RegionCategoryTree");
 pub fn region_category_trees_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = RegionCategoryTreesRepository::options()?;
         let mut repo = CRUDRepository::<datasources::Row>::new(Arc::clone(&connection), options)?.with_write(Arc::new(DefaultWriteEnrichmentStrategy::new(None, None, Some(Arc::new(TreeCreateEnrichmentStrategy::new())), false)));

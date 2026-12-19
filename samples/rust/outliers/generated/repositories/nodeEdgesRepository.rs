@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::NodeEdge;
-use std::collections::HashMap;
+use super::super::schemas::node_edge_schema;
 use std::sync::Arc;
 
 pub struct NodeEdgesRepository {
@@ -14,10 +14,7 @@ impl NodeEdgesRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("NodeEdge".into(), "node_edges".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("from_node_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("to_node_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = node_edge_schema();
     options.ids = vec![];
     options.read_properties = vec!["from_node_id".into(), "to_node_id".into()];
     options.create_properties = Some(vec!["from_node_id".into(), "to_node_id".into()]);
@@ -38,10 +35,7 @@ impl NodeEdgesRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("NodeEdge".into(), "node_edges".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("from_node_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-            ("to_node_id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = node_edge_schema();
         options.read_properties = vec!["from_node_id".into(), "to_node_id".into()];
         let repo = ReadonlyRepository::<NodeEdge>::new(connection, options.clone())?;
         Ok(repo)
@@ -56,7 +50,7 @@ impl Clone for NodeEdgesRepository {
     }
 }
 
-datasources::forward_repository!(crud NodeEdgesRepository, NodeEdge);
+datasources::forward_repository!(crud NodeEdgesRepository, NodeEdge, "NodeEdge");
 pub fn node_edges_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = NodeEdgesRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)
