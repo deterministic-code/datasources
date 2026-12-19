@@ -2,32 +2,55 @@ namespace Datasources;
 
 public sealed class RowTypeConverter : TypeConverter<Row, Row>
 {
-    readonly IReadOnlyDictionary<string, TypeConverter<Value, Value>> fields;
+    readonly IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> converters;
+    readonly IReadOnlyDictionary<string, Type> destinations;
+    readonly IReadOnlyDictionary<string, Type> reverseDestinations;
     string[]? lastKeys;
-    TypeConverter<Value, Value>?[]? lastConverters;
+    Type[]? lastDestinations;
+    bool lastReverse;
 
-    public RowTypeConverter(IReadOnlyDictionary<string, TypeConverter<Value, Value>> fields) =>
-        this.fields = fields;
+    public RowTypeConverter(
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> converters,
+        IReadOnlyDictionary<string, Type> destinations)
+    {
+        this.converters = converters;
+        this.destinations = destinations;
+        reverseDestinations = ReverseDestinations(converters, destinations);
+    }
 
     public static RowTypeConverter From(
-        IReadOnlyDictionary<string, TypeConverter<Value, Value>> converters,
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> converters,
         IReadOnlyDictionary<string, string> columns)
     {
-        var fields = new Dictionary<string, TypeConverter<Value, Value>>();
-        foreach (var (name, type) in columns)
-            if (FieldConverter(converters, type) is { } converter)
-                fields[name] = converter;
-        return new(fields);
+        var destinations = new Dictionary<string, Type>();
+        foreach (var (name, spec) in columns)
+            destinations[name] = DestinationType(spec);
+        return new(converters, destinations);
     }
 
-    static TypeConverter<Value, Value>? FieldConverter(
-        IReadOnlyDictionary<string, TypeConverter<Value, Value>> converters,
-        string type)
+    public static Type DestinationType(string spec)
     {
-        var mapped = new DeterministicTypeMapper().Map(type);
-        var key = mapped.Length > 0 ? mapped : type;
-        return converters.TryGetValue(key, out var converter) ? converter : null;
+        var name = new DeterministicTypeMapper().ReverseMap(spec);
+        return Of(name.Length > 0 ? name : spec);
     }
+
+    public static Type Of(string name) => name switch
+    {
+        "string" or "String" => typeof(string),
+        "Guid" => typeof(Guid),
+        "Boolean" or "bool" => typeof(bool),
+        "DateTime" => typeof(DateTime),
+        "Decimal" or "decimal" => typeof(decimal),
+        "Byte[]" or "byte[]" => typeof(byte[]),
+        "Int16" => typeof(short),
+        "UInt16" => typeof(ushort),
+        "Int32" or "integer" => typeof(int),
+        "UInt32" => typeof(uint),
+        "Int64" or "long" or "biginteger" => typeof(long),
+        "UInt64" => typeof(ulong),
+        "double" or "float" => typeof(double),
+        _ => typeof(void)
+    };
 
     public override Row Convert(Row from) => Apply(from, reverse: false);
 
@@ -35,22 +58,28 @@ public sealed class RowTypeConverter : TypeConverter<Row, Row>
 
     Row Apply(Row row, bool reverse)
     {
-        var converters = ConvertersFor(row);
+        var dests = DestinationsFor(row, reverse);
         var index = 0;
         var converted = new Row();
         foreach (var (key, value) in row)
         {
-            var converter = converters[index++];
-            converted[key] = converter is null
-                ? value
-                : reverse ? converter.ReverseConvert(value) : converter.Convert(value);
+            converted[key] = Cell(dests[index++], value);
         }
         return converted;
     }
 
-    TypeConverter<Value, Value>?[] ConvertersFor(Row row)
+    Value Cell(Type dest, Value value)
     {
-        if (lastKeys is { } keys && lastConverters is { } converters && keys.Length == row.Count)
+        var src = value.ToObject()?.GetType();
+        return src is not null && converters.TryGetValue((src, dest), out var converter)
+            ? converter.Convert(value)
+            : value;
+    }
+
+    Type[] DestinationsFor(Row row, bool reverse)
+    {
+        var bound = reverse ? reverseDestinations : destinations;
+        if (lastKeys is { } keys && lastDestinations is { } dests && keys.Length == row.Count && lastReverse == reverse)
         {
             var index = 0;
             var same = true;
@@ -63,19 +92,44 @@ public sealed class RowTypeConverter : TypeConverter<Row, Row>
                 }
                 index++;
             }
-            if (same && index == keys.Length) return converters;
+            if (same && index == keys.Length) return dests;
         }
         var names = new string[row.Count];
-        var bound = new TypeConverter<Value, Value>?[row.Count];
+        var types = new Type[row.Count];
         var at = 0;
         foreach (var (key, _) in row)
         {
             names[at] = key;
-            bound[at] = fields.TryGetValue(key, out var converter) ? converter : null;
+            types[at] = bound.TryGetValue(key, out var dest) ? dest : typeof(void);
             at++;
         }
         lastKeys = names;
-        lastConverters = bound;
-        return bound;
+        lastDestinations = types;
+        lastReverse = reverse;
+        return types;
+    }
+
+    static Dictionary<string, Type> ReverseDestinations(
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> converters,
+        IReadOnlyDictionary<string, Type> destinations)
+    {
+        var reverse = new Dictionary<string, Type>();
+        foreach (var (name, dest) in destinations)
+            reverse[name] = WriteDestination(converters, dest);
+        return reverse;
+    }
+
+    static Type WriteDestination(
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> converters,
+        Type dest)
+    {
+        Type? write = null;
+        foreach (var (source, destination) in converters.Keys)
+        {
+            if (source != dest || !converters.ContainsKey((destination, dest))) continue;
+            if (write is not null && write != destination) return dest;
+            write = destination;
+        }
+        return write ?? dest;
     }
 }

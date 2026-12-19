@@ -55,13 +55,13 @@ transaction(connection: IConnection, isolation?: IsolationLevel): ITransaction
 
 ##### rowTypeConverters
 
-Row cell converters keyed by canonical type name (`bool`, `datetime`, …). Empty for stubs and file dialects.
+Row cell converters keyed by `(sourceType, destinationType)`. Empty for stubs and file dialects. A miss is identity.
 
 ```typescript
-rowTypeConverters: Record<string, TypeConverter<Value, Value>>
+rowTypeConverters: RowTypeConverters
 ```
 
-**Returns** `Record<string, TypeConverter<Value, Value>>`
+**Returns** `RowTypeConverters`
 
 ##### columnType(name)
 
@@ -161,13 +161,13 @@ ITransaction Transaction(IConnection connection, IsolationLevel isolation = Isol
 
 ##### RowTypeConverters
 
-Row cell converters keyed by canonical type name (`bool`, `datetime`, …). Empty for stubs and file dialects.
+Row cell converters keyed by `(sourceType, destinationType)`. Empty for stubs and file dialects. A miss is identity.
 
 ```csharp
-IReadOnlyDictionary<string, TypeConverter<Value, Value>> RowTypeConverters { get; }
+IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> RowTypeConverters { get; }
 ```
 
-**Returns** `IReadOnlyDictionary<string, TypeConverter<Value, Value>>`
+**Returns** `IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>`
 
 ##### ColumnType(name)
 
@@ -266,13 +266,13 @@ fn transaction(&self, connection: Arc<dyn Connection>, isolation: IsolationLevel
 
 ##### row_type_converters()
 
-Row cell converters keyed by canonical type name (`bool`, `datetime`, …). Empty for stubs and file dialects.
+Row cell converters keyed by `(sourceType, destinationType)`. Empty for stubs and file dialects. A miss is identity.
 
 ```rust
-fn row_type_converters(&self) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>
+fn row_type_converters(&self) -> HashMap<(String, String), Box<dyn TypeConverter<Value, Value> + Send + Sync>>
 ```
 
-**Returns** `HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>`
+**Returns** `HashMap<(String, String), Box<dyn TypeConverter<Value, Value> + Send + Sync>>`
 
 ##### column_type(name)
 
@@ -329,7 +329,7 @@ pub struct Information {
 
 {{Connection|connection|connection}} receives the options bag. A provider parses `DATASOURCE_URL` with [DatasourceUrlParser](./sections/datasource-url.md). {{Command|command|command}} delegates to the connection's {{CreateCommand|createCommand|create_command}}. {{Transaction|transaction|transaction}} builds the dialect transaction. Isolation defaults to read committed.
 
-{{RowTypeConverters|rowTypeConverters|row_type_converters}} maps a canonical type name to a [TypeConverter](./sections/type-converters.md). SQL dialects register `bool`, `datetime`, `uuid`, `decimal`, and `binary` when the engine cannot return those as canonical cells. Memory, document, and file providers return an empty map.
+{{RowTypeConverters|rowTypeConverters|row_type_converters}} maps `(sourceType, destinationType)` to a [TypeConverter](./sections/type-converters.md). A miss is identity. SQL dialects register pairs such as `string`→`Guid` when the engine cannot return those as canonical cells. Memory, document, and file providers return an empty map.
 
 {{Information|information|information}} is optional metadata a driver may publish. Each list is free-form text: {{Descriptions|descriptions|descriptions}} for capability notes, {{Overrides|overrides|overrides}} for dialect-specific behavior, and {{ChangeLogs|changeLogs|change_logs}} for provider history. The default is unset.
 

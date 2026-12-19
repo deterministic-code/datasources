@@ -81,7 +81,11 @@ public class DefaultWriteEnrichmentStrategyTests
         var record = new Row { ["type_id"] = 7, ["Active"] = true };
         await write.Lookup(tree, [new Parent()], record, new Schema(new Dictionary<string, SchemaColumn>()), Column);
         var converter = RowTypeConverter.From(
-            new Dictionary<string, TypeConverter<Value, Value>> { ["boolean"] = new Flag() },
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
+            {
+                [(typeof(long), typeof(bool))] = new Flag(),
+                [(typeof(bool), typeof(long))] = new FlagToLong(),
+            },
             new Dictionary<string, string> { ["Type"] = "integer", ["Active"] = "boolean" });
         var converted = converter.ReverseConvert(record);
         Assert.Equal(new Value.Int(1), converted["Active"]);
@@ -96,10 +100,12 @@ public class DefaultWriteEnrichmentStrategyTests
         var item = new Parent { Type = id, Active = true };
         var objects = new MetaDataRowTypeConverter<Parent>();
         var rows = RowTypeConverter.From(
-            new Dictionary<string, TypeConverter<Value, Value>>
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
             {
-                ["boolean"] = new Flag(),
-                ["uuid"] = new UuidText(),
+                [(typeof(long), typeof(bool))] = new Flag(),
+                [(typeof(bool), typeof(long))] = new FlagToLong(),
+                [(typeof(Guid), typeof(string))] = new UuidText(),
+                [(typeof(string), typeof(Guid))] = new UuidText(),
             },
             new Dictionary<string, string> { ["Type"] = "uuid", ["Active"] = "boolean" });
         var converted = await write.LookupRow(
@@ -140,14 +146,19 @@ public class DefaultWriteEnrichmentStrategyTests
     sealed class Flag : TypeConverter<Value, Value>
     {
         public override Value Convert(Value from) => from.ToObject() is long n && n == 1;
-        public override Value ReverseConvert(Value to) => to.ToObject() is true ? 1L : 0L;
+        public override Value ReverseConvert(Value to) => to;
+    }
+
+    sealed class FlagToLong : TypeConverter<Value, Value>
+    {
+        public override Value Convert(Value from) => from.ToObject() is true ? 1L : 0L;
+        public override Value ReverseConvert(Value to) => to;
     }
 
     sealed class UuidText : TypeConverter<Value, Value>
     {
-        public override Value Convert(Value from) => from;
-        public override Value ReverseConvert(Value to) =>
-            to.ToObject() is Guid guid ? guid.ToString() : to;
+        public override Value Convert(Value from) => from.ToObject() is Guid guid ? guid.ToString() : from;
+        public override Value ReverseConvert(Value to) => to;
     }
 
     static (IWriteEnrichmentStrategy<Parent> Write, IRepositoryTree Tree) Graph()

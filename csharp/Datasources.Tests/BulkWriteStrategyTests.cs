@@ -157,10 +157,10 @@ public class BulkWriteStrategyTests
 
     sealed class Stamp : TypeConverter<Value, Value>
     {
-        public override Value Convert(Value from) => from;
-        public override Value ReverseConvert(Value to) => to is Value.DateTime
+        public override Value Convert(Value from) => from is Value.DateTime
             ? new Value.Text("2024-06-01 00:00:00.000")
-            : to;
+            : throw new DatasourceException($"Cannot convert {from.GetType().Name} to string");
+        public override Value ReverseConvert(Value to) => to;
     }
 
     [Fact]
@@ -180,9 +180,10 @@ public class BulkWriteStrategyTests
                 {
                     ["created"] = new("datetime"),
                 }),
-                RowTypeConverters = new Dictionary<string, TypeConverter<Value, Value>>
+                RowTypeConverters = new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
                 {
-                    ["datetime"] = stamp,
+                    [(typeof(DateTime), typeof(string))] = stamp,
+                    [(typeof(string), typeof(DateTime))] = stamp,
                 },
             },
             new StoredProcedureBulkWriteStrategy<Dated>("create_dated", "update_dated", "delete_dated"));
@@ -192,7 +193,7 @@ public class BulkWriteStrategyTests
         Assert.DoesNotContain(created.ToString("o"), payload);
         Assert.Equal(
             new Value.Text("2024-06-01 00:00:00.000"),
-            stamp.ReverseConvert(new Value.DateTime(created)));
+            stamp.Convert(new Value.DateTime(created)));
     }
 
     sealed class Child

@@ -49,7 +49,9 @@ public sealed class PostgresDriver : IDriver
             ? ""
             : column.Field is { } field
                 ? Defaults.Convert(field.Type, column.Default.Value) ?? column.Default.Value
-                : column.Default.Value;
+                : column.Type is "boolean" or "bool"
+                    ? Defaults.Convert("boolean", column.Default.Value) ?? column.Default.Value
+                    : column.Default.Value;
     internal static string UtcNow() => Defaults.Convert("datetime", "UtcNow") ?? "";
     internal static string NativeType(RoutineParameter parameter) =>
         parameter.Type == "payload"
@@ -84,7 +86,7 @@ public sealed class PostgresDriver : IDriver
         new PostgresCommand((PostgresConnection)connection, Statements);
     public ITransaction Transaction(IConnection connection, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
         new PostgresTransaction((PostgresConnection)connection, isolation);
-    public IReadOnlyDictionary<string, TypeConverter<Value, Value>> RowTypeConverters => PostgresRowTypeConverters.All;
+    public IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> RowTypeConverters => PostgresRowTypeConverters.All;
 
     internal static readonly IReadOnlyDictionary<string, string> ColumnTypes =
         new Dictionary<string, string>

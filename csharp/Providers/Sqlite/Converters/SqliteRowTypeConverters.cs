@@ -4,27 +4,43 @@ namespace Datasources.Sqlite;
 
 internal static class SqliteRowTypeConverters
 {
-    public static readonly IReadOnlyDictionary<string, TypeConverter<Value, Value>> All = Catalog();
+    public static readonly IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> All = Catalog();
 
-    static IReadOnlyDictionary<string, TypeConverter<Value, Value>> Catalog() =>
-        new Dictionary<string, TypeConverter<Value, Value>>
+    static IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> Catalog() =>
+        new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
         {
-            ["boolean"] = new BoolConverter(),
-            ["datetime"] = new DateTimeConverter(),
-            ["uuid"] = new UuidConverter(),
-            ["decimal"] = new DecimalConverter(),
-            ["float"] = new FloatConverter(),
-            ["binary"] = new BinaryConverter(),
-            ["string"] = new StringConverter(),
+            [(typeof(string), typeof(Guid))] = new StringToGuidConverter(),
+            [(typeof(byte[]), typeof(Guid))] = new BinaryToGuidConverter(),
+            [(typeof(Guid), typeof(string))] = new GuidToStringConverter(),
+            [(typeof(long), typeof(bool))] = new LongToBoolConverter(),
+            [(typeof(bool), typeof(long))] = new BoolToLongConverter(),
+            [(typeof(string), typeof(DateTime))] = new StringToDateTimeConverter(),
+            [(typeof(DateTime), typeof(string))] = new DateTimeToStringConverter(),
+            [(typeof(long), typeof(decimal))] = new LongToDecimalConverter(),
+            [(typeof(double), typeof(decimal))] = new DoubleToDecimalConverter(),
+            [(typeof(string), typeof(decimal))] = new StringToDecimalConverter(),
+            [(typeof(decimal), typeof(string))] = new DecimalToStringConverter(),
+            [(typeof(long), typeof(double))] = new LongToDoubleConverter(),
+            [(typeof(decimal), typeof(double))] = new DecimalToDoubleConverter(),
+            [(typeof(string), typeof(double))] = new StringToDoubleConverter(),
+            [(typeof(long), typeof(string))] = new LongToStringConverter(),
+            [(typeof(string), typeof(int))] = new StringToIntConverter(),
+            [(typeof(double), typeof(int))] = new DoubleToIntConverter(),
+            [(typeof(decimal), typeof(int))] = new DecimalToIntConverter(),
+            [(typeof(string), typeof(long))] = new StringToLongConverter(),
+            [(typeof(double), typeof(long))] = new DoubleToLongConverter(),
+            [(typeof(decimal), typeof(long))] = new DecimalToLongConverter(),
         };
 
     public static Value Reverse(Value value) => value switch
     {
-        Value.Bool => All["boolean"].ReverseConvert(value),
-        Value.DateTime => All["datetime"].ReverseConvert(value),
-        Value.Guid => All["uuid"].ReverseConvert(value),
-        Value.Decimal => All["decimal"].ReverseConvert(value),
-        Value.Binary => All["binary"].ReverseConvert(value),
+        Value.Bool => Pair(typeof(bool), typeof(long), value),
+        Value.DateTime => Pair(typeof(DateTime), typeof(string), value),
+        Value.Guid => Pair(typeof(Guid), typeof(string), value),
+        Value.Decimal => Pair(typeof(decimal), typeof(string), value),
         _ => value
     };
+
+    static Value Pair(Type source, Type destination, Value value) =>
+        All.TryGetValue((source, destination), out var converter) ? converter.Convert(value) : value;
 }

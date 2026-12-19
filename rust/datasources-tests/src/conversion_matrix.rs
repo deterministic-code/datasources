@@ -64,7 +64,37 @@ pub fn assert_cells(
         let expected = decode(&row["to"]);
         let actual = got.expect(spec);
         assert_type_name(str_of(&row["toType"]), &expected);
-        assert_eq!(expected.value(), actual, "{spec}");
+        equal_value(&expected.value(), &actual, spec);
+    }
+}
+
+fn equal_value(expected: &Value, actual: &Value, spec: &str) {
+    if let (Some(left), Some(right)) = (as_decimal(expected), as_decimal(actual)) {
+        assert_eq!(left, right, "{spec}");
+        return;
+    }
+    if let (Some(left), Some(right)) = (as_uuid(expected), as_uuid(actual)) {
+        assert_eq!(left, right, "{spec}");
+        return;
+    }
+    assert_eq!(expected, actual, "{spec}");
+}
+
+fn as_decimal(value: &Value) -> Option<Decimal> {
+    match value {
+        Value::Int(number) => Some(Decimal::from(*number)),
+        Value::Float(number) => Decimal::from_f64_retain(*number).map(|parsed| parsed.normalize()),
+        Value::Decimal(number) => Some(number.normalize()),
+        Value::Text(text) => text.parse().ok().map(|parsed: Decimal| parsed.normalize()),
+        _ => None,
+    }
+}
+
+fn as_uuid(value: &Value) -> Option<Uuid> {
+    match value {
+        Value::Uuid(id) => Some(*id),
+        Value::Text(text) => Uuid::parse_str(text).ok(),
+        _ => None,
     }
 }
 

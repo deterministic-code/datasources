@@ -43,9 +43,9 @@ type AuthoredService = {
 };
 
 const natives: Record<CrudSourceLang, (specType: string) => string> = {
-  csharp: (type) => csharpNative(type) || type,
-  rust: (type) => rustNative(type) || type,
-  typescript: (type) => typescriptNative(type) || type,
+  csharp: csharpNative,
+  rust: rustNative,
+  typescript: typescriptNative,
 };
 
 const ext: Record<CrudSourceLang, string> = {

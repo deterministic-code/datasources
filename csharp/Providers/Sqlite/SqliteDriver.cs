@@ -70,7 +70,7 @@ public sealed class SqliteDriver : IDriver
         new SqliteCommand((SqliteConnection)connection, Statements);
     public ITransaction Transaction(IConnection connection, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
         new SqliteTransaction((SqliteConnection)connection, isolation);
-    public IReadOnlyDictionary<string, TypeConverter<Value, Value>> RowTypeConverters => SqliteRowTypeConverters.All;
+    public IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> RowTypeConverters => SqliteRowTypeConverters.All;
 
     internal static readonly IReadOnlyDictionary<string, string> ColumnTypes =
         new Dictionary<string, string>

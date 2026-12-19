@@ -55,6 +55,12 @@ public sealed class FormatTests
         Assert.Contains("map create text_to_binary 0102", Format.MapLines("create", row));
         Assert.Contains("map create int_to_boolean true", Format.MapLines("create", row));
         Assert.Contains("map create id 1", Format.MapLines("create", row));
+        Assert.Contains(
+            "map create decimal_to_decimal 10.5",
+            Format.MapLines("create", new MappingCell { DecimalToDecimal = 10.50000000000000m }));
+        Assert.Contains(
+            "map create decimal_to_decimal 10.0001",
+            Format.MapLines("create", new MappingCell { DecimalToDecimal = 10.0001m }));
         Assert.Equal(["map read error \"10.9\" is not a long"], Format.MapError("read", "\"10.9\" is not a long"));
         Assert.Contains("map create guid_to_guid", Format.MapLines("create", new MappingCell()));
         Assert.Contains("map create text_to_string", Format.MapLines("create", new MappingCell()));

@@ -1404,8 +1404,9 @@ types: []
       env: { INSTALLED_PROVIDERS: "sqlite" },
     });
     const schema = textOf(rust, "schema_objects.rs");
-    expect(schema).toContain("datasources::assign_i32");
+    expect(schema).toContain("impl SchemaObject for Note");
     expect(schema).not.toContain("rank");
+    expect(schema).not.toContain("assign_");
   });
 
   it("maps legacy contacts and enriches contact lists", async () => {
@@ -1525,11 +1526,7 @@ types: []
     expect(contactTs).toContain("readonly address: AddressesRepository");
     expect(contactCs).toContain("public AddressesRepository Address { get; }");
     expect(textOf(rust, "schema_objects.rs")).toContain("impl SchemaObject for Contact");
-    expect(textOf(rust, "schema_objects.rs")).toContain("fn assign_from_row");
-    expect(textOf(rust, "schema_objects.rs")).toContain("fn reverse_to_row");
-    expect(textOf(rust, "schema_objects.rs")).toContain("fn nested_payload");
-    expect(textOf(rust, "schema_objects.rs")).toContain("datasources::assign_i32");
-    expect(textOf(rust, "schema_objects.rs")).toContain("datasources::assign_i32_opt");
+    expect(textOf(rust, "schema_objects.rs")).not.toContain("fn assign_from_row");
     expect(textOf(rustSchema, "contactSchema.rs")).toContain("Schema::new");
     expect(textOf(rustSchema, "contactSchema.rs")).toContain('"integer"');
     expect(textOf(rust, "contactsRepository.rs")).not.toContain("impl Entity");

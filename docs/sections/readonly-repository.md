@@ -163,10 +163,10 @@ type?: Constructable<T>
 
 ##### rowTypeConverters
 
-Provider converters keyed by `bool`, `datetime`, `uuid`, `decimal`, and `binary`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository.
+Provider converters keyed by `(sourceType, destinationType)`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository.
 
 ```typescript
-rowTypeConverters?: Record<string, TypeConverter<Value, Value>>
+rowTypeConverters?: RowTypeConverters
 ```
 
 ##### readColumns
@@ -426,10 +426,10 @@ TypeConverter<T, Row>? ObjectConverter { get; init; }
 
 ##### RowTypeConverters
 
-Provider converters keyed by `bool`, `datetime`, `uuid`, `decimal`, and `binary`. The driver applies its converters when it binds a parameter. A field converter on the object converter reverse-converts that property in the repository.
+Provider converters keyed by `(sourceType, destinationType)`. The driver applies its converters when it binds a parameter. A field converter on the object converter reverse-converts that property in the repository.
 
 ```csharp
-IReadOnlyDictionary<string, TypeConverter<Value, Value>>? RowTypeConverters { get; init; }
+IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>? RowTypeConverters { get; init; }
 ```
 
 ##### ReadColumns
@@ -648,10 +648,10 @@ pub object_converter: Option<Box<dyn TypeConverter<Row, Row> + Send + Sync>>
 
 ##### row_type_converters
 
-Provider converters keyed by `bool`, `datetime`, `uuid`, `decimal`, and `binary`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository.
+Provider converters keyed by `(sourceType, destinationType)`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository.
 
 ```rust
-pub row_type_converters: HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>
+pub row_type_converters: HashMap<(String, String), Box<dyn TypeConverter<Value, Value> + Send + Sync>>
 ```
 
 ##### enrichment

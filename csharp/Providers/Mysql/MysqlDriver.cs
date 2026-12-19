@@ -115,7 +115,7 @@ public sealed class MysqlDriver : IDriver
         new MysqlCommand((MysqlConnection)connection, Statements);
     public ITransaction Transaction(IConnection connection, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
         new MysqlTransaction((MysqlConnection)connection, isolation);
-    public IReadOnlyDictionary<string, TypeConverter<Value, Value>> RowTypeConverters => MysqlRowTypeConverters.All;
+    public IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> RowTypeConverters => MysqlRowTypeConverters.All;
 
     internal static readonly IReadOnlyDictionary<string, string> ColumnTypes =
         new Dictionary<string, string>

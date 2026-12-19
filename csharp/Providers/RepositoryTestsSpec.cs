@@ -28,14 +28,12 @@ public static class RepositoryTestsSpec
             : null;
         foreach (var statement in SchemaSpec.Tables(spec.Schema, static id => id, rename))
             await session.Command.Execute(statement);
-        var types = session.Types;
-        var fields = FieldsOf(spec.Type, types);
         if (Verbose()) Console.WriteLine($"\n--- {spec.Name} ({session.Connection.Provider}) ---");
         var logs = new List<string>();
         if (spec.Type.Mappings.Count == 0)
-            await Run(spec, session, new MetaDataRowTypeConverter<SpecUser>(fields) { ShouldCoerceId = true }, logs, quote);
+            await Run(spec, session, new MetaDataRowTypeConverter<SpecUser> { ShouldCoerceId = true }, logs, quote);
         else
-            await Run(spec, session, new MetaDataRowTypeConverter<MappedUser>(fields) { ShouldCoerceId = true }, logs, quote);
+            await Run(spec, session, new MetaDataRowTypeConverter<MappedUser> { ShouldCoerceId = true }, logs, quote);
         SqlSpec.AssertConsoleLogs(
             spec.Name,
             Queries(spec, session.Connection.Provider),
@@ -45,7 +43,7 @@ public static class RepositoryTestsSpec
     static async Task Run<T>(Spec spec, Session session, MetaDataRowTypeConverter<T> mapping, List<string> logs, Func<string, string> quote)
         where T : new()
     {
-        var repo = new CRUDRepository<T>(session.Connection, OptionsOf(spec.Type, mapping, quote)).AddMiddleware(new ConsoleCommandMiddleware(line =>
+        var repo = new CRUDRepository<T>(session.Connection, OptionsOf(spec.Type, mapping, quote, session.Types)).AddMiddleware(new ConsoleCommandMiddleware(line =>
         {
             logs.Add(line);
             if (Verbose()) Console.WriteLine(line);
@@ -55,16 +53,16 @@ public static class RepositoryTestsSpec
             {
                 { Create: { } create } => repo.Create(ToEntity(Flatten(create.Row, spec.Type), spec.Type, mapping)),
                 { Read: { } read } => AssertRead(spec.Name, spec.Type, read, repo.ReadSingle(new Where(new Operator.Equals("id", IdValue(read.Id, spec.Type))))),
-                { Query: { } query } => AssertQuery(spec.Name, spec.Type, query, query.Where is { } where ? repo.Read(Where(mapping, where, spec.Type)) : repo.Read()),
-                { ReadBy: { } readBy } => AssertRead(spec.Name, spec.Type, readBy, repo.ReadSingle(Where(mapping, readBy.Where, spec.Type))),
+                { Query: { } query } => AssertQuery(spec.Name, spec.Type, query, query.Where is { } where ? repo.Read(Where(session.Types, where, spec.Type)) : repo.Read()),
+                { ReadBy: { } readBy } => AssertRead(spec.Name, spec.Type, readBy, repo.ReadSingle(Where(session.Types, readBy.Where, spec.Type))),
                 { Update: { } update } => AssertAffected($"{spec.Name} UPDATE", update.HasExpect, update.Expect,
                     repo.Update(ToEntity(Flatten(update.Row, spec.Type), spec.Type, mapping))),
                 { UpdateBy: { } updateBy } => AssertAffected($"{spec.Name} UPDATEBY", updateBy.HasExpect, updateBy.Expect,
-                    repo.Update(ToEntity(Flatten(updateBy.Row, spec.Type), spec.Type, mapping), Where(mapping, updateBy.Where, spec.Type))),
+                    repo.Update(ToEntity(Flatten(updateBy.Row, spec.Type), spec.Type, mapping), Where(session.Types, updateBy.Where, spec.Type))),
                 { Delete: { } delete } => AssertAffected($"{spec.Name} DELETE", delete.HasExpect, delete.Expect,
                     repo.Delete(ToEntity(new() { ["id"] = delete.Id }, spec.Type, mapping))),
                 { DeleteBy: { } deleteBy } => AssertAffected($"{spec.Name} DELETEBY", deleteBy.HasExpect, deleteBy.Expect,
-                    repo.Delete(new T(), Where(mapping, deleteBy.Where, spec.Type))),
+                    repo.Delete(new T(), Where(session.Types, deleteBy.Where, spec.Type))),
                 _ => throw new InvalidOperationException($"{spec.Name}: empty step")
             });
     }
@@ -179,7 +177,11 @@ public static class RepositoryTestsSpec
     static string Unquote(string text) =>
         Regex.Replace(Regex.Replace(text, "`([^`]+)`", "$1"), "\"([^\"]+)\"", "$1");
 
-    static CRUDRepositoryOptions<T> OptionsOf<T>(TypeSpec type, MetaDataRowTypeConverter<T> mapping, Func<string, string> quote)
+    static CRUDRepositoryOptions<T> OptionsOf<T>(
+        TypeSpec type,
+        MetaDataRowTypeConverter<T> mapping,
+        Func<string, string> quote,
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> types)
         where T : new() =>
         new()
         {
@@ -187,6 +189,10 @@ public static class RepositoryTestsSpec
             ObjectConverter = mapping,
             Ids = type.Ids,
             ReadProperties = [.. type.Fields.Keys],
+            Schema = new Schema(type.Fields.ToDictionary(
+                pair => pair.Key,
+                pair => new SchemaColumn(type.Converters.GetValueOrDefault(pair.Key) ?? pair.Value))),
+            RowTypeConverters = types,
             EntityMapper = new TransformMapper<string, string>(
                 name => quote(type.CRUDMapper?.Entity ?? name),
                 name => name)
@@ -259,17 +265,23 @@ public static class RepositoryTestsSpec
         row.Where(pair => include(pair.Key)).OrderBy(pair => pair.Key)
             .Select(pair => new Parameter(pair.Key, Value.From(Coerce(pair.Value)))).ToArray();
 
-    static IWhere Where<T>(MetaDataRowTypeConverter<T> mapping, Dictionary<string, object?> row, TypeSpec type)
-        where T : new() =>
-        new Where(row.Select(pair =>
+    static IWhere Where(
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> types,
+        Dictionary<string, object?> row,
+        TypeSpec type)
+    {
+        var columns = type.Fields.ToDictionary(
+            pair => pair.Key,
+            pair => type.Converters.GetValueOrDefault(pair.Key) ?? pair.Value);
+        var converter = RowTypeConverter.From(types, columns);
+        return new Where(row.Select(pair =>
         {
             var value = Value.From(Coerce(pair.Value, Canonical(type, pair.Key)));
-            var cell = mapping.Fields.TryGetValue(pair.Key, out var field)
-                ? field.ReverseConvert(value)
-                : value;
+            var cell = converter.ReverseConvert(new Row { [pair.Key] = value })[pair.Key];
             return (IExpression)new Operator.Equals(pair.Key, cell);
         }).DefaultIfEmpty(new Operator.Equals(new Literal(1), new Literal(1)))
           .Aggregate((left, right) => new Operator.And(left, right)));
+    }
 
     static IWhere SqlWhere(Dictionary<string, object?> row) =>
         new Where(row.Select(pair =>
@@ -302,25 +314,6 @@ public static class RepositoryTestsSpec
             dest.SetValue(entity, child);
         }
         return entity;
-    }
-
-    static Dictionary<string, TypeConverter<Value, Value>> FieldsOf(
-        TypeSpec type, IReadOnlyDictionary<string, TypeConverter<Value, Value>> types)
-    {
-        var mapper = new DeterministicTypeMapper();
-        string Key(string canonical)
-        {
-            var mapped = mapper.Map(canonical);
-            return mapped.Length > 0 ? mapped : canonical;
-        }
-        var fields = type.Fields
-            .Select(pair => (pair.Key, Type: Key(pair.Value)))
-            .Where(pair => types.ContainsKey(pair.Type))
-            .ToDictionary(pair => pair.Key, pair => types[pair.Type]);
-        foreach (var (name, canonical) in type.Converters)
-            if (types.TryGetValue(Key(canonical), out var converter))
-                fields[name] = converter;
-        return fields;
     }
 
     static Row ToRow(Dictionary<string, object?> row, TypeSpec type) =>
@@ -361,7 +354,7 @@ public static class RepositoryTestsSpec
     public sealed record Session(
         IConnection Connection,
         ICommand Command,
-        IReadOnlyDictionary<string, TypeConverter<Value, Value>> Types);
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> Types);
 
     sealed class SpecUser
     {

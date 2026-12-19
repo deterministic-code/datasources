@@ -3,13 +3,13 @@ namespace Datasources;
 public static class CreateCRUDRepositoryOptions
 {
     public static CRUDRepositoryOptions<T> FromType<T>(
-        IReadOnlyDictionary<string, TypeConverter<Value, Value>>? types = null)
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>? types = null)
         where T : new() =>
         FromType<T>(typeof(T), types);
 
     public static CRUDRepositoryOptions<T> FromType<T>(
         Type type,
-        IReadOnlyDictionary<string, TypeConverter<Value, Value>>? types = null)
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>? types = null)
         where T : new()
     {
         var read = CreateReadonlyRepositoryMappingOptions.FromType<T>(type, types);

@@ -6,6 +6,8 @@ namespace Datasources.Mysql.Tests;
 public class MappingCellConversionsTests
 {
     static readonly DateTime Opened = new(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+    static readonly Guid Token = Guid.Parse("550e8400-e29b-41d4-a716-446655440000");
+    static readonly byte[] Blob = [1, 2, 3, 4];
 
     static readonly IReadOnlyDictionary<string, string> Columns = new Dictionary<string, string>
     {
@@ -13,11 +15,24 @@ public class MappingCellConversionsTests
         ["TextToDecimal"] = "decimal",
         ["TextToDatetime"] = "datetime",
         ["TextToBinary"] = "binary",
+        ["TextToGuid"] = "uuid",
         ["FloatToInteger"] = "integer",
         ["DecimalToInteger"] = "integer",
         ["DecimalToDecimal"] = "decimal",
         ["DatetimeToDatetime"] = "datetime",
         ["IntToBoolean"] = "boolean",
+        ["BinaryToGuid"] = "uuid",
+        ["GuidToGuid"] = "uuid",
+        ["GuidToString"] = "string",
+        ["IntToDecimal"] = "decimal",
+        ["FloatToDecimal"] = "decimal",
+        ["DecimalToFloat"] = "float",
+        ["IntToInteger"] = "integer",
+        ["IntToFloat"] = "float",
+        ["FloatToFloat"] = "float",
+        ["BoolToBoolean"] = "boolean",
+        ["BinaryToBinary"] = "binary",
+        ["TextToString"] = "string",
     };
 
     static RowTypeConverter Converter() =>
@@ -31,18 +46,18 @@ public class MappingCellConversionsTests
             ["TextToInteger"] = "10",
             ["TextToDecimal"] = "10.50",
             ["TextToDatetime"] = "2020-01-02T03:04:05.000Z",
-            ["TextToBinary"] = System.Text.Encoding.Latin1.GetString(new byte[] { 1, 2, 3, 4 }),
+            ["TextToBinary"] = System.Text.Encoding.Latin1.GetString(Blob),
             ["FloatToInteger"] = 10.0,
             ["DecimalToDecimal"] = "10.50000000000000",
             ["DatetimeToDatetime"] = Opened,
             ["IntToBoolean"] = 1L,
         });
-        Assert.Equal(new Value.Int(10), row["TextToInteger"]);
-        Assert.Equal(new Value.Text("10.5"), row["TextToDecimal"]);
+        Conversion.Equal(10L, row["TextToInteger"]);
+        Conversion.Equal(10.50m, row["TextToDecimal"]);
         Assert.Equal(new Value.DateTime(Opened), row["TextToDatetime"]);
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, row["TextToBinary"].ToObject());
-        Assert.Equal(new Value.Int(10), row["FloatToInteger"]);
-        Assert.Equal(new Value.Text("10.5"), row["DecimalToDecimal"]);
+        Conversion.Equal(10L, row["FloatToInteger"]);
+        Conversion.Equal(10.50m, row["DecimalToDecimal"]);
         Assert.Equal(new Value.DateTime(Opened), row["DatetimeToDatetime"]);
         Assert.Equal(new Value.Bool(true), row["IntToBoolean"]);
     }
@@ -51,10 +66,10 @@ public class MappingCellConversionsTests
     public void RejectsDottedIntegerTextOnMappingCell()
     {
         var converter = Converter();
-        Assert.Equal(new Value.Int(10), converter.Convert(new Row { ["TextToInteger"] = "10.0" })["TextToInteger"]);
-        Assert.Equal(new Value.Int(10), converter.Convert(new Row { ["FloatToInteger"] = "10.0" })["FloatToInteger"]);
-        Assert.Equal(
-            new Value.Int(10),
+        Conversion.Equal(10L, converter.Convert(new Row { ["TextToInteger"] = "10.0" })["TextToInteger"]);
+        Conversion.Equal(10L, converter.Convert(new Row { ["FloatToInteger"] = "10.0" })["FloatToInteger"]);
+        Conversion.Equal(
+            10L,
             converter.Convert(new Row { ["DecimalToInteger"] = "10.00000000000000" })["DecimalToInteger"]);
         Assert.Throws<FormatException>(() => converter.Convert(new Row { ["DecimalToInteger"] = "10.50000000000000" }));
     }
@@ -69,48 +84,21 @@ public class MappingCellConversionsTests
             ["DecimalToDecimal"] = 10.50m,
         });
         Assert.Equal(new Value.Text("2020-01-02 03:04:05.000"), stored["DatetimeToDatetime"]);
-        Assert.Equal(new Value.Text("10.5"), stored["DecimalToDecimal"]);
+        Conversion.Equal(10.50m, stored["DecimalToDecimal"]);
     }
 
     [Fact]
     public void ConvertsAndReversesTheMappingCellMatrix()
     {
-        var token = Guid.Parse("550e8400-e29b-41d4-a716-446655440000");
-        var blob = new byte[] { 1, 2, 3, 4 };
-        var columns = new Dictionary<string, string>
-        {
-            ["TextToString"] = "string",
-            ["TextToInteger"] = "integer",
-            ["TextToDecimal"] = "decimal",
-            ["TextToDatetime"] = "datetime",
-            ["TextToBinary"] = "binary",
-            ["TextToGuid"] = "uuid",
-            ["IntToInteger"] = "integer",
-            ["IntToFloat"] = "float",
-            ["IntToDecimal"] = "decimal",
-            ["IntToBoolean"] = "boolean",
-            ["FloatToInteger"] = "integer",
-            ["FloatToFloat"] = "float",
-            ["FloatToDecimal"] = "decimal",
-            ["DecimalToInteger"] = "integer",
-            ["DecimalToFloat"] = "float",
-            ["DecimalToDecimal"] = "decimal",
-            ["BoolToBoolean"] = "boolean",
-            ["DatetimeToDatetime"] = "datetime",
-            ["BinaryToBinary"] = "binary",
-            ["BinaryToGuid"] = "uuid",
-            ["GuidToString"] = "string",
-            ["GuidToGuid"] = "uuid",
-        };
-        var converter = RowTypeConverter.From(new MysqlDriver().RowTypeConverters, columns);
+        var converter = Converter();
         var row = converter.Convert(new Row
         {
             ["TextToString"] = "ada",
             ["TextToInteger"] = "10",
             ["TextToDecimal"] = "10.50",
             ["TextToDatetime"] = "2020-01-02T03:04:05.000Z",
-            ["TextToBinary"] = System.Text.Encoding.Latin1.GetString(blob),
-            ["TextToGuid"] = token.ToString("D"),
+            ["TextToBinary"] = System.Text.Encoding.Latin1.GetString(Blob),
+            ["TextToGuid"] = Token.ToString("D"),
             ["IntToInteger"] = 10L,
             ["IntToFloat"] = 10L,
             ["IntToDecimal"] = 7L,
@@ -123,36 +111,36 @@ public class MappingCellConversionsTests
             ["DecimalToDecimal"] = 10.50000000000000m,
             ["BoolToBoolean"] = 1L,
             ["DatetimeToDatetime"] = Opened,
-            ["BinaryToBinary"] = blob,
-            ["BinaryToGuid"] = System.Text.Encoding.ASCII.GetBytes(token.ToString("D")),
-            ["GuidToString"] = token.ToString("D"),
-            ["GuidToGuid"] = token,
+            ["BinaryToBinary"] = Blob,
+            ["BinaryToGuid"] = Token.ToByteArray(),
+            ["GuidToString"] = Token.ToString("D"),
+            ["GuidToGuid"] = Token,
         });
         Assert.Equal(new Value.Text("ada"), row["TextToString"]);
-        Assert.Equal(new Value.Int(10), row["TextToInteger"]);
-        Assert.Equal(new Value.Text("10.5"), row["TextToDecimal"]);
+        Conversion.Equal(10L, row["TextToInteger"]);
+        Conversion.Equal(10.50m, row["TextToDecimal"]);
         Assert.Equal(new Value.DateTime(Opened), row["TextToDatetime"]);
-        Assert.Equal(blob, row["TextToBinary"].ToObject());
-        Assert.Equal(new Value.Text(token.ToString("D")), row["TextToGuid"]);
-        Assert.Equal(new Value.Int(10), row["IntToInteger"]);
-        Assert.Equal(new Value.Float(10), row["IntToFloat"]);
-        Assert.Equal(new Value.Text("7"), row["IntToDecimal"]);
+        Assert.Equal(Blob, row["TextToBinary"].ToObject());
+        Assert.Equal(new Value.Guid(Token), row["TextToGuid"]);
+        Conversion.Equal(10L, row["IntToInteger"]);
+        Conversion.Equal(10d, row["IntToFloat"]);
+        Conversion.Equal(7m, row["IntToDecimal"]);
         Assert.Equal(new Value.Bool(true), row["IntToBoolean"]);
-        Assert.Equal(new Value.Int(10), row["FloatToInteger"]);
-        Assert.Equal(new Value.Float(10.9), row["FloatToFloat"]);
-        Assert.Equal(new Value.Text("10.5"), row["FloatToDecimal"]);
-        Assert.Equal(new Value.Int(10), row["DecimalToInteger"]);
-        Assert.Equal(new Value.Float((double)1.23456789012346m), row["DecimalToFloat"]);
-        Assert.Equal(new Value.Text("10.5"), row["DecimalToDecimal"]);
+        Conversion.Equal(10L, row["FloatToInteger"]);
+        Conversion.Equal(10.9, row["FloatToFloat"]);
+        Conversion.Equal(10.5m, row["FloatToDecimal"]);
+        Conversion.Equal(10L, row["DecimalToInteger"]);
+        Conversion.Equal(1.23456789012346, row["DecimalToFloat"]);
+        Conversion.Equal(10.50m, row["DecimalToDecimal"]);
         Assert.Equal(new Value.Bool(true), row["BoolToBoolean"]);
         Assert.Equal(new Value.DateTime(Opened), row["DatetimeToDatetime"]);
-        Assert.Equal(blob, row["BinaryToBinary"].ToObject());
-        Assert.Equal(new Value.Text(token.ToString("D")), row["BinaryToGuid"]);
-        Assert.Equal(new Value.Text(token.ToString("D")), row["GuidToString"]);
-        Assert.Equal(new Value.Text(token.ToString("D")), row["GuidToGuid"]);
+        Assert.Equal(Blob, row["BinaryToBinary"].ToObject());
+        Assert.Equal(new Value.Guid(Token), row["BinaryToGuid"]);
         Assert.Equal(
-            new Value.Text(token.ToString("D")),
-            converter.Convert(new Row { ["BinaryToGuid"] = token.ToByteArray() })["BinaryToGuid"]);
+            new Value.Guid(Token),
+            converter.Convert(new Row { ["BinaryToGuid"] = System.Text.Encoding.UTF8.GetBytes(Token.ToString("D")) })["BinaryToGuid"]);
+        Assert.Equal(new Value.Text(Token.ToString("D")), row["GuidToString"]);
+        Assert.Equal(new Value.Guid(Token), row["GuidToGuid"]);
         Assert.Throws<FormatException>(() => converter.Convert(new Row { ["DecimalToInteger"] = 10.5m }));
         var stored = converter.ReverseConvert(new Row
         {
@@ -166,20 +154,20 @@ public class MappingCellConversionsTests
             ["DecimalToDecimal"] = 10.50m,
             ["BoolToBoolean"] = false,
             ["DatetimeToDatetime"] = Opened,
-            ["BinaryToGuid"] = token,
-            ["GuidToGuid"] = token,
+            ["BinaryToGuid"] = Token,
+            ["GuidToGuid"] = Token,
         });
-        Assert.Equal(new Value.Int(10), stored["IntToInteger"]);
-        Assert.Equal(new Value.Float(10), stored["IntToFloat"]);
-        Assert.Equal(new Value.Int(1), stored["IntToBoolean"]);
-        Assert.Equal(new Value.Int(10), stored["FloatToInteger"]);
-        Assert.Equal(new Value.Text("10.5"), stored["FloatToDecimal"]);
-        Assert.Equal(new Value.Int(10), stored["DecimalToInteger"]);
-        Assert.Equal(new Value.Float(1.23456789012346), stored["DecimalToFloat"]);
-        Assert.Equal(new Value.Text("10.5"), stored["DecimalToDecimal"]);
-        Assert.Equal(new Value.Int(0), stored["BoolToBoolean"]);
+        Conversion.Equal(10L, stored["IntToInteger"]);
+        Conversion.Equal(10d, stored["IntToFloat"]);
+        Conversion.Equal(1L, stored["IntToBoolean"]);
+        Conversion.Equal(10L, stored["FloatToInteger"]);
+        Conversion.Equal(10.5m, stored["FloatToDecimal"]);
+        Conversion.Equal(10L, stored["DecimalToInteger"]);
+        Conversion.Equal(1.23456789012346, stored["DecimalToFloat"]);
+        Conversion.Equal(10.50m, stored["DecimalToDecimal"]);
+        Conversion.Equal(0L, stored["BoolToBoolean"]);
         Assert.Equal(new Value.Text("2020-01-02 03:04:05.000"), stored["DatetimeToDatetime"]);
-        Assert.Equal(new Value.Text(token.ToString("D")), stored["BinaryToGuid"]);
-        Assert.Equal(new Value.Text(token.ToString("D")), stored["GuidToGuid"]);
+        Assert.Equal(new Value.Text(Token.ToString("D")), stored["BinaryToGuid"]);
+        Assert.Equal(new Value.Text(Token.ToString("D")), stored["GuidToGuid"]);
     }
 }
