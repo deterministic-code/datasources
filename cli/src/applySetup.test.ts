@@ -217,7 +217,7 @@ datasources-sqlite = { version = "0.1.88", path = "../../../rust/providers/sqlit
     );
     expect(files[join(cwd, "Cargo.toml")]).not.toMatch(/path = "\.\.\/\.\.\/\.\.\/rust/);
     expect(files[join(cwd, "Cargo.toml")]).toMatch(/tokio = /);
-    expect(files[join(cwd, "Cargo.lock")]).toBeUndefined();
+    expect(files[join(cwd, "Cargo.lock")]).toBe("# lock");
     expect(io.ran.some((line) => line.includes("cargo add --path") && line.includes("rust/datasources"))).toBe(true);
     expect(io.ran.some((line) => line.includes("cargo add --path") && line.includes("providers/sqlite"))).toBe(true);
   });

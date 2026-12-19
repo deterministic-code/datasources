@@ -149,6 +149,25 @@ test("contacts CLI quick starts set mysql_native_password like samples", () => {
   }
 });
 
+test("rust compose shares a cargo target volume across samples", () => {
+  const root = join(scripts, "..");
+  const files = [
+    "samples/rust/contacts-simple-cli/compose.yml",
+    "samples/rust/contacts-crud-enriched-medium-rest/compose.yml",
+    "samples/rust/complex-game-rest/compose.yml",
+    "samples/rust/user-roles-simple-cli/compose.yml",
+    "samples/rust/outliers/compose.yml",
+    "quick_starts/contacts_cli/rust/compose.yml",
+    "performance/mapping_comparison/rust/compose.yml",
+  ];
+  for (const file of files) {
+    const text = readFileSync(join(root, file), "utf8");
+    assert.match(text, /datasources-cargo-target:\/cargo-target/);
+    assert.match(text, /external: true/);
+    assert.equal(text.includes("- /cargo-target"), false, file);
+  }
+});
+
 test("csharp compose isolates global packages per project", () => {
   const root = join(scripts, "..");
   const files = [

@@ -50,6 +50,7 @@ done
 if [ -n "$node$dotnet$rust" ]; then build_image datasources-e2e-node e2e-node.Dockerfile; fi
 if [ -n "$dotnet" ]; then build_image datasources-e2e-dotnet e2e-dotnet.Dockerfile; fi
 if [ -n "$rust" ]; then build_image datasources-e2e-rust e2e-rust.Dockerfile; fi
+if [ -n "$rust" ]; then docker volume create datasources-cargo-target >/dev/null; fi
 
 mkdir -p "${HOME}/.cache/datasources-npm" "${HOME}/.cache/datasources-nuget" "${HOME}/.cache/datasources-cargo"
 reports_dir="$repo/performance/mapping_comparison/reports"

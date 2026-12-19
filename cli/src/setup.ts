@@ -263,8 +263,6 @@ const dropConflictingLocalNpmFileSpecs = async (flags: Flags, deps: Deps): Promi
   deps.log(cargoPath);
   if (flags.dryRun) return;
   await deps.fs.writeFile(cargoPath, next);
-  const cargoLock = join(flags.cwd, "Cargo.lock");
-  if ((await optional(deps.fs, cargoLock)) !== undefined) await deps.fs.unlink(cargoLock);
 };
 
 const npmProject = `${JSON.stringify({ private: true }, null, 2)}\n`;

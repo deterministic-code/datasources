@@ -50,10 +50,15 @@ services:
     volumes:
       - ${HOME}/.cache/datasources-npm:/npm-cache
       - ${HOME}/.cache/datasources-cargo:/cargo
-      - /cargo-target
+      - datasources-cargo-target:/cargo-target
     working_dir: /work
     environment:
       CARGO_TARGET_DIR: /cargo-target
       npm_config_cache: /npm-cache
       MYSQL_URL: mysql://ds:ds@mysql:3306/datasources
       POSTGRES_URL: postgres://ds:ds@postgres:5432/datasources
+
+volumes:
+  datasources-cargo-target:
+    external: true
+
