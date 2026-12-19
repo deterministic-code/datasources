@@ -17,6 +17,9 @@ import {
   tableOf,
 } from "./createInput.ts";
 import type { GenerateRequest } from "./GenerateRequest.ts";
+import { toNative as csharpNative } from "@deterministic-code/csharp-generators/deterministic-type-converter";
+import { toNative as rustNative } from "@deterministic-code/rust-generators/deterministic-type-converter";
+import { toNative as typescriptNative } from "@deterministic-code/typescript-generators/deterministic-type-converter";
 import { ignoreListOf } from "./ignoreList.ts";
 import { serviceTmpl as csharpServiceTmpl } from "./templates/csharp.ts";
 import { modTmpl, serviceTmpl as rustServiceTmpl } from "./templates/rust.ts";
@@ -39,26 +42,10 @@ type AuthoredService = {
   methods: ServiceMethod[];
 };
 
-const csharpNatives: Record<string, string> = {
-  integer: "long",
-  biginteger: "long",
-  uuid: "Guid",
-  boolean: "bool",
-  datetime: "DateTime",
-};
-const rustNatives: Record<string, string> = {
-  integer: "i32",
-  biginteger: "i64",
-  string: "String",
-  uuid: "Uuid",
-  boolean: "bool",
-};
-const typescriptNatives: Record<string, string> = { integer: "number", biginteger: "number", uuid: "string" };
-
 const natives: Record<CrudSourceLang, (specType: string) => string> = {
-  csharp: (type) => csharpNatives[type] ?? type,
-  rust: (type) => rustNatives[type] ?? type,
-  typescript: (type) => typescriptNatives[type] ?? type,
+  csharp: (type) => csharpNative(type) || type,
+  rust: (type) => rustNative(type) || type,
+  typescript: (type) => typescriptNative(type) || type,
 };
 
 const ext: Record<CrudSourceLang, string> = {

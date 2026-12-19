@@ -32,6 +32,7 @@ export class ReadonlyRepositoryBuilder<T = Cells> {
     const entity = options.entity ?? options.type?.name ?? "";
     const names = options.readProperties ?? (options.type ? fieldNamesOf(options.type) : []);
     if (objectConverter instanceof MetaDataRowTypeConverter) {
+      objectConverter.schema = options.schema;
       objectConverter.referenceColumns = propertyMappings;
       objectConverter.ids = idsFromSchema(options.schema).length ? idsFromSchema(options.schema) : this.ids(options);
       objectConverter.references.clear();

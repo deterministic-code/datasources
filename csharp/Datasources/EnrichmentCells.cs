@@ -169,10 +169,20 @@ static class EnrichmentCells
     {
         var target = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
         var raw = value is Value cell ? cell.ToObject() : value;
-        if (raw is not null && !target.IsInstanceOfType(raw))
-            raw = MetaDataRowTypeConverter<Row>.Coerced(raw, target, coerceId: true)
-                ?? throw new DatasourceException($"Cannot assign {raw.GetType().Name} to \"{prop.Name}\"");
-        prop.SetValue(obj, raw);
+        switch (raw)
+        {
+            case null:
+                prop.SetValue(obj, null);
+                break;
+            case { } boxed when target.IsInstanceOfType(boxed):
+                prop.SetValue(obj, boxed);
+                break;
+            case long n when MetaDataRowTypeConverter<Row>.Integer(target, n) is { } number:
+                prop.SetValue(obj, number);
+                break;
+            case { } boxed:
+                throw new DatasourceException($"Cannot assign {boxed.GetType().Name} to \"{prop.Name}\"");
+        }
     }
 
     static object? NewMapValue(IDictionary map)

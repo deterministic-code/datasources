@@ -3,7 +3,6 @@ mod bool_converter;
 mod datetime_converter;
 mod decimal_converter;
 mod float_converter;
-mod integer_converter;
 mod string_converter;
 mod uuid_converter;
 
@@ -16,7 +15,6 @@ pub use bool_converter::BoolConverter;
 pub use datetime_converter::DateTimeConverter;
 pub use decimal_converter::DecimalConverter;
 pub use float_converter::FloatConverter;
-pub use integer_converter::IntegerConverter;
 pub use string_converter::StringConverter;
 pub use uuid_converter::UuidConverter;
 
@@ -31,12 +29,6 @@ fn catalog() -> Vec<(
         ("decimal", Box::new(DecimalConverter)),
         ("float", Box::new(FloatConverter)),
         ("binary", Box::new(BinaryConverter)),
-        ("integer", Box::new(IntegerConverter)),
-        ("unsignedinteger", Box::new(IntegerConverter)),
-        ("smallinteger", Box::new(IntegerConverter)),
-        ("unsignedsmallinteger", Box::new(IntegerConverter)),
-        ("biginteger", Box::new(IntegerConverter)),
-        ("unsignedbiginteger", Box::new(IntegerConverter)),
         ("string", Box::new(StringConverter)),
     ]
 }
@@ -92,12 +84,6 @@ mod tests {
             "decimal",
             "float",
             "binary",
-            "integer",
-            "unsignedinteger",
-            "smallinteger",
-            "unsignedsmallinteger",
-            "biginteger",
-            "unsignedbiginteger",
             "string",
         ] {
             assert!(catalog.contains_key(key));

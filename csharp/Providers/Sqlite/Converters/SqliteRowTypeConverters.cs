@@ -6,10 +6,8 @@ internal static class SqliteRowTypeConverters
 {
     public static readonly IReadOnlyDictionary<string, TypeConverter<Value, Value>> All = Catalog();
 
-    static IReadOnlyDictionary<string, TypeConverter<Value, Value>> Catalog()
-    {
-        var integer = new IntegerConverter();
-        return new Dictionary<string, TypeConverter<Value, Value>>
+    static IReadOnlyDictionary<string, TypeConverter<Value, Value>> Catalog() =>
+        new Dictionary<string, TypeConverter<Value, Value>>
         {
             ["boolean"] = new BoolConverter(),
             ["datetime"] = new DateTimeConverter(),
@@ -17,14 +15,8 @@ internal static class SqliteRowTypeConverters
             ["decimal"] = new DecimalConverter(),
             ["float"] = new FloatConverter(),
             ["binary"] = new BinaryConverter(),
-            ["integer"] = integer,
-            ["unsignedinteger"] = integer,
-            ["smallinteger"] = integer,
-            ["unsignedsmallinteger"] = integer,
-            ["biginteger"] = integer,
-            ["unsignedbiginteger"] = integer,
+            ["string"] = new StringConverter(),
         };
-    }
 
     public static Value Reverse(Value value) => value switch
     {

@@ -14,8 +14,12 @@ const forward: Record<string, string> = {
 
 const reverse: Record<string, string> = {
   boolean: "boolean",
+  smallinteger: "number",
+  unsignedsmallinteger: "number",
   integer: "number",
-  biginteger: "bigint",
+  unsignedinteger: "number",
+  biginteger: "number",
+  unsignedbiginteger: "number",
   datetime: "Date",
   binary: "Uint8Array",
 };
