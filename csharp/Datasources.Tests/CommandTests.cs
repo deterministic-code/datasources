@@ -17,7 +17,7 @@ public class CommandTests
 
     sealed class User
     {
-        public int id { get; set; }
+        public long id { get; set; }
         public string username { get; set; } = "";
         public string email { get; set; } = "";
         public string contact_name1 { get; set; } = "";

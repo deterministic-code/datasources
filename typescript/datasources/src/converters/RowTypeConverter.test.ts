@@ -3,6 +3,7 @@ import type { Value } from "./Value.ts";
 import { TypeConverter } from "./TypeConverter.ts";
 import { MetaDataRowTypeConverter } from "./MetaDataRowTypeConverter.ts";
 import { RowTypeConverter } from "./RowTypeConverter.ts";
+import { Schema } from "../Schema.ts";
 
 class OnlyOne extends TypeConverter<Value, Value> {
   convert = (value: Value): Value => value === 1;
@@ -34,27 +35,27 @@ describe("MetaDataRowTypeConverter", () => {
     expect(converter.convert({ flag: 1 }, Item)).toBeInstanceOf(Item);
   });
 
-  it("coerces text to a number property and keeps a string", () => {
+  it("does not coerce text onto a number property", () => {
     class Item {
       n = 0;
       code = "";
     }
     const converter = new MetaDataRowTypeConverter<Item>();
-    expect(converter.convert({ n: "007", code: "007" }, Item)).toMatchObject({ n: 7, code: "007" });
-    expect(converter.convert({ n: "+5", code: "+5" }, Item)).toMatchObject({ n: 5, code: "+5" });
+    expect(converter.convert({ n: "007", code: "007" }, Item)).toMatchObject({ n: "007", code: "007" });
+    expect(converter.convert({ n: "+5", code: "+5" }, Item)).toMatchObject({ n: "+5", code: "+5" });
     expect(converter.convert({ n: "x" }, Item).n).toBe("x");
     expect(converter.convert({ n: "" }, Item).n).toBe("");
   });
 
-  it("coerces a number to a boolean property", () => {
+  it("does not coerce a number onto a boolean property", () => {
     class Item {
       flag = false;
     }
     const converter = new MetaDataRowTypeConverter<Item>();
-    expect(converter.convert({ flag: 1 }, Item).flag).toBe(true);
-    expect(converter.convert({ flag: 0 }, Item).flag).toBe(false);
-    expect(converter.convert({ flag: "true" }, Item).flag).toBe(true);
-    expect(converter.convert({ flag: "false" }, Item).flag).toBe(false);
+    expect(converter.convert({ flag: 1 }, Item).flag).toBe(1);
+    expect(converter.convert({ flag: 0 }, Item).flag).toBe(0);
+    expect(converter.convert({ flag: "true" }, Item).flag).toBe("true");
+    expect(converter.convert({ flag: "false" }, Item).flag).toBe("false");
     expect(converter.convert({ flag: "maybe" }, Item).flag).toBe("maybe");
   });
 
@@ -64,6 +65,32 @@ describe("MetaDataRowTypeConverter", () => {
     }
     const converter = new MetaDataRowTypeConverter<Item>();
     expect(converter.convert({ name: null }, Item).name).toBeNull();
+  });
+
+  it("skips nested objects unless the schema lists the field", () => {
+    class Item {
+      Type: { Id?: number } = { Id: 0 };
+      name = "";
+    }
+    const skip = new MetaDataRowTypeConverter<Item>();
+    skip.schema = new Schema({ name: { type: "string", nullable: false, hasDefault: false } });
+    expect(skip.convert({ Type: 4, name: "ada" }, Item).Type).toEqual({ Id: 0 });
+    const listed = new MetaDataRowTypeConverter<Item>();
+    listed.schema = new Schema({ Type: { type: "integer", nullable: false, hasDefault: false } });
+    expect(listed.convert({ Type: 4 }, Item).Type).toBe(4);
+  });
+
+  it("assigns Date and Uint8Array onto constructed defaults", () => {
+    class Item {
+      created = new Date(0);
+      version = new Uint8Array();
+    }
+    const converter = new MetaDataRowTypeConverter<Item>();
+    const opened = new Date("2001-01-01T00:00:00.000Z");
+    const stamp = new Uint8Array([1]);
+    const dest = converter.convert({ created: opened, version: stamp }, Item);
+    expect(dest.created).toEqual(opened);
+    expect([...dest.version]).toEqual([1]);
   });
 
   it("copies a reference id onto the nested object", () => {

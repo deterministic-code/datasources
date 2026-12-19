@@ -85,7 +85,7 @@ const camel = (name: string): string => {
 };
 
 const native = {
-  csharp: (t: string) => (t === "integer" ? "long" : t === "uuid" ? "Guid" : t),
+  csharp: (t: string) => (t === "integer" ? "int" : t === "uuid" ? "Guid" : t),
   typescript: (t: string) => (t === "integer" ? "number" : t),
   rust: (t: string) => (t === "integer" ? "i32" : t === "string" ? "String" : t === "uuid" ? "Uuid" : t),
 } as const;

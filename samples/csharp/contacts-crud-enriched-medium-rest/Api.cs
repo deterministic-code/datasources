@@ -142,7 +142,7 @@ public sealed class Api
         IExpression? combined = null;
         foreach (var key in keys.Where(key => query.GetValueOrDefault(ToCamel(key), "").Length > 0))
         {
-            IExpression part = new Datasources.Operator.Equals(key, key == "Id" ? long.Parse(query[ToCamel(key)]) : (Value)query[ToCamel(key)]);
+            IExpression part = new Datasources.Operator.Equals(key, key == "Id" ? int.Parse(query[ToCamel(key)]) : (Value)query[ToCamel(key)]);
             combined = combined is null ? part : new Datasources.Operator.And(combined, part);
         }
         return combined is null ? null : new Where(combined);
@@ -162,8 +162,8 @@ public sealed class Api
         return row;
     }
 
-    static long RequiredNumber(Dictionary<string, string> query, string key) =>
-        long.TryParse(Required(query, key), out var value) ? value : throw new RequestError($"{key} is required");
+    static int RequiredNumber(Dictionary<string, string> query, string key) =>
+        int.TryParse(Required(query, key), out var value) ? value : throw new RequestError($"{key} is required");
 
     static string Required(Dictionary<string, string> query, string key) =>
         (query.GetValueOrDefault(key) ?? "").Length > 0 ? query[key] : throw new RequestError($"{key} is required");

@@ -1377,6 +1377,37 @@ services: []
     expect(Object.keys(store.files).some((path) => path.includes("generated"))).toBe(false);
   });
 
+  it("omits rust assign helpers for types without a converter pair", async () => {
+    const files = {
+      "types.yaml": `version: 1.0.0
+types:
+  - note:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - rank:
+            type: character
+`,
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`,
+    };
+    const rust = await deterministic.generateRepositories({
+      dialect: "rust",
+      reader: memoryReader(files),
+      settings: { "backend.datasources": "sqlite" },
+      env: { INSTALLED_PROVIDERS: "sqlite" },
+    });
+    const schema = textOf(rust, "schema_objects.rs");
+    expect(schema).toContain("datasources::assign_i32");
+    expect(schema).not.toContain("rank");
+  });
+
   it("maps legacy contacts and enriches contact lists", async () => {
     const csharp = await deterministic.generateRepositories(request("csharp"));
     const typescript = await deterministic.generateRepositories(request("typescript"));
@@ -1494,6 +1525,11 @@ services: []
     expect(contactTs).toContain("readonly address: AddressesRepository");
     expect(contactCs).toContain("public AddressesRepository Address { get; }");
     expect(textOf(rust, "schema_objects.rs")).toContain("impl SchemaObject for Contact");
+    expect(textOf(rust, "schema_objects.rs")).toContain("fn assign_from_row");
+    expect(textOf(rust, "schema_objects.rs")).toContain("fn reverse_to_row");
+    expect(textOf(rust, "schema_objects.rs")).toContain("fn nested_payload");
+    expect(textOf(rust, "schema_objects.rs")).toContain("datasources::assign_i32");
+    expect(textOf(rust, "schema_objects.rs")).toContain("datasources::assign_i32_opt");
     expect(textOf(rustSchema, "contactSchema.rs")).toContain("Schema::new");
     expect(textOf(rustSchema, "contactSchema.rs")).toContain('"integer"');
     expect(textOf(rust, "contactsRepository.rs")).not.toContain("impl Entity");
@@ -2573,6 +2609,7 @@ types: []
       fieldType(textOf(csharp, "Datasource/Base.cs"), "Id"),
     );
     expect(textOf(csharp, "View/Address.cs")).not.toMatch(/string ContactId/);
+    expect(fieldType(textOf(csharp, "View/Address.cs"), "Floor")).toBe("uint?");
     const typescript = await deterministic.generateTypes(request("typescript"));
     expect(fieldType(textOf(typescript, "datasource/addressBase.ts"), "contactId")).toBe(
       fieldType(textOf(typescript, "datasource/contactsBase.ts"), "id"),

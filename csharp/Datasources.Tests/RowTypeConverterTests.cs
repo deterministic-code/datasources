@@ -67,65 +67,73 @@ public class RowTypeConverterTests
     }
 
     [Fact]
-    public void CoercesTextToLongAndKeepsString()
+    public void ThrowsWhenTextAssignedToLong()
     {
-        var user = new MetaDataRowTypeConverter<User>().Convert(new Row
+        var ex = Assert.Throws<DatasourceException>(() => new MetaDataRowTypeConverter<User>().Convert(new Row
         {
             ["Id"] = "007",
             ["Username"] = "007",
-        });
-        Assert.Equal(7L, user.Id);
-        Assert.Equal("007", user.Username);
-        var plus = new MetaDataRowTypeConverter<User>().Convert(new Row
-        {
-            ["Id"] = "+5",
-            ["Username"] = "+5",
-        });
-        Assert.Equal(5L, plus.Id);
-        Assert.Equal("+5", plus.Username);
+        }));
+        Assert.Equal("Cannot assign String to \"Id\"", ex.Message);
     }
 
     [Fact]
-    public void CoercesLongToBool()
+    public void AssignsLongCellOntoInt()
     {
-        var user = new MetaDataRowTypeConverter<User>().Convert(new Row
-        {
-            ["Id"] = 7L,
-            ["Username"] = "ada",
-            ["IsEnabled"] = 1L,
-        });
-        Assert.True(user.IsEnabled);
-        Assert.False(new MetaDataRowTypeConverter<User>().Convert(new Row { ["IsEnabled"] = 0L }).IsEnabled);
+        Assert.Equal(1, new MetaDataRowTypeConverter<Counted>().Convert(new Row { ["id"] = 1L }).id);
     }
 
     [Fact]
-    public void LeavesIntPropertyWhenCellIsLong()
-    {
-        var row = new MetaDataRowTypeConverter<Counted>().Convert(new Row { ["id"] = 1L });
-        Assert.Equal(0, row.id);
-    }
-
-    [Fact]
-    public void CoercesIntPropertyWhenShouldCoerceId()
+    public void AssignsLongCellOntoIntWhenShouldCoerceId()
     {
         var converter = new MetaDataRowTypeConverter<Counted> { ShouldCoerceId = true };
         Assert.Equal(1, converter.Convert(new Row { ["id"] = 1L }).id);
-        Assert.Throws<OverflowException>(() => converter.Convert(new Row { ["id"] = (long)int.MaxValue + 1 }));
     }
 
     [Fact]
-    public void CoercesGuidOntoString()
+    public void ThrowsWhenGuidAssignedToString()
     {
         var id = System.Guid.Parse("54ef41f2-0cb4-4c72-97a7-776fd183f5ed");
-        var row = new MetaDataRowTypeConverter<Keyed>().Convert(new Row { ["Uuid"] = new Value.Guid(id) });
-        Assert.Equal(id.ToString(), row.Uuid);
+        var ex = Assert.Throws<DatasourceException>(() =>
+            new MetaDataRowTypeConverter<Keyed>().Convert(new Row { ["Uuid"] = new Value.Guid(id) }));
+        Assert.Equal("Cannot assign Guid to \"Uuid\"", ex.Message);
     }
 
     [Fact]
-    public void CoercesLongOntoString()
+    public void ThrowsWhenLongAssignedToString()
     {
-        var row = new MetaDataRowTypeConverter<Keyed>().Convert(new Row { ["Uuid"] = 1L });
-        Assert.Equal("1", row.Uuid);
+        var ex = Assert.Throws<DatasourceException>(() =>
+            new MetaDataRowTypeConverter<Keyed>().Convert(new Row { ["Uuid"] = 1L }));
+        Assert.Equal("Cannot assign Int64 to \"Uuid\"", ex.Message);
+    }
+
+    sealed class FloorLong
+    {
+        public long? Floor { get; set; }
+    }
+
+    sealed class FloorUint
+    {
+        public uint? Floor { get; set; }
+    }
+
+    static Schema UnsignedFloor() => new(new Dictionary<string, SchemaColumn>
+    {
+        ["Floor"] = new("unsignedinteger", true),
+    });
+
+    [Fact]
+    public void AssignsUnsignedIntegerCellOntoLong()
+    {
+        var converter = new MetaDataRowTypeConverter<FloorLong> { Schema = UnsignedFloor() };
+        Assert.Equal(2L, converter.Convert(new Row { ["Floor"] = 2L }).Floor);
+    }
+
+    [Fact]
+    public void AssignsUnsignedIntegerCellOntoUint()
+    {
+        var converter = new MetaDataRowTypeConverter<FloorUint> { Schema = UnsignedFloor() };
+        Assert.Equal(2u, converter.Convert(new Row { ["Floor"] = 2L }).Floor);
     }
 
     public class Keyed
@@ -162,15 +170,14 @@ public class RowTypeConverterTests
     }
 
     [Fact]
-    public void EmptyTextLeavesIntegerAtDefault()
+    public void EmptyTextThrowsOnInteger()
     {
-        var user = new MetaDataRowTypeConverter<User>().Convert(new Row
+        var ex = Assert.Throws<DatasourceException>(() => new MetaDataRowTypeConverter<User>().Convert(new Row
         {
             ["Id"] = "",
             ["Username"] = "ada"
-        });
-        Assert.Equal(0L, user.Id);
-        Assert.Equal("ada", user.Username);
+        }));
+        Assert.Equal("Cannot assign String to \"Id\"", ex.Message);
     }
 
     [Fact]

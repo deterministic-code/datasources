@@ -14,17 +14,13 @@ describe("MysqlRowTypeConverters", () => {
     const blob = new Uint8Array([1, 2, 3, 4]);
     const latin1 = Buffer.from(blob).toString("latin1");
     const converter = RowTypeConverter.from(MysqlRowTypeConverters, {
-      textToInteger: "integer",
       textToDecimal: "decimal",
       textToDatetime: "datetime",
       textToBinary: "binary",
-      intToInteger: "integer",
       intToFloat: "float",
       intToBoolean: "boolean",
-      floatToInteger: "integer",
       floatToFloat: "float",
       floatToDecimal: "decimal",
-      decimalToInteger: "integer",
       decimalToFloat: "float",
       decimalToDecimal: "decimal",
       datetimeToDatetime: "datetime",
@@ -33,13 +29,10 @@ describe("MysqlRowTypeConverters", () => {
     });
     expect(
       converter.convert({
-        textToInteger: "10",
         textToDecimal: "10.50",
         textToDatetime: "2020-01-02T03:04:05.000Z",
         textToBinary: latin1,
-        intToInteger: 10,
         intToFloat: 10,
-        floatToInteger: 10.0,
         floatToFloat: 10.9,
         floatToDecimal: 10.5,
         decimalToFloat: 1.23456789012346,
@@ -48,13 +41,10 @@ describe("MysqlRowTypeConverters", () => {
         intToBoolean: 1,
       }),
     ).toEqual({
-      textToInteger: 10,
       textToDecimal: "10.5",
       textToDatetime: opened,
       textToBinary: blob,
-      intToInteger: 10,
       intToFloat: 10,
-      floatToInteger: 10,
       floatToFloat: 10.9,
       floatToDecimal: "10.5",
       decimalToFloat: 1.23456789012346,
@@ -65,31 +55,20 @@ describe("MysqlRowTypeConverters", () => {
     expect(converter.convert({ decimalToFloat: "1.23456789012346" })).toEqual({
       decimalToFloat: 1.23456789012346,
     });
-    expect(converter.convert({ decimalToInteger: "10.00000000000000" })).toEqual({ decimalToInteger: 10 });
     const token = "550e8400-e29b-41d4-a716-446655440000";
     expect(converter.convert({ binaryToGuid: Buffer.from(token, "utf8") })).toEqual({ binaryToGuid: token });
     expect(converter.reverseConvert({ intToBoolean: true, boolToBoolean: false })).toEqual({
       intToBoolean: 1,
       boolToBoolean: 0,
     });
-    expect(converter.convert({ textToInteger: "10.0" })).toEqual({ textToInteger: 10 });
-    expect(converter.convert({ floatToInteger: "10.0" })).toEqual({ floatToInteger: 10 });
-    expect(converter.convert({ decimalToInteger: "10.00000000000000" })).toEqual({
-      decimalToInteger: 10,
-    });
-    expect(() => converter.convert({ decimalToInteger: "10.50000000000000" })).toThrow(/is not a long/);
     expect(
       converter.reverseConvert({
-        intToInteger: 10,
-        floatToInteger: 10,
         textToBinary: blob,
         datetimeToDatetime: opened,
         decimalToDecimal: "10.50",
         floatToDecimal: 10.5,
       }),
     ).toEqual({
-      intToInteger: 10n,
-      floatToInteger: 10n,
       textToBinary: blob,
       datetimeToDatetime: "2020-01-02 03:04:05.000",
       decimalToDecimal: "10.5",

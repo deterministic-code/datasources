@@ -4,10 +4,7 @@ import { BoolConverter } from "./BoolConverter.ts";
 import { DateTimeConverter } from "./DateTimeConverter.ts";
 import { DecimalConverter } from "./DecimalConverter.ts";
 import { FloatConverter } from "./FloatConverter.ts";
-import { IntegerConverter } from "./IntegerConverter.ts";
 import { UuidConverter } from "./UuidConverter.ts";
-
-const integer = new IntegerConverter();
 
 export const PostgresRowTypeConverters: Record<string, TypeConverter<Value, Value>> = {
   boolean: new BoolConverter(),
@@ -16,12 +13,6 @@ export const PostgresRowTypeConverters: Record<string, TypeConverter<Value, Valu
   decimal: new DecimalConverter(),
   float: new FloatConverter(),
   binary: new BinaryConverter(),
-  integer,
-  unsignedinteger: integer,
-  smallinteger: integer,
-  unsignedsmallinteger: integer,
-  biginteger: integer,
-  unsignedbiginteger: integer,
 };
 
 export const reverse = (value: Value): Value =>
@@ -32,4 +23,3 @@ export const reverse = (value: Value): Value =>
       : value instanceof Uint8Array
         ? PostgresRowTypeConverters.binary.reverseConvert(value)
         : value;
-

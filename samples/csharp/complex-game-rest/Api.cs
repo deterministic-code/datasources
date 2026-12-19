@@ -112,7 +112,7 @@ public sealed class Api
         var name = query.GetValueOrDefault("name") ?? "";
         if (id.Length > 0 && name.Length == 0)
         {
-            var game = await games.ReadSingle(new Where(new Datasources.Operator.Equals("Id", long.Parse(id))), options);
+            var game = await games.ReadSingle(new Where(new Datasources.Operator.Equals("Id", int.Parse(id))), options);
             return (200, JsonObject.ToString(game is null ? new List<Game>() : new List<Game> { game }));
         }
         return (200, JsonObject.ToString(await List(games, WhereOf(query, ["Id", "Name"]), options)));
@@ -124,7 +124,7 @@ public sealed class Api
             ?? query.GetValueOrDefault("categoryId") ?? query.GetValueOrDefault("category_id") ?? "";
         IWhere filter = raw.Length == 0
             ? new Where(new Datasources.Operator.IsNull(new Identifier("CategoryId")))
-            : new Where(new Datasources.Operator.Equals("CategoryId", long.Parse(raw)));
+            : new Where(new Datasources.Operator.Equals("CategoryId", int.Parse(raw)));
         return (200, JsonObject.ToString(await List(categories, filter)));
     }
 
@@ -153,7 +153,7 @@ public sealed class Api
         return (204, "");
     }
 
-    static void SetId<T>(T row, long id)
+    static void SetId<T>(T row, int id)
     {
         if (row is User user) user.Id = id;
         else if (row is Category category) category.Id = id;
@@ -179,7 +179,7 @@ public sealed class Api
         foreach (var key in keys.Where(key => query.GetValueOrDefault(ToCamel(key), "").Length > 0))
         {
             var raw = query[ToCamel(key)];
-            IExpression part = new Datasources.Operator.Equals(key, NumberKey(key) ? long.Parse(raw) : (Value)raw);
+            IExpression part = new Datasources.Operator.Equals(key, NumberKey(key) ? int.Parse(raw) : (Value)raw);
             combined = combined is null ? part : new Datasources.Operator.And(combined, part);
         }
         return combined is null ? null : new Where(combined);
@@ -191,8 +191,8 @@ public sealed class Api
 
     static T Read<T>(string? body) where T : new() => JsonObject.FromString<T>(body);
 
-    static long RequiredNumber(Dictionary<string, string> query, string key) =>
-        long.TryParse(Required(query, key), out var value) ? value : throw new RequestError($"{key} is required");
+    static int RequiredNumber(Dictionary<string, string> query, string key) =>
+        int.TryParse(Required(query, key), out var value) ? value : throw new RequestError($"{key} is required");
 
     static string Required(Dictionary<string, string> query, string key) =>
         (query.GetValueOrDefault(key) ?? "").Length > 0 ? query[key] : throw new RequestError($"{key} is required");

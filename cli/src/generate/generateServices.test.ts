@@ -333,15 +333,15 @@ services:
     const cs = csharp.find((entry) => entry.filename.endsWith("ContactsService.cs"));
     expect(cs?.kind).toBe("content");
     if (cs?.kind !== "content") throw new Error("missing csharp service");
-    expect(cs.contents).toContain("Guid Guid");
+    expect(cs.contents).toContain("System.Guid Guid");
     expect(cs.contents).toContain("bool Active");
-    expect(cs.contents).toContain("DateTime Created");
+    expect(cs.contents).toContain("System.DateTime Created");
     expect(cs.contents).toContain("long Amount");
     const rust = await deterministic.generateServices(request(files, "rust"));
     const rs = rust.find((entry) => entry.filename.endsWith("contactsService.rs"));
     expect(rs?.kind).toBe("content");
     if (rs?.kind !== "content") throw new Error("missing rust service");
-    expect(rs.contents).toContain("guid: Uuid");
+    expect(rs.contents).toContain("guid: uuid::Uuid");
     expect(rs.contents).toContain("email: String");
     expect(rs.contents).toContain("amount: i64");
   });
