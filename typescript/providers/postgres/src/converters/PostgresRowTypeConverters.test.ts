@@ -19,6 +19,10 @@ describe("PostgresRowTypeConverters", () => {
       boolToBoolean: "boolean",
       decimalToFloat: "float",
       binaryToGuid: "uuid",
+      textToBinary: "binary",
+      textToInteger: "integer",
+      floatToInteger: "integer",
+      decimalToInteger: "integer",
     });
     expect(
       converter.convert({
@@ -49,7 +53,23 @@ describe("PostgresRowTypeConverters", () => {
       boolToBoolean: false,
     });
     const token = "550e8400-e29b-41d4-a716-446655440000";
-    expect(converter.convert({ binaryToGuid: Buffer.from(token, "utf8") })).toEqual({ binaryToGuid: token });
+    const stamp = new Uint8Array([1]);
+    expect(
+      converter.convert({ binaryToGuid: Uint8Array.from(Buffer.from(token.replaceAll("-", ""), "hex")) }),
+    ).toEqual({ binaryToGuid: token });
+    expect(converter.convert({ binaryToGuid: Uint8Array.from(Buffer.from(token, "utf8")) })).toEqual({
+      binaryToGuid: token,
+    });
+    expect(converter.convert({ binaryToGuid: stamp })).toEqual({ binaryToGuid: stamp });
+    expect(
+      converter.reverseConvert({
+        textToBinary: stamp,
+        binaryToGuid: Uint8Array.from(Buffer.from(token.replaceAll("-", ""), "hex")),
+      }),
+    ).toEqual({
+      textToBinary: stamp,
+      binaryToGuid: token,
+    });
     expect(converter.reverseConvert({ intToBoolean: true, boolToBoolean: false })).toEqual({
       intToBoolean: 1,
       boolToBoolean: 0,

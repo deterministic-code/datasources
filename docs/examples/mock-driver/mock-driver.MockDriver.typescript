@@ -1,5 +1,5 @@
 export class MockDriver implements IDriver {
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>> = {};
+  rowTypeConverters: RowTypeConverters = {};
   columnType = identityColumnType;
   defaultValueConverter = emptyDefaultValueConverter;
   connection = (_options?: DatasourceOptions): IConnection => new MockConnection();

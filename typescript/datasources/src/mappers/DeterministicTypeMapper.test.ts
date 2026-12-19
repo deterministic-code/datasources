@@ -15,12 +15,12 @@ describe("DeterministicTypeMapper", () => {
     expect(types.map("Uint8Array")).toBe("binary");
     expect(types.map("string")).toBe("");
     expect(types.reverseMap("boolean")).toBe("boolean");
-    expect(types.reverseMap("smallinteger")).toBe("number");
-    expect(types.reverseMap("unsignedsmallinteger")).toBe("number");
-    expect(types.reverseMap("integer")).toBe("number");
-    expect(types.reverseMap("unsignedinteger")).toBe("number");
-    expect(types.reverseMap("biginteger")).toBe("number");
-    expect(types.reverseMap("unsignedbiginteger")).toBe("number");
+    expect(types.reverseMap("smallinteger")).toBe("integer");
+    expect(types.reverseMap("unsignedsmallinteger")).toBe("integer");
+    expect(types.reverseMap("integer")).toBe("integer");
+    expect(types.reverseMap("unsignedinteger")).toBe("integer");
+    expect(types.reverseMap("biginteger")).toBe("integer");
+    expect(types.reverseMap("unsignedbiginteger")).toBe("integer");
     expect(types.reverseMap("datetime")).toBe("Date");
     expect(types.reverseMap("binary")).toBe("Uint8Array");
     expect(types.reverseMap("string")).toBe("");

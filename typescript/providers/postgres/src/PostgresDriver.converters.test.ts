@@ -93,7 +93,7 @@ describe("PostgresDriver converters", () => {
         type: "bool",
         default: { value: "1" },
       }),
-    ).toBe("1");
+    ).toBe("TRUE");
     expect(
       PostgresDriver.nativeDefault({
         name: "flag",

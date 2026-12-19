@@ -14,14 +14,17 @@ const forward: Record<string, string> = {
 
 const reverse: Record<string, string> = {
   boolean: "boolean",
-  smallinteger: "number",
-  unsignedsmallinteger: "number",
-  integer: "number",
-  unsignedinteger: "number",
-  biginteger: "number",
-  unsignedbiginteger: "number",
+  smallinteger: "integer",
+  unsignedsmallinteger: "integer",
+  integer: "integer",
+  unsignedinteger: "integer",
+  biginteger: "integer",
+  unsignedbiginteger: "integer",
   datetime: "Date",
   binary: "Uint8Array",
+  uuid: "string",
+  decimal: "string",
+  float: "number",
 };
 
 export class DeterministicTypeMapper implements IMapper<string, string> {

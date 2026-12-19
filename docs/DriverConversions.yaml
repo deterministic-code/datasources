@@ -118,6 +118,13 @@ sqlite:
         to:
           guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "uuid"
+        fromType: "string"
+        from:
+          text: "550e8400-e29b-41d4-a716-446655440000"
+        toType: "Guid"
+        to:
+          guid: "550e8400-e29b-41d4-a716-446655440000"
+      - type: "uuid"
         fromType: "byte[]"
         from:
           bytes: &a5
@@ -390,6 +397,13 @@ sqlite:
         fromType: "Uuid"
         from: &a2
           guid: "550e8400-e29b-41d4-a716-446655440000"
+        toType: "Uuid"
+        to:
+          guid: "550e8400-e29b-41d4-a716-446655440000"
+      - type: "uuid"
+        fromType: "String"
+        from:
+          text: "550e8400-e29b-41d4-a716-446655440000"
         toType: "Uuid"
         to:
           guid: "550e8400-e29b-41d4-a716-446655440000"
@@ -942,58 +956,65 @@ mysql:
         fromType: "Guid"
         from: &a6
           guid: "550e8400-e29b-41d4-a716-446655440000"
-        toType: "string"
+        toType: "Guid"
         to:
+          guid: "550e8400-e29b-41d4-a716-446655440000"
+      - type: "uuid"
+        fromType: "string"
+        from:
           text: "550e8400-e29b-41d4-a716-446655440000"
+        toType: "Guid"
+        to:
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "uuid"
         fromType: "byte[]"
         from:
           bytes: *a5
-        toType: "string"
+        toType: "Guid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "decimal"
         fromType: "long"
         from:
           long: 7
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "7"
+          decimal: "7"
       - type: "decimal"
         fromType: "double"
         from:
           float: 10.5
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "string"
         from:
           text: "10.50"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "string"
         from:
           text: "10.50000000000000"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "long"
         from:
           long: 0
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "decimal"
         fromType: "string"
         from:
           text: "0.00"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "boolean"
         reverse: true
         fromType: "bool"
@@ -1915,58 +1936,65 @@ postgres:
         fromType: "Guid"
         from: &a9
           guid: "550e8400-e29b-41d4-a716-446655440000"
-        toType: "string"
+        toType: "Guid"
         to:
+          guid: "550e8400-e29b-41d4-a716-446655440000"
+      - type: "uuid"
+        fromType: "string"
+        from:
           text: "550e8400-e29b-41d4-a716-446655440000"
+        toType: "Guid"
+        to:
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "uuid"
         fromType: "byte[]"
         from:
           bytes: *a5
-        toType: "string"
+        toType: "Guid"
         to:
-          text: "550e8400-e29b-41d4-a716-446655440000"
+          guid: "550e8400-e29b-41d4-a716-446655440000"
       - type: "decimal"
         fromType: "long"
         from:
           long: 7
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "7"
+          decimal: "7"
       - type: "decimal"
         fromType: "double"
         from:
           float: 10.5
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "string"
         from:
           text: "10.50"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "string"
         from:
           text: "10.50000000000000"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "10.5"
+          decimal: "10.5"
       - type: "decimal"
         fromType: "long"
         from:
           long: 0
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "decimal"
         fromType: "string"
         from:
           text: "0.00"
-        toType: "string"
+        toType: "decimal"
         to:
-          text: "0"
+          decimal: "0"
       - type: "boolean"
         reverse: true
         fromType: "bool"

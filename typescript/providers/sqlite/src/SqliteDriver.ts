@@ -7,6 +7,7 @@ import {
   type ICommand,
   type IConnection,
   type IDriver,
+  type RowTypeConverters,
   type Information,
   type ITransaction,
   type IsolationLevel,
@@ -90,7 +91,7 @@ export class SqliteDriver implements IDriver {
     ],
     changeLogs: [],
   };
-  rowTypeConverters: Record<string, TypeConverter<Value, Value>> = SqliteRowTypeConverters;
+  rowTypeConverters: RowTypeConverters = SqliteRowTypeConverters;
   readonly quoteLeft = '"';
   readonly quoteRight = '"';
   readonly typeConverter = types;

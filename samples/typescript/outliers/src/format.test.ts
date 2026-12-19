@@ -45,6 +45,12 @@ describe("format", () => {
     expect(mapLines("create", row)).toContain("map create text_to_binary 0102");
     expect(mapLines("create", row)).toContain("map create binary_to_binary 0102");
     expect(mapLines("create", row)).toContain("map create int_to_boolean true");
+    expect(mapLines("create", mappingCell({ decimalToDecimal: "10.50000000000000" }))).toContain(
+      "map create decimal_to_decimal 10.5",
+    );
+    expect(mapLines("create", mappingCell({ decimalToDecimal: "10.0001" }))).toContain(
+      "map create decimal_to_decimal 10.0001",
+    );
     expect(mapLines("read", mappingCell({ decimalToFloat: 1.23456789012346 }))).toContain(
       "map read decimal_to_float 1.23456789012346",
     );

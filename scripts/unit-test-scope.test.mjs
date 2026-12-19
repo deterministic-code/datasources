@@ -13,6 +13,7 @@ const forbidden = [
   "Datasources.slnx",
   "--workspace",
   "npm run build",
+  "-p datasources-sqlite",
   "datasources-mysql",
   "datasources-postgres",
   "datasources-json",

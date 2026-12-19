@@ -1,25 +1,46 @@
-import { type Value, type TypeConverter } from "@deterministic-code/datasources";
-import { BinaryConverter } from "./BinaryConverter.ts";
-import { BoolConverter } from "./BoolConverter.ts";
-import { DateTimeConverter } from "./DateTimeConverter.ts";
-import { DecimalConverter } from "./DecimalConverter.ts";
-import { FloatConverter } from "./FloatConverter.ts";
-import { UuidConverter } from "./UuidConverter.ts";
+import { type Value, type RowTypeConverters } from "@deterministic-code/datasources";
+import { NumberToBooleanConverter } from "./NumberToBooleanConverter.ts";
+import { BooleanToNumberConverter } from "./BooleanToNumberConverter.ts";
+import { StringToDateConverter } from "./StringToDateConverter.ts";
+import { DateToStringConverter } from "./DateToStringConverter.ts";
+import { NumberToStringConverter } from "./NumberToStringConverter.ts";
+import { StringToStringConverter } from "./StringToStringConverter.ts";
+import { BinaryToStringConverter } from "./BinaryToStringConverter.ts";
+import { StringToNumberConverter } from "./StringToNumberConverter.ts";
+import { StringToIntegerConverter } from "./StringToIntegerConverter.ts";
+import { NumberToIntegerConverter } from "./NumberToIntegerConverter.ts";
+import { StringToBinaryConverter } from "./StringToBinaryConverter.ts";
 
-export const MysqlRowTypeConverters: Record<string, TypeConverter<Value, Value>> = {
-  boolean: new BoolConverter(),
-  datetime: new DateTimeConverter(),
-  uuid: new UuidConverter(),
-  decimal: new DecimalConverter(),
-  float: new FloatConverter(),
-  binary: new BinaryConverter(),
+export const MysqlRowTypeConverters: RowTypeConverters = {
+  number: {
+    boolean: new NumberToBooleanConverter(),
+    string: new NumberToStringConverter(),
+    integer: new NumberToIntegerConverter(),
+  },
+  boolean: {
+    number: new BooleanToNumberConverter(),
+  },
+  string: {
+    Date: new StringToDateConverter(),
+    string: new StringToStringConverter(),
+    number: new StringToNumberConverter(),
+    integer: new StringToIntegerConverter(),
+    Uint8Array: new StringToBinaryConverter(),
+  },
+  Date: {
+    string: new DateToStringConverter(),
+  },
+  Uint8Array: {
+    string: new BinaryToStringConverter(),
+  },
 };
+
+const pair = (source: string, destination: string, value: Value): Value =>
+  MysqlRowTypeConverters[source]?.[destination]?.convert(value) ?? value;
 
 export const reverse = (value: Value): Value =>
   typeof value === "boolean"
-    ? MysqlRowTypeConverters.boolean.reverseConvert(value)
+    ? pair("boolean", "number", value)
     : value instanceof Date
-      ? MysqlRowTypeConverters.datetime.reverseConvert(value)
-      : value instanceof Uint8Array
-        ? MysqlRowTypeConverters.binary.reverseConvert(value)
-        : value;
+      ? pair("Date", "string", value)
+      : value;

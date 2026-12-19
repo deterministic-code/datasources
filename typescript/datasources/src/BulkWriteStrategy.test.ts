@@ -201,8 +201,9 @@ describe("bulk write strategies", () => {
       created: Date | null = null;
     }
     class Stamp extends TypeConverter<Value, Value> {
-      convert = (from: Value): Value => from;
-      reverseConvert = (to: Value): Value => (to instanceof Date ? "2024-06-01 00:00:00.000" : to);
+      convert = (from: Value): Value =>
+        from instanceof Date ? "2024-06-01 00:00:00.000" : from;
+      reverseConvert = (to: Value): Value => to;
     }
     const connection = new MockConnection(undefined, "memory");
     const command = new MockCommand(connection);
@@ -215,7 +216,7 @@ describe("bulk write strategies", () => {
         type: Dated,
         entity: "parents",
         schema: new Schema({ created: { type: "datetime", nullable: true, hasDefault: false } }),
-        rowTypeConverters: { datetime: stamp },
+        rowTypeConverters: { Date: { string: stamp }, string: { Date: stamp } },
       },
       new StoredProcedureBulkWriteStrategy<Dated>("create_dated", "update_dated", "delete_dated"),
     );
@@ -223,7 +224,7 @@ describe("bulk write strategies", () => {
     const payload = command.executeCalls[0]?.parameters?.[0]?.value;
     expect(payload).toContain('"created":"2024-06-01 00:00:00.000"');
     expect(payload).not.toContain(created.toISOString());
-    expect(stamp.reverseConvert(created)).toBe("2024-06-01 00:00:00.000");
+    expect(stamp.convert(created)).toBe("2024-06-01 00:00:00.000");
   });
 
   it("payload encodes the remaining scalars", async () => {

@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import {
   ConsoleCommandMiddleware,
-  DeterministicTypeMapper,
   CreateTableStatement,
   CRUDRepository,
   MetaDataRowTypeConverter,
+  Schema,
   TransformMapper,
   Literal,
   Operator,
@@ -17,6 +17,7 @@ import {
   type IConnection,
   type Scalar,
   type TypeConverter,
+  type RowTypeConverters,
 } from "@deterministic-code/datasources";
 import {
   expectedRepositoryConsoleSignatures,
@@ -121,23 +122,6 @@ const rowOf = (row: SpecRow): RepositoryRow =>
     ]),
   );
 
-const fieldsOf = (
-  spec: RepositoryTypeSpec,
-  catalog: Record<string, TypeConverter<Value, Value>>,
-): Record<string, TypeConverter<Value, Value>> => {
-  const mapper = new DeterministicTypeMapper();
-  return Object.fromEntries(
-    [
-      ...Object.entries(spec.fields),
-      ...Object.entries(spec.converters ?? {}),
-    ].flatMap(([name, canonical]) => {
-      const mapped = mapper.map(canonical);
-      const converter = catalog[mapped || canonical];
-      return converter ? [[name, converter]] : [];
-    }),
-  );
-};
-
 const crudFieldsOf = (type: RepositoryTypeSpec, quote: (id: string) => string) => {
   const mapper: CRUDMapperSpec = type.crudMapper ?? {};
   return {
@@ -192,7 +176,7 @@ export const runRepositorySpec = async (
   connection: IConnection,
   execute: (statement: CreateTableStatement) => Promise<unknown>,
   dialect: RepositoryDialect,
-  types: Record<string, TypeConverter<Value, Value>>,
+  types: RowTypeConverters,
 ): Promise<void> => {
   const spec = parse(readFileSync(path, "utf8")) as RepositorySpec;
   if (specVerbose()) console.log(`\n--- ${spec.name} (${connection.provider}) ---`);
@@ -201,7 +185,7 @@ export const runRepositorySpec = async (
     : undefined;
   for (const statement of tables(spec.schema, (id) => id, rename))
     await execute(statement);
-  const mapping = new MetaDataRowTypeConverter<SpecRow>(fieldsOf(spec.type, types));
+  const mapping = new MetaDataRowTypeConverter<SpecRow>();
   const mappings = spec.type.mappings ?? {};
   const flatten = (row: RepositoryRow): RepositoryRow => flattenRepositoryRow(row, mappings);
   const repo = new CRUDRepository<SpecRow>(connection, {
@@ -209,6 +193,15 @@ export const runRepositorySpec = async (
     type: typeOf(spec.type),
     entity: spec.type.table,
     objectConverter: mapping,
+    schema: new Schema(
+      Object.fromEntries(
+        Object.entries(spec.type.fields).map(([name, type]) => [
+          name,
+          { type: spec.type.converters?.[name] ?? type, nullable: true, hasDefault: false },
+        ]),
+      ),
+    ),
+    rowTypeConverters: types,
     ...crudFieldsOf(spec.type, dialect.quote),
     readProperties: Object.keys(spec.type.fields),
   });

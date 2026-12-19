@@ -91,7 +91,7 @@ describe("DatasourceFactory", () => {
       reverseConvert = (to: string) => to;
     }
     const driver = new MockDriver();
-    driver.rowTypeConverters = { decimal: new Pass() };
+    driver.rowTypeConverters = { string: { string: new Pass() } };
     DatasourceFactory.register("sqlite", driver);
     const schema = new Schema({ amount: { type: "decimal", nullable: false, hasDefault: false } });
     const parts = new ReadonlyRepositoryBuilder().parts(new MockConnection(undefined, "sqlite"), { schema });

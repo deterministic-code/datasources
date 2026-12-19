@@ -101,10 +101,10 @@ describe("DefaultWriteEnrichmentStrategy", () => {
     const record: Record<string, number | boolean> = { type_id: 7, Active: true };
     await write.lookup(tree, [new Parent()], record, new Schema({}), column);
     class Flag extends TypeConverter<Value, Value> {
-      convert = (value: Value): Value => value === 1;
-      reverseConvert = (value: Value): Value => (value === true ? 1 : 0);
+      convert = (value: Value): Value => (typeof value === "boolean" ? (value ? 1 : 0) : value === 1);
+      reverseConvert = (value: Value): Value => value;
     }
-    const converted = RowTypeConverter.from({ boolean: new Flag() }, { Type: "integer", Active: "boolean" }).reverseConvert(
+    const converted = RowTypeConverter.from({ boolean: { number: new Flag() }, number: { boolean: new Flag() } }, { Type: "integer", Active: "boolean" }).reverseConvert(
       record,
     );
     expect(converted.Active).toBe(1);
@@ -116,11 +116,7 @@ describe("DefaultWriteEnrichmentStrategy", () => {
     const id = "11111111-1111-1111-1111-111111111111";
     const item = Object.assign(new Parent(), { Type: id, Active: true });
     class Flag extends TypeConverter<Value, Value> {
-      convert = (value: Value): Value => value === 1;
-      reverseConvert = (value: Value): Value => (value === true ? 1 : 0);
-    }
-    class UuidText extends TypeConverter<Value, Value> {
-      convert = (value: Value): Value => value;
+      convert = (value: Value): Value => (typeof value === "boolean" ? (value ? 1 : 0) : value === 1);
       reverseConvert = (value: Value): Value => value;
     }
     const converted = await write.lookupRow(
@@ -132,7 +128,7 @@ describe("DefaultWriteEnrichmentStrategy", () => {
       }),
       column,
       new MetaDataRowTypeConverter(),
-      RowTypeConverter.from({ boolean: new Flag(), uuid: new UuidText() }, { Type: "uuid", Active: "boolean" }),
+      RowTypeConverter.from({ boolean: { number: new Flag() }, number: { boolean: new Flag() } }, { Type: "uuid", Active: "boolean" }),
     );
     expect(converted).toHaveProperty("Type");
     expect(converted).not.toHaveProperty("type_id");
@@ -204,8 +200,8 @@ describe("DefaultWriteEnrichmentStrategy", () => {
       },
     };
     class Flag extends TypeConverter<Value, Value> {
-      convert = (value: Value): Value => value === 1;
-      reverseConvert = (value: Value): Value => (value === true ? 1 : 0);
+      convert = (value: Value): Value => (typeof value === "boolean" ? (value ? 1 : 0) : value === 1);
+      reverseConvert = (value: Value): Value => value;
     }
     const converted = await lookupRow(
       write,
@@ -214,7 +210,7 @@ describe("DefaultWriteEnrichmentStrategy", () => {
       new Schema({}),
       column,
       new MetaDataRowTypeConverter(),
-      RowTypeConverter.from({ boolean: new Flag() }, { Active: "boolean" }),
+      RowTypeConverter.from({ boolean: { number: new Flag() }, number: { boolean: new Flag() } }, { Active: "boolean" }),
     );
     expect(converted.Type).toBe(7);
     expect(converted.Active).toBe(1);
@@ -226,14 +222,14 @@ describe("DefaultWriteEnrichmentStrategy", () => {
       persist: async () => {},
     };
     class Flag extends TypeConverter<Value, Value> {
-      convert = (value: Value): Value => value === 1;
-      reverseConvert = (value: Value): Value => (value === true ? 1 : 0);
+      convert = (value: Value): Value => (typeof value === "boolean" ? (value ? 1 : 0) : value === 1);
+      reverseConvert = (value: Value): Value => value;
     }
     const repo = new CRUDRepository(new MemoryDriver().connection(), {
       type: Parent,
       ids: ["Id"],
       write,
-      rowConverter: RowTypeConverter.from({ boolean: new Flag() }, { Active: "boolean" }),
+      rowConverter: RowTypeConverter.from({ boolean: { number: new Flag() }, number: { boolean: new Flag() } }, { Active: "boolean" }),
     });
     await lookupRow(
       write,
