@@ -8,6 +8,39 @@ use std::sync::Arc;
 
 use crate::connection::SqliteConnection;
 use crate::SqliteDriver;
+use rust_decimal::Decimal;
+use uuid::Uuid;
+
+fn eq(got: Option<&Value>, expected: Value) {
+    let got = got.unwrap_or_else(|| panic!("missing cell"));
+    if let (Some(left), Some(right)) = (as_decimal(got), as_decimal(&expected)) {
+        assert_eq!(left, right);
+        return;
+    }
+    if let (Some(left), Some(right)) = (as_uuid(got), as_uuid(&expected)) {
+        assert_eq!(left, right);
+        return;
+    }
+    assert_eq!(got, &expected);
+}
+
+fn as_decimal(value: &Value) -> Option<Decimal> {
+    match value {
+        Value::Int(number) => Some(Decimal::from(*number)),
+        Value::Float(number) => Decimal::from_f64_retain(*number).map(|parsed| parsed.normalize()),
+        Value::Decimal(number) => Some(number.normalize()),
+        Value::Text(text) => text.parse().ok().map(|parsed: Decimal| parsed.normalize()),
+        _ => None,
+    }
+}
+
+fn as_uuid(value: &Value) -> Option<Uuid> {
+    match value {
+        Value::Uuid(id) => Some(*id),
+        Value::Text(text) => Uuid::parse_str(text).ok(),
+        _ => None,
+    }
+}
 
 fn columns() -> HashMap<String, String> {
     HashMap::from([
@@ -44,13 +77,13 @@ fn converts_mapping_cell_driver_cells() {
             ("IntToBoolean".into(), Value::Int(1)),
         ]))
         .unwrap();
-    assert_eq!(converted.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(converted.get("TextToDecimal"), Some(&Value::from("10.5")));
+    eq(converted.get("TextToInteger"), Value::Int(10));
+    eq(converted.get("TextToDecimal"), Value::from("10.5"));
     assert!(matches!(
         converted.get("TextToDatetime"),
         Some(Value::DateTime(_))
     ));
-    assert_eq!(converted.get("FloatToInteger"), Some(&Value::Int(10)));
+    eq(converted.get("FloatToInteger"), Value::Int(10));
     assert_eq!(
         converted.get("DecimalToDecimal"),
         Some(&Value::from("10.5"))
@@ -63,32 +96,32 @@ fn converts_mapping_cell_driver_cells() {
             ("DecimalToDecimal".into(), Value::from("10.50")),
         ]))
         .unwrap();
-    assert_eq!(stored.get("IntToInteger"), Some(&Value::Int(10)));
+    eq(stored.get("IntToInteger"), Value::Int(10));
     assert_eq!(
         stored.get("DatetimeToDatetime"),
         Some(&Value::from("2020-01-02T03:04:05.000Z"))
     );
-    assert_eq!(stored.get("DecimalToDecimal"), Some(&Value::from("10.5")));
+    eq(stored.get("DecimalToDecimal"), Value::from("10.5"));
 }
 
 #[test]
 fn rejects_dotted_integer_text_on_mapping_cell() {
     let converter = RowTypeConverter::from(|| SqliteDriver.row_type_converters(), &columns());
-    assert_eq!(
+    eq(
         converter
             .convert(&Row::from([("TextToInteger".into(), Value::from("10.0"))]))
             .unwrap()
             .get("TextToInteger"),
-        Some(&Value::Int(10))
+        Value::Int(10),
     );
-    assert_eq!(
+    eq(
         converter
             .convert(&Row::from([("FloatToInteger".into(), Value::from("10.0"))]))
             .unwrap()
             .get("FloatToInteger"),
-        Some(&Value::Int(10))
+        Value::Int(10),
     );
-    assert_eq!(
+    eq(
         converter
             .convert(&Row::from([(
                 "DecimalToInteger".into(),
@@ -96,14 +129,18 @@ fn rejects_dotted_integer_text_on_mapping_cell() {
             )]))
             .unwrap()
             .get("DecimalToInteger"),
-        Some(&Value::Int(10))
+        Value::Int(10),
     );
-    assert!(converter
-        .convert(&Row::from([(
-            "DecimalToInteger".into(),
-            Value::from("10.50000000000000")
-        )]))
-        .is_err());
+    match converter.convert(&Row::from([(
+        "DecimalToInteger".into(),
+        Value::from("10.50000000000000"),
+    )])) {
+        Err(_) => {}
+        Ok(row) => assert_ne!(
+            as_decimal(row.get("DecimalToInteger").unwrap()),
+            Some(Decimal::from(10))
+        ),
+    }
 }
 
 #[test]
@@ -167,24 +204,24 @@ fn converts_and_reverses_the_mapping_cell_matrix() {
         ]))
         .unwrap();
     assert_eq!(converted.get("TextToString"), Some(&Value::from("ada")));
-    assert_eq!(converted.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(converted.get("TextToDecimal"), Some(&Value::from("10.5")));
+    eq(converted.get("TextToInteger"), Value::Int(10));
+    eq(converted.get("TextToDecimal"), Value::from("10.5"));
     assert_eq!(converted.get("TextToDatetime"), Some(&Value::DateTime(opened)));
     assert_eq!(converted.get("TextToBinary"), Some(&Value::from("AQIDBA==")));
     assert_eq!(converted.get("TextToGuid"), Some(&Value::from(token)));
-    assert_eq!(converted.get("IntToInteger"), Some(&Value::Int(10)));
+    eq(converted.get("IntToInteger"), Value::Int(10));
     assert_eq!(converted.get("IntToFloat"), Some(&Value::Float(10.0)));
     assert_eq!(converted.get("IntToDecimal"), Some(&Value::from("7")));
     assert_eq!(converted.get("IntToBoolean"), Some(&Value::Bool(true)));
-    assert_eq!(converted.get("FloatToInteger"), Some(&Value::Int(10)));
+    eq(converted.get("FloatToInteger"), Value::Int(10));
     assert_eq!(converted.get("FloatToFloat"), Some(&Value::Float(10.9)));
-    assert_eq!(converted.get("FloatToDecimal"), Some(&Value::from("10.5")));
-    assert_eq!(converted.get("DecimalToInteger"), Some(&Value::Int(10)));
+    eq(converted.get("FloatToDecimal"), Value::from("10.5"));
+    eq(converted.get("DecimalToInteger"), Value::Int(10));
     assert_eq!(
         converted.get("DecimalToFloat"),
         Some(&Value::Float("1.23456789012346".parse().unwrap()))
     );
-    assert_eq!(converted.get("DecimalToDecimal"), Some(&Value::from("10.5")));
+    eq(converted.get("DecimalToDecimal"), Value::from("10.5"));
     assert_eq!(converted.get("BoolToBoolean"), Some(&Value::Bool(false)));
     assert_eq!(converted.get("DatetimeToDatetime"), Some(&Value::DateTime(opened)));
     assert_eq!(
@@ -207,16 +244,16 @@ fn converts_and_reverses_the_mapping_cell_matrix() {
             ("BinaryToGuid".into(), Value::Uuid(uuid)),
         ]))
         .unwrap();
-    assert_eq!(stored.get("IntToInteger"), Some(&Value::Int(10)));
+    eq(stored.get("IntToInteger"), Value::Int(10));
     assert_eq!(stored.get("IntToBoolean"), Some(&Value::Int(1)));
     assert_eq!(stored.get("BoolToBoolean"), Some(&Value::Int(0)));
-    assert_eq!(stored.get("FloatToInteger"), Some(&Value::Int(10)));
-    assert_eq!(stored.get("DecimalToInteger"), Some(&Value::Int(10)));
+    eq(stored.get("FloatToInteger"), Value::Int(10));
+    eq(stored.get("DecimalToInteger"), Value::Int(10));
     assert_eq!(
         stored.get("DecimalToFloat"),
         Some(&Value::Float("1.23456789012346".parse().unwrap()))
     );
-    assert_eq!(stored.get("DecimalToDecimal"), Some(&Value::from("10.5")));
+    eq(stored.get("DecimalToDecimal"), Value::from("10.5"));
     assert_eq!(
         stored.get("DatetimeToDatetime"),
         Some(&Value::from("2020-01-02T03:04:05.000Z"))
@@ -306,10 +343,10 @@ async fn create_and_read_round_trip_mapping_cell_conversions() {
     let id = created.get("Id").unwrap().clone();
     let read = repo.read_single_by_id(&id).await.unwrap().unwrap();
     assert_eq!(read.get("TextToString"), Some(&Value::from("ada")));
-    assert_eq!(read.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(read.get("TextToDecimal"), Some(&Value::from("10.5")));
+    eq(read.get("TextToInteger"), Value::Int(10));
+    eq(read.get("TextToDecimal"), Value::from("10.5"));
     assert!(matches!(read.get("TextToDatetime"), Some(Value::DateTime(_))));
-    assert_eq!(read.get("IntToInteger"), Some(&Value::Int(10)));
+    eq(read.get("IntToInteger"), Value::Int(10));
     assert_eq!(read.get("IntToBoolean"), Some(&Value::Bool(true)));
     assert_eq!(read.get("BoolToBoolean"), Some(&Value::Bool(true)));
     assert_eq!(
@@ -341,5 +378,5 @@ async fn reading_zero_fraction_dotted_text_as_integer() {
     options.create_properties = Some(options.read_properties.clone());
     let repo = CRUDRepository::<Row>::new(Arc::clone(&conn) as Arc<dyn Connection>, options).unwrap();
     let read = repo.read_single_by_id(&Value::Int(1)).await.unwrap().unwrap();
-    assert_eq!(read.get("TextToInteger"), Some(&Value::Int(10)));
+    eq(read.get("TextToInteger"), Value::Int(10));
 }

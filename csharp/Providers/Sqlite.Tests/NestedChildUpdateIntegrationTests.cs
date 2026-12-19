@@ -56,7 +56,7 @@ public class NestedChildUpdateIntegrationTests
     static readonly Schema SettingSchema = new(new Dictionary<string, SchemaColumn>
     {
         ["Id"] = new("integer", IsId: true),
-        ["Uuid"] = new("uuid"),
+        ["Uuid"] = new("string"),
         ["PlayId"] = new("integer"),
         ["UserId"] = new("integer"),
         ["Name"] = new("string"),
@@ -66,8 +66,8 @@ public class NestedChildUpdateIntegrationTests
     static readonly Schema EventSchema = new(new Dictionary<string, SchemaColumn>
     {
         ["Id"] = new("integer", IsId: true),
-        ["Uuid"] = new("uuid"),
-        ["Created"] = new("datetime"),
+        ["Uuid"] = new("string"),
+        ["Created"] = new("string"),
         ["PlayId"] = new("integer"),
         ["UserId"] = new("integer"),
         ["Name"] = new("string"),

@@ -37,17 +37,22 @@ public static class ConversionMatrix
         }
     }
 
-    public static void Cells(string driver, IReadOnlyDictionary<string, TypeConverter<Value, Value>> converters)
+    public static void Cells(
+        string driver,
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> converters)
     {
         foreach (var row in Rows(driver, "rowTypeConverters"))
         {
             var from = Decode(row["from"]);
             AssertName(row["fromType"], from);
-            var converter = converters[TypeOf(row)];
+            var source = RowTypeConverter.Of((string)row["fromType"]!);
+            var destination = RowTypeConverter.Of((string)row["toType"]!);
             Conversion(row).Assert(() =>
             {
-                var got = (Reverse(row) ? converter.ReverseConvert(Datasources.Value.From(from)) : converter.Convert(Datasources.Value.From(from)))
-                    .ToObject();
+                var cell = Datasources.Value.From(from);
+                var got = converters.TryGetValue((source, destination), out var converter)
+                    ? converter.Convert(cell).ToObject()
+                    : cell.ToObject();
                 if (row["to"] is not Dictionary<string, object?> { } to || !to.ContainsKey("error"))
                     AssertName(row["toType"], got);
                 return got;

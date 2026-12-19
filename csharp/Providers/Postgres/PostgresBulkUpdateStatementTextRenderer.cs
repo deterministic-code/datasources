@@ -16,7 +16,7 @@ internal sealed class PostgresBulkUpdateStatementTextRenderer : BulkUpdateStatem
         Value.Int => "int",
         Value.Float => "float",
         Value.Text(var text) when IsoDate(text) => "datetime",
-        Value.Text(var text) when BinaryConverter.IsBase64(text) => "binary",
+        Value.Text(var text) when StringToBinaryConverter.IsBase64(text) => "binary",
         Value.Text => "string",
         Value.DateTime => "datetime",
         Value.Guid => "uuid",

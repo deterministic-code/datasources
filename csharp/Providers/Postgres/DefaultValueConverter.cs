@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Datasources.Postgres;
@@ -57,7 +58,7 @@ internal sealed class DefaultValueConverter : IDefaultValueConverter
         var call = CallForm.Match(v);
         if (call.Success) return (call.Groups[1].Value == "uuid" ? "Uuid" : call.Groups[1].Value, call.Groups[2].Value);
         if (specType == "boolean")
-            return ("Boolean", value is bool flag ? flag.ToString().ToLowerInvariant() : v == "true" ? "true" : "false");
+            return ("Boolean", BooleanArg(value, v));
         if (NumericLiteralTypes.Contains(specType)) return ("Numeric", v);
         if (specType == "datetime")
             return v is "Now" or "UtcNow" ? (v, null) : ("DateTime", v);
@@ -65,6 +66,16 @@ internal sealed class DefaultValueConverter : IDefaultValueConverter
             return v is "NewId" or "Empty" ? (v, null) : ("Uuid", v);
         if (specType == "binary") return ("Hex", v);
         return ("String", v);
+    }
+
+    static string BooleanArg(object? value, string text)
+    {
+        if (value is bool flag) return flag ? "true" : "false";
+        if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            && PostgresRowTypeConverters.All.TryGetValue((typeof(long), typeof(bool)), out var converter)
+            && converter.Convert(number) is Value.Bool(var on))
+            return on ? "true" : "false";
+        return text == "true" ? "true" : "false";
     }
 
     static IReadOnlyDictionary<string, IReadOnlyDictionary<string, DefaultEntry>> DictionaryOf(
@@ -91,7 +102,7 @@ internal sealed class DefaultValueConverter : IDefaultValueConverter
             ["boolean"] = new Dictionary<string, DefaultEntry>
             {
                 ["Boolean"] = Entry(
-                    new Regex(@"^(true|false)$"),
+                    new Regex(@"^(true|false|0|1)$"),
                     new Regex($"^({Regex.Escape(opts.BooleanOn)}|{Regex.Escape(opts.BooleanOff)})$"),
                     arg => arg == "true" ? opts.BooleanOn : opts.BooleanOff),
             },

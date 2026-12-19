@@ -490,9 +490,12 @@ public class UsersViewRoleTests
         var connection = await Open(ds);
         await SchemaSpec.Apply(connection, "user-roles-read");
         await Execute(connection, Seed());
+        var columns = SchemaOf.From<UsersView>().Columns.ToDictionary(pair => pair.Key, pair => pair.Value);
+        columns["UserId"] = new("uuid");
         var usersRepo = new ReadonlyRepository<UsersView>(connection, new ReadonlyRepositoryMappingOptions<UsersView>
         {
             Entity = "User",
+            Schema = new Schema(columns),
             EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string>
             {
                 ["User"] = "user",

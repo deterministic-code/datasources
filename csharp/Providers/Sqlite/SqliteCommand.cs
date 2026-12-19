@@ -228,11 +228,16 @@ internal sealed class SqliteCommand : CommandMiddlewareHost, ICommand
         return names;
     }
 
-    static Value Converted(Schema? schema, string name, Value cell) =>
-        schema?.Types.TryGetValue(name, out var type) == true
-        && SqliteRowTypeConverters.All.TryGetValue(type, out var converter)
+    static Value Converted(Schema? schema, string name, Value cell)
+    {
+        if (schema?.Types.TryGetValue(name, out var spec) != true || spec is null) return cell;
+        var src = cell.ToObject()?.GetType();
+        if (src is null) return cell;
+        var dest = RowTypeConverter.DestinationType(spec);
+        return SqliteRowTypeConverters.All.TryGetValue((src, dest), out var converter)
             ? converter.Convert(cell)
             : cell;
+    }
 
     SqliteCmd Bind(string sql, Row parameters)
     {

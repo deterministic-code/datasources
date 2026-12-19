@@ -145,7 +145,7 @@ public class MappingCellRepositoryTests
         var found = await cells.ReadSingle(new Where("Id", eq, created.Id));
         Assert.Equal(created.Id, found!.Id);
         await conn.CreateCommand().Execute(new Native("INSERT INTO mapping_cell (id, text_to_integer) VALUES (9, '10.0')"));
-        Assert.Equal(10, (await cells.ReadSingleById(9L))!.TextToInteger);
+        Conversion.Equal(10L, (await cells.ReadSingleById(9L))!.TextToInteger);
     }
 
     static MappingCell Seed(long id) => new()

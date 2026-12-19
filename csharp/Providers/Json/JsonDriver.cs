@@ -8,6 +8,6 @@ public sealed class JsonDriver : IDriver
     public ICommand Command(IConnection connection) => connection.CreateCommand();
     public ITransaction Transaction(IConnection connection, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
         new JsonTransaction((JsonConnection)connection, isolation);
-    public IReadOnlyDictionary<string, TypeConverter<Value, Value>> RowTypeConverters { get; } =
-        new Dictionary<string, TypeConverter<Value, Value>>();
+    public IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> RowTypeConverters { get; } =
+        new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>();
 }

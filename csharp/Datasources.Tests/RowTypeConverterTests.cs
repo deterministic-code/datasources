@@ -141,6 +141,33 @@ public class RowTypeConverterTests
         public string Uuid { get; set; } = "";
     }
 
+    sealed class GuidKeyed
+    {
+        public Guid Uuid { get; set; }
+    }
+
+    sealed class TextToGuid : TypeConverter<Value, Value>
+    {
+        public override Value Convert(Value from) => from is Value.Text(var text)
+            ? new Value.Guid(Guid.Parse(text))
+            : throw new DatasourceException($"Cannot convert {from.GetType().Name} to Guid");
+        public override Value ReverseConvert(Value to) => to;
+    }
+
+    [Fact]
+    public void ConvertsStringOntoGuidProperty()
+    {
+        var id = Guid.Parse("54ef41f2-0cb4-4c72-97a7-776fd183f5ed");
+        var converted = RowTypeConverter.From(
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
+            {
+                [(typeof(string), typeof(Guid))] = new TextToGuid(),
+            },
+            new Dictionary<string, string> { ["Uuid"] = "uuid" }).Convert(new Row { ["Uuid"] = id.ToString() });
+        Assert.Equal(new Value.Guid(id), converted["Uuid"]);
+        Assert.Equal(id, new MetaDataRowTypeConverter<GuidKeyed>().Convert(converted).Uuid);
+    }
+
     [Fact]
     public void SkipsIndexersAndWriteOnlyProperties()
     {
@@ -201,10 +228,47 @@ public class RowTypeConverterTests
     public void FromUsesIntegerConverterForIntegerFamily()
     {
         var converter = RowTypeConverter.From(
-            new Dictionary<string, TypeConverter<Value, Value>> { ["unsignedinteger"] = new OnlyOne() },
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
+            {
+                [(typeof(long), typeof(uint))] = new OnlyOne(),
+            },
             new Dictionary<string, string> { ["age"] = "unsignedinteger", ["name"] = "string" });
         Assert.Equal(new Value.Bool(true), converter.Convert(new Row { ["age"] = 1L, ["name"] = "a" })["age"]);
         Assert.Equal(new Value.Text("a"), converter.Convert(new Row { ["age"] = 1L, ["name"] = "a" })["name"]);
+    }
+
+    sealed class BoolToLong : TypeConverter<Value, Value>
+    {
+        public override Value Convert(Value from) => from is Value.Bool(var flag)
+            ? flag ? 1L : 0L
+            : throw new DatasourceException($"Cannot convert {from.GetType().Name} to long");
+        public override Value ReverseConvert(Value to) => to;
+    }
+
+    [Fact]
+    public void ReverseConvertUsesUniqueCatalogDestination()
+    {
+        var converter = RowTypeConverter.From(
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
+            {
+                [(typeof(bool), typeof(long))] = new BoolToLong(),
+                [(typeof(long), typeof(bool))] = new OnlyOne(),
+            },
+            new Dictionary<string, string> { ["flag"] = "bool" });
+        Assert.Equal(new Value.Int(1), converter.ReverseConvert(new Row { ["flag"] = true })["flag"]);
+    }
+
+    [Fact]
+    public void ReverseConvertStaysIdentityWhenCatalogHasSeveralDestinations()
+    {
+        var converter = RowTypeConverter.From(
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
+            {
+                [(typeof(bool), typeof(long))] = new BoolToLong(),
+                [(typeof(bool), typeof(string))] = new BoolToLong(),
+            },
+            new Dictionary<string, string> { ["flag"] = "bool" });
+        Assert.Equal(new Value.Bool(true), converter.ReverseConvert(new Row { ["flag"] = true })["flag"]);
     }
 
     [Fact]

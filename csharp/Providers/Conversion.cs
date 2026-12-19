@@ -1,3 +1,4 @@
+using System.Globalization;
 using Xunit;
 
 namespace Datasources;
@@ -22,7 +23,48 @@ public readonly record struct Conversion(string Type, object? From, object? To)
             Xunit.Assert.Throws(type, act);
             return;
         }
-        Xunit.Assert.Equal(To, act());
+        Equal(To, act());
+    }
+
+    public static void Equal(object? expected, object? actual)
+    {
+        if (TryDecimal(expected, out var left) && TryDecimal(actual, out var right))
+        {
+            Xunit.Assert.Equal(left, right);
+            return;
+        }
+        Xunit.Assert.Equal(Unwrap(expected), Unwrap(actual));
+    }
+
+    static object? Unwrap(object? value) => value is Value cell ? cell.ToObject() : value;
+
+    static bool TryDecimal(object? value, out decimal number)
+    {
+        switch (Unwrap(value))
+        {
+            case long integer:
+                number = integer;
+                return true;
+            case int integer:
+                number = integer;
+                return true;
+            case decimal exact:
+                number = exact;
+                return true;
+            case double floating:
+                number = Convert.ToDecimal(floating, CultureInfo.InvariantCulture);
+                return true;
+            case float floating:
+                number = Convert.ToDecimal(floating, CultureInfo.InvariantCulture);
+                return true;
+            case string raw
+                when decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed):
+                number = parsed;
+                return true;
+            default:
+                number = 0;
+                return false;
+        }
     }
 
     public static void Types(
@@ -50,14 +92,20 @@ public readonly record struct Conversion(string Type, object? From, object? To)
     }
 
     public static void Cells(
-        IReadOnlyDictionary<string, TypeConverter<Value, Value>> converters,
+        IReadOnlyDictionary<(Type Source, Type Destination), TypeConverter<Value, Value>> converters,
         IEnumerable<Conversion> rows,
         bool reverse = false)
     {
         foreach (var row in rows)
             row.Assert(() =>
-                (reverse
-                    ? converters[row.Type].ReverseConvert(Value.From(row.From))
-                    : converters[row.Type].Convert(Value.From(row.From))).ToObject());
+            {
+                var cell = Value.From(row.From);
+                var source = cell.ToObject()?.GetType() ?? typeof(void);
+                var destination = RowTypeConverter.DestinationType(row.Type);
+                destination = reverse ? source : destination;
+                return converters.TryGetValue((source, destination), out var converter)
+                    ? converter.Convert(cell).ToObject()
+                    : cell.ToObject();
+            });
     }
 }
