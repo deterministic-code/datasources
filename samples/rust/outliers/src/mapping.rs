@@ -1,4 +1,4 @@
-use crate::format::{map_error, map_lines, significant_float};
+use crate::format::{decimal_text, map_error, map_lines, significant_float};
 use crate::mapping_cell::MappingCell;
 use datasources::chrono::{TimeZone, Utc};
 use datasources::rust_decimal::Decimal;
@@ -305,20 +305,20 @@ fn pairs(row: &MappingCell) -> Vec<(&'static str, String)> {
         ("id", row.id.to_string()),
         ("text_to_string", row.text_to_string.clone()),
         ("text_to_integer", row.text_to_integer.to_string()),
-        ("text_to_decimal", row.text_to_decimal.to_string()),
+        ("text_to_decimal", decimal_text(row.text_to_decimal)),
         ("text_to_datetime", date(row.text_to_datetime)),
         ("text_to_binary", bytes(&row.text_to_binary)),
         ("text_to_guid", guid(row.text_to_guid)),
         ("int_to_integer", row.int_to_integer.to_string()),
         ("int_to_float", row.int_to_float.to_string()),
-        ("int_to_decimal", row.int_to_decimal.to_string()),
+        ("int_to_decimal", decimal_text(row.int_to_decimal)),
         ("int_to_boolean", if row.int_to_boolean { "true".into() } else { "false".into() }),
         ("float_to_integer", row.float_to_integer.to_string()),
         ("float_to_float", row.float_to_float.to_string()),
-        ("float_to_decimal", row.float_to_decimal.to_string()),
+        ("float_to_decimal", decimal_text(row.float_to_decimal)),
         ("decimal_to_integer", row.decimal_to_integer.to_string()),
         ("decimal_to_float", significant_float(row.decimal_to_float)),
-        ("decimal_to_decimal", row.decimal_to_decimal.to_string()),
+        ("decimal_to_decimal", decimal_text(row.decimal_to_decimal)),
         ("bool_to_boolean", if row.bool_to_boolean { "true".into() } else { "false".into() }),
         ("datetime_to_datetime", date(row.datetime_to_datetime)),
         ("binary_to_binary", bytes(&row.binary_to_binary)),

@@ -24,6 +24,7 @@ internal static class SqliteRowTypeConverters
             [(typeof(decimal), typeof(double))] = new DecimalToDoubleConverter(),
             [(typeof(string), typeof(double))] = new StringToDoubleConverter(),
             [(typeof(long), typeof(string))] = new LongToStringConverter(),
+            [(typeof(string), typeof(byte[]))] = new StringToBinaryConverter(),
             [(typeof(string), typeof(int))] = new StringToIntConverter(),
             [(typeof(double), typeof(int))] = new DoubleToIntConverter(),
             [(typeof(decimal), typeof(int))] = new DecimalToIntConverter(),

@@ -51,6 +51,15 @@ pub fn graph_line(node: &GraphNode) -> String {
     }
 }
 
+pub fn decimal_text(value: datasources::rust_decimal::Decimal) -> String {
+    let text = value.normalize().to_string();
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        text
+    }
+}
+
 pub fn significant_float(value: f64) -> String {
     if !value.is_finite() {
         return value.to_string();
@@ -151,5 +160,10 @@ mod tests {
         assert_eq!(map_error("read", "\"10.9\" is not a long"), vec!["map read error \"10.9\" is not a long".to_string()]);
         assert_eq!(significant_float(1.2345678901234567), "1.23456789012346");
         assert_eq!(significant_float(1.23456789012346), "1.23456789012346");
+        assert_eq!(
+            decimal_text("10.50000000000000".parse().unwrap()),
+            "10.5"
+        );
+        assert_eq!(decimal_text("10.0001".parse().unwrap()), "10.0001");
     }
 }

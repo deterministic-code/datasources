@@ -56,8 +56,23 @@ public sealed class RowTypeConverter : TypeConverter<Row, Row>
 
     public override Row ReverseConvert(Row to) => Apply(to, reverse: true);
 
+    internal Row ConvertNamed(Row row, string[] names, bool identity)
+    {
+        if (identity && converters.Count == 0) return row;
+        var dests = converters.Count == 0 ? null : DestinationsFor(names, reverse: false);
+        var converted = new Row();
+        var index = 0;
+        foreach (var (_, value) in row)
+        {
+            converted[names[index]] = dests is null ? value : Cell(dests[index], value);
+            index++;
+        }
+        return converted;
+    }
+
     Row Apply(Row row, bool reverse)
     {
+        if (converters.Count == 0) return row;
         var dests = DestinationsFor(row, reverse);
         var index = 0;
         var converted = new Row();
@@ -70,43 +85,76 @@ public sealed class RowTypeConverter : TypeConverter<Row, Row>
 
     Value Cell(Type dest, Value value)
     {
-        var src = value.ToObject()?.GetType();
+        var src = SourceType(value);
         return src is not null && converters.TryGetValue((src, dest), out var converter)
             ? converter.Convert(value)
             : value;
     }
 
+    static Type? SourceType(Value value) => value switch
+    {
+        Value.Null => null,
+        Value.Bool => typeof(bool),
+        Value.Int => typeof(long),
+        Value.Float => typeof(double),
+        Value.Text => typeof(string),
+        Value.DateTime => typeof(DateTime),
+        Value.Guid => typeof(Guid),
+        Value.Decimal => typeof(decimal),
+        Value.Binary => typeof(byte[]),
+        _ => null
+    };
+
     Type[] DestinationsFor(Row row, bool reverse)
     {
-        var bound = reverse ? reverseDestinations : destinations;
-        if (lastKeys is { } keys && lastDestinations is { } dests && keys.Length == row.Count && lastReverse == reverse)
-        {
-            var index = 0;
-            var same = true;
-            foreach (var (key, _) in row)
-            {
-                if (index == keys.Length || keys[index] != key)
-                {
-                    same = false;
-                    break;
-                }
-                index++;
-            }
-            if (same && index == keys.Length) return dests;
-        }
+        if (lastKeys is { } keys && lastDestinations is { } dests && keys.Length == row.Count && lastReverse == reverse
+            && SameKeys(row, keys))
+            return dests;
         var names = new string[row.Count];
-        var types = new Type[row.Count];
         var at = 0;
-        foreach (var (key, _) in row)
-        {
-            names[at] = key;
-            types[at] = bound.TryGetValue(key, out var dest) ? dest : typeof(void);
-            at++;
-        }
+        foreach (var (key, _) in row) names[at++] = key;
+        return DestinationsFor(names, reverse);
+    }
+
+    Type[] DestinationsFor(string[] names, bool reverse)
+    {
+        if (lastKeys is { } keys && lastDestinations is { } dests && lastReverse == reverse
+            && keys.Length == names.Length && keys.AsSpan().SequenceEqual(names))
+            return dests;
+        var bound = reverse ? reverseDestinations : destinations;
+        var types = new Type[names.Length];
+        for (var at = 0; at < names.Length; at++)
+            types[at] = Destination(names[at], bound);
         lastKeys = names;
         lastDestinations = types;
         lastReverse = reverse;
         return types;
+    }
+
+    static bool SameKeys(Row row, string[] keys)
+    {
+        var index = 0;
+        foreach (var (key, _) in row)
+        {
+            if (index == keys.Length || keys[index] != key) return false;
+            index++;
+        }
+        return index == keys.Length;
+    }
+
+    static Type Destination(string key, IReadOnlyDictionary<string, Type> bound)
+    {
+        if (bound.TryGetValue(key, out var dest)) return dest;
+        Type? found = null;
+        var length = 0;
+        foreach (var (name, type) in bound)
+        {
+            if (name.Length <= length || key.Length <= name.Length) continue;
+            if (!key.EndsWith(name, StringComparison.Ordinal) || !char.IsUpper(key[0])) continue;
+            found = type;
+            length = name.Length;
+        }
+        return found ?? typeof(void);
     }
 
     static Dictionary<string, Type> ReverseDestinations(

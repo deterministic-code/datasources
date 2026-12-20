@@ -612,7 +612,7 @@ fn repo(
             .map(|name| ((*name).to_string(), SchemaColumn::new("string")))
             .collect(),
     };
-    options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::new(HashMap::new(), HashMap::new()));
     match strategy_name {
         "single" => BulkCRUDRepository::new(connection, options),
         _ if batched => BulkCRUDRepository::with_strategy(

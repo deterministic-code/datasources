@@ -143,16 +143,7 @@ mod tests {
             Arc::new(SqliteTransaction::new(conn.share_pinned(), isolation))
         }
 
-        fn row_type_converters(
-            &self,
-        ) -> HashMap<
-            String,
-            Box<
-                dyn datasources::TypeConverter<datasources::Value, datasources::Value>
-                    + Send
-                    + Sync,
-            >,
-        > {
+        fn row_type_converters(&self) -> datasources::RowTypeConverters {
             crate::converters::row_type_converters()
         }
     }

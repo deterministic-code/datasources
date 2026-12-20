@@ -84,7 +84,7 @@ async fn work(
         "created".into(),
         "updated".into(),
     ];
-    options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::new(HashMap::new(), HashMap::new()));
     let users_repo = BulkCRUDRepository::with_strategy(Arc::clone(&connection), options, strategy)?;
     let mut users = load_users(rows)?;
     let create_started = Instant::now();

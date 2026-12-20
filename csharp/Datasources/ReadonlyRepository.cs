@@ -179,13 +179,10 @@ public class ReadonlyRepository<T> : IReadonlyRepository<T>, IEnriched<T>, IEnri
             var identity = true;
             while (await reader.Next())
             {
-                var renamed = ColumnToPropertyName(
-                    reader.Current ?? throw new DatasourceException("Reader current must be a row"),
-                    mappers,
-                    ref keys,
-                    ref names,
-                    ref identity);
-                yield return (objects.Convert(rows?.Convert(renamed) ?? renamed), renamed);
+                var current = reader.Current ?? throw new DatasourceException("Reader current must be a row");
+                PlanNames(current, mappers, ref keys, ref names, ref identity);
+                var converted = ConvertRow(current, keys!, names!, identity, rows);
+                yield return (objects.Convert(converted), converted);
             }
         }
         finally
@@ -242,20 +239,43 @@ public class ReadonlyRepository<T> : IReadonlyRepository<T>, IEnriched<T>, IEnri
     private ISelectStatement CompileStatement(IWhere where) =>
         readonlyStatements is { } sql ? sql.Select(where) : new SelectStatement(new() { Where = where });
 
-    private static Row ColumnToPropertyName(
+    private static void PlanNames(
         Row row,
         StatementMappers mappers,
         ref string[]? keys,
         ref string[]? names,
         ref bool identity)
     {
-        if (keys is null || names is null || keys.Length != row.Count || !SameKeys(row, keys))
-        {
-            keys = [.. row.Select(pair => pair.Key)];
-            names = [.. keys.Select(mappers.Property)];
-            identity = keys.Length == names.Length && keys.Zip(names).All(pair => pair.First == pair.Second);
-        }
-        if (identity) return row;
+        if (keys is not null && names is not null && keys.Length == row.Count && SameKeys(row, keys))
+            return;
+        keys = [.. row.Select(pair => pair.Key)];
+        names = [.. keys.Select(mappers.Property)];
+        identity = keys.Length == names.Length && keys.Zip(names).All(pair => pair.First == pair.Second);
+    }
+
+    private static Row ConvertRow(
+        Row row,
+        string[] keys,
+        string[] names,
+        bool identity,
+        TypeConverter<Row, Row>? rows) =>
+        rows is RowTypeConverter typed
+            ? typed.ConvertNamed(row, names, identity)
+            : ConvertAfterRename(row, keys, names, identity, rows);
+
+    private static Row ConvertAfterRename(
+        Row row,
+        string[] keys,
+        string[] names,
+        bool identity,
+        TypeConverter<Row, Row>? rows)
+    {
+        var renamed = identity ? row : Remap(row, keys, names);
+        return rows?.Convert(renamed) ?? renamed;
+    }
+
+    private static Row Remap(Row row, string[] keys, string[] names)
+    {
         var renamed = new Row();
         for (var index = 0; index < keys.Length; index++)
             renamed[names[index]] = row[keys[index]];

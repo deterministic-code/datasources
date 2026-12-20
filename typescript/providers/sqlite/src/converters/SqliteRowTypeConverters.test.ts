@@ -13,6 +13,7 @@ import { BooleanToNumberConverter } from "./BooleanToNumberConverter.ts";
 import { DateToStringConverter } from "./DateToStringConverter.ts";
 import { StringToDateConverter } from "./StringToDateConverter.ts";
 import { StringToDecimalStringConverter } from "./StringToDecimalStringConverter.ts";
+import { StringToBinaryConverter } from "./StringToBinaryConverter.ts";
 
 describe("SqliteRowTypeConverters", () => {
   it("registers default types", () => {
@@ -76,6 +77,12 @@ describe("SqliteRowTypeConverters", () => {
       binaryToGuid: tokenBytes,
     });
     expect(converter.convert({ binaryToGuid: stamp })).toEqual({ binaryToGuid: stamp });
+    expect(converter.convert({ textToBinary: "AQIDBA==" })).toEqual({
+      textToBinary: new Uint8Array([1, 2, 3, 4]),
+    });
+    expect(converter.convert({ textToBinary: "\u0001\u0002\u0003\u0004" })).toEqual({
+      textToBinary: new Uint8Array([1, 2, 3, 4]),
+    });
     expect(
       converter.reverseConvert({
         textToBinary: stamp,
@@ -124,6 +131,7 @@ describe("SqliteRowTypeConverters", () => {
     expect(() => new NumberToStringConverter().convert("1")).toThrow(/string/);
     expect(() => new NumberToStringConverter().convert(Number.NaN)).toThrow(/string/);
     expect(() => new BinaryToStringConverter().convert("x")).toThrow(/string/);
+    expect(() => new StringToBinaryConverter().convert(1)).toThrow(/Uint8Array/);
     expect(() => new BooleanToNumberConverter().convert(1)).toThrow(/number/);
     expect(() => new DateToStringConverter().convert("x")).toThrow(/string/);
     expect(() => new DateToStringConverter().convert(new Date(Number.NaN))).toThrow(/string/);

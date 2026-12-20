@@ -147,7 +147,7 @@ impl<'a> SelectStatementTextRenderer<'a> {
         } else {
             segments(name)
                 .into_iter()
-                .map(|part| self.quote(part))
+                .map(|part| self.quote(&part))
                 .collect::<Vec<_>>()
                 .join(".")
         }

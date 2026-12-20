@@ -46,7 +46,7 @@ async fn execute_reader_returns_name_value_objects() {
         .execute_reader("SELECT name, value FROM settings", None)
         .await
         .unwrap();
-    let converter = RowTypeConverter::new(std::collections::HashMap::new());
+    let converter = RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new());
     let mut items = Vec::new();
     while reader.next().await.unwrap() {
         items.push(converter.convert(&reader.current().unwrap()).unwrap());
@@ -106,7 +106,7 @@ async fn execute_reader_maps_flat_contacts() {
         )
         .await
         .unwrap();
-    let converter = RowTypeConverter::new(std::collections::HashMap::new());
+    let converter = RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new());
     let mapper = user_contacts_mapper();
     let mut user = None;
     while reader.next().await.unwrap() {

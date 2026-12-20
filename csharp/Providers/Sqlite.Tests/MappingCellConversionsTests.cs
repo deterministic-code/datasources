@@ -49,7 +49,7 @@ public class MappingCellConversionsTests
             ["TextToInteger"] = "10",
             ["TextToDecimal"] = "10.50",
             ["TextToDatetime"] = "2020-01-02T03:04:05.000Z",
-            ["TextToBinary"] = Convert.ToBase64String(Blob),
+            ["TextToBinary"] = System.Text.Encoding.Latin1.GetString(Blob),
             ["TextToGuid"] = Token.ToString("D"),
             ["IntToInteger"] = 10L,
             ["IntToFloat"] = 10L,
@@ -69,7 +69,10 @@ public class MappingCellConversionsTests
         Conversion.Equal(10L, row["TextToInteger"]);
         Conversion.Equal(10.50m, row["TextToDecimal"]);
         Assert.Equal(new Value.DateTime(Opened), row["TextToDatetime"]);
-        Assert.Equal(new Value.Text(Convert.ToBase64String(Blob)), row["TextToBinary"]);
+        Assert.Equal(Blob, row["TextToBinary"].ToObject());
+        Assert.Equal(
+            Blob,
+            Converter().Convert(new Row { ["TextToBinary"] = Convert.ToBase64String(Blob) })["TextToBinary"].ToObject());
         Conversion.Equal(10L, row["FloatToInteger"]);
         Conversion.Equal(10.50m, row["DecimalToDecimal"]);
         Assert.Equal(new Value.Bool(true), row["IntToBoolean"]);
@@ -127,7 +130,7 @@ public class MappingCellConversionsTests
             ["TextToInteger"] = "10.0",
             ["TextToDecimal"] = "10.50",
             ["TextToDatetime"] = "2020-01-02T03:04:05.000Z",
-            ["TextToBinary"] = Convert.ToBase64String(Blob),
+            ["TextToBinary"] = System.Text.Encoding.Latin1.GetString(Blob),
             ["TextToGuid"] = Token.ToString("D"),
             ["IntToInteger"] = 10L,
             ["IntToFloat"] = 10L,
@@ -151,7 +154,7 @@ public class MappingCellConversionsTests
         Conversion.Equal(10L, row["TextToInteger"]);
         Conversion.Equal(10.50m, row["TextToDecimal"]);
         Assert.Equal(new Value.DateTime(Opened), row["TextToDatetime"]);
-        Assert.Equal(new Value.Text(Convert.ToBase64String(Blob)), row["TextToBinary"]);
+        Assert.Equal(Blob, row["TextToBinary"].ToObject());
         Assert.Equal(new Value.Guid(Token), row["TextToGuid"]);
         Conversion.Equal(10L, row["IntToInteger"]);
         Conversion.Equal(10d, row["IntToFloat"]);

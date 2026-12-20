@@ -99,7 +99,7 @@ mod tests {
         let mut options = create_readonly_repository_mapping_options::<Row>();
         options.entity = "user".into();
         options.read_properties = vec!["Key".into(), "Login".into()];
-        options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+        options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
         options.property_mappings = Some(std::sync::Arc::new(DictionaryMapper::new([
             ("Key".to_string(), "id".to_string()),
             ("Login".to_string(), "username".to_string()),

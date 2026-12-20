@@ -53,7 +53,7 @@ export class FlatToNestedEnrichmentStrategy<T extends object> extends DefaultRea
   ): NestedSelectStatement {
     const parentName = this.parent.type.name;
     const relatedName = via.type.name;
-    const related = columns(via.type, via.schema);
+    const related = withJoin(columns(via.type, via.schema), enrichment);
     const childKey = childKeyOf(via, enrichment, related);
     const list =
       enrichment.type === EnrichmentPropertyType.List || enrichment.type === EnrichmentPropertyType.Dictionary;
@@ -146,6 +146,19 @@ const idsOf = <TRelated extends object>(repo: IReadonlyRepository<TRelated>): re
   if (!("ids" in repo)) return [];
   const ids = (repo as { ids: unknown }).ids;
   return Array.isArray(ids) ? ids : [];
+};
+
+const withJoin = (related: string[], enrichment: Enrichment): string[] => {
+  const names = [...related];
+  const add = (name?: string) => {
+    if (name && !names.includes(name)) names.push(name);
+  };
+  add(enrichment.relatedKey);
+  if (enrichment.type === EnrichmentPropertyType.Dictionary) {
+    add(enrichment.dictionaryKey);
+    add(enrichment.relatedProperty);
+  }
+  return names;
 };
 
 const columns = (type: Constructable, schema: Schema): string[] => {

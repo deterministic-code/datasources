@@ -239,7 +239,7 @@ async fn reads_user_by_guid_username_and_created() {
     assert_eq!(by_id.get("Login"), Some(&Value::from("ada")));
     assert_eq!(
         by_id.get("Key"),
-        Some(&Value::from(ADA))
+        Some(&Value::Uuid(Uuid::parse_str(ADA).unwrap()))
     );
     assert_eq!(by_id.get("Active"), Some(&Value::Bool(true)));
     assert_eq!(
@@ -361,7 +361,7 @@ mod user_view {
         assert_eq!(users_view.get("Login"), Some(&Value::from("ada")));
         assert_eq!(
             users_view.get("Key"),
-            Some(&Value::from(ADA))
+            Some(&Value::Uuid(Uuid::parse_str(ADA).unwrap()))
         );
         assert_eq!(users_view.get("Active"), Some(&Value::Bool(true)));
         assert_eq!(
@@ -902,7 +902,7 @@ mod user_crud {
         options.entity_mapper = Some(std::sync::Arc::new(ChangeCasingMapper::new(Casing::Pascal, Casing::Snake)));
         options.property_mappings = Some(std::sync::Arc::new(casing));
         options.ids = vec!["TenantId".into(), "Id".into()];
-        options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+        options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
         let accounts_repo = CRUDRepository::<Row>::new(connection, options).unwrap();
         let mut key = datasources::Row::new();
         key.insert("TenantId".into(), Value::Int(1));

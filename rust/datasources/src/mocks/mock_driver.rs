@@ -1,10 +1,9 @@
 use crate::command::Command;
 use crate::connection::Connection;
-use crate::converters::TypeConverter;
+use crate::converters::RowTypeConverters;
 use crate::driver::Driver;
 use crate::isolation_level::IsolationLevel;
 use crate::transaction::Transaction;
-use crate::value::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -40,7 +39,7 @@ impl Driver for MockDriver {
 
     fn row_type_converters(
         &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+    ) -> RowTypeConverters {
         HashMap::new()
     }
 }

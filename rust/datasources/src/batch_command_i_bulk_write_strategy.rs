@@ -113,13 +113,8 @@ impl BatchCommandIBulkWriteStrategy {
         if fields_applied {
             return Ok(value.clone());
         }
-        match self
-            .options()?
-            .row_converter
-            .as_ref()
-            .and_then(|converter| converter.fields.get(property))
-        {
-            Some(field) => field.reverse_convert(value),
+        match self.options()?.row_converter.as_ref() {
+            Some(converter) => converter.reverse_cell(property, value),
             None => Ok(value.clone()),
         }
     }

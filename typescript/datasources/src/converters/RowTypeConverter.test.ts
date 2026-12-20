@@ -132,6 +132,16 @@ describe("MetaDataRowTypeConverter", () => {
 });
 
 describe("RowTypeConverter", () => {
+  it("renames named columns without converting an empty catalog", () => {
+    const empty = new RowTypeConverter();
+    const row = { id: 1 };
+    expect(empty.convertNamed(row, ["id"], true)).toBe(row);
+    expect(empty.convertNamed({ id: 1 }, ["Id"], false)).toEqual({ Id: 1 });
+    const flag = new OnlyOne();
+    const converter = RowTypeConverter.from({ number: { boolean: flag } }, { on: "boolean" });
+    expect(converter.convertNamed({ on: 1 }, ["on"], false)).toEqual({ on: true });
+  });
+
   it("converts named columns and leaves the rest", () => {
     const flag = new OnlyOne();
     const converter = RowTypeConverter.from({ number: { boolean: flag } }, { on: "boolean", missing: "nope" });
@@ -149,6 +159,22 @@ describe("RowTypeConverter", () => {
     expect(RowTypeConverter.from({ string: { Date: flag } }, { name: "string" }).convert({ name: "a" })).toEqual({
       name: "a",
     });
+  });
+
+  it("converts a join alias using the property destination", () => {
+    class TextToDate extends TypeConverter<Value, Value> {
+      convert = (value: Value): Value => (typeof value === "string" ? new Date(value) : value);
+      reverseConvert = (value: Value): Value => value;
+    }
+    const converter = RowTypeConverter.from({ string: { Date: new TextToDate() } }, { created: "Date" });
+    const converted = converter.convert({
+      created: "2020-01-02T03:04:05.000Z",
+      Addresscreated: "2020-01-02T03:04:05.000Z",
+      contactId: "1",
+    });
+    expect(converted.created).toEqual(new Date("2020-01-02T03:04:05.000Z"));
+    expect(converted.Addresscreated).toEqual(new Date("2020-01-02T03:04:05.000Z"));
+    expect(converted.contactId).toBe("1");
   });
 
   it("reverseConvert uses the unique catalog destination", () => {

@@ -4,7 +4,7 @@ register_sql();
 let command = SqliteCommand::new(conn.clone());
 apply_sql(&command, &contact_schema("sqlite")).await.unwrap();
 
-let field = super::converters::field;
+let field = super::converters::row_type_converters;
 let named = ["Id", "Uuid", "Created", "Updated", "Version", "Name", "Description"];
 let address = [
     "Id", "Uuid", "Created", "Updated", "Version", "Contact", "AddressType", "Line1", "Line2",

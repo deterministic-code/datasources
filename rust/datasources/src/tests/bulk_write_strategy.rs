@@ -21,7 +21,7 @@ fn parents(strategy: Arc<dyn crate::BulkWriteStrategy>) -> (BulkCRUDRepository, 
     let mut options = CRUDRepositoryOptions::default();
     options.entity = "parents".into();
     options.read_properties = vec!["id".into(), "label".into()];
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let repo = BulkCRUDRepository::with_strategy(connection, options, strategy).unwrap();
     (repo, command)
 }
@@ -226,7 +226,7 @@ async fn payload_encodes_scalars() {
         "price".into(),
         "token".into(),
     ];
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let repo = BulkCRUDRepository::with_strategy(
         connection,
         options,
@@ -264,14 +264,14 @@ struct Stamp;
 
 impl TypeConverter<Value, Value> for Stamp {
     fn convert(&self, from: &Value) -> crate::Result<Value> {
-        Ok(from.clone())
-    }
-
-    fn reverse_convert(&self, to: &Value) -> crate::Result<Value> {
-        Ok(match to {
+        Ok(match from {
             Value::DateTime(_) => Value::from("2024-06-01 00:00:00.000"),
             other => other.clone(),
         })
+    }
+
+    fn reverse_convert(&self, to: &Value) -> crate::Result<Value> {
+        Ok(to.clone())
     }
 }
 
@@ -298,11 +298,19 @@ impl Driver for StampDriver {
 
     fn row_type_converters(
         &self,
-    ) -> std::collections::HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
-        std::collections::HashMap::from([(
-            "datetime".into(),
-            Box::new(Stamp) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
-        )])
+    ) -> crate::converters::RowTypeConverters {
+        crate::converters::row_type_converters_from([
+            (
+                "DateTime<Utc>",
+                "String",
+                Box::new(Stamp) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+            ),
+            (
+                "String",
+                "DateTime<Utc>",
+                Box::new(Stamp) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+            ),
+        ])
     }
 }
 
@@ -339,7 +347,7 @@ async fn stored_procedure_payload_reverse_converts_datetime() {
     assert!(payload.contains(r#""created":"2024-06-01 00:00:00.000""#), "{payload}");
     assert!(!payload.contains("2024-06-01T00:00:00"), "{payload}");
     assert_eq!(
-        Stamp.reverse_convert(&Value::DateTime(created)).unwrap(),
+        Stamp.convert(&Value::DateTime(created)).unwrap(),
         Value::from("2024-06-01 00:00:00.000")
     );
 }
@@ -373,7 +381,7 @@ async fn create_bulk_returns_composite_ids() {
     let mut options = CRUDRepositoryOptions::default();
     options.entity = "coded".into();
     options.ids = vec!["code".into(), "code_extra".into()];
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let repo = BulkCRUDRepository::new(connection, options).unwrap();
     let ids = repo
         .create_bulk(&mut [
@@ -405,13 +413,13 @@ fn family(
     let connection = MockConnection::with_command_provider(command.clone(), "memory");
     let mut child_options = CRUDRepositoryOptions::default();
     child_options.entity = "children".into();
-    child_options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    child_options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let children_repo = Arc::new(
         BulkCRUDRepository::with_strategy(connection.clone(), child_options, children).unwrap(),
     );
     let mut parent_options = CRUDRepositoryOptions::default();
     parent_options.entity = "parents".into();
-    parent_options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    parent_options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let mut parents_repo =
         BulkCRUDRepository::with_strategy(connection, parent_options, parents).unwrap();
     parents_repo.add_enriched(
@@ -480,7 +488,7 @@ async fn batch_create_child_insert_includes_mapped_foreign_key() {
         "contactId".to_string(),
         "contact_id".to_string(),
     )])));
-    child_options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    child_options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let settings_repo = Arc::new(
         BulkCRUDRepository::with_strategy(
             connection.clone(),
@@ -492,7 +500,7 @@ async fn batch_create_child_insert_includes_mapped_foreign_key() {
     let mut parent_options = CRUDRepositoryOptions::default();
     parent_options.entity = "contacts".into();
     parent_options.read_properties = vec!["id".into()];
-    parent_options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    parent_options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let mut contacts_repo = BulkCRUDRepository::with_strategy(
         connection,
         parent_options,

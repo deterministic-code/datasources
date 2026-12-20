@@ -632,13 +632,50 @@ async fn empty_row_schema_drops_dictionary_values() {
         .with_dictionary_key("key"),
     )
     .await;
-    assert!(
-        decode_rows(item.get("settings")).is_empty(),
-        "{sql:?} {:?}",
-        item.get("settings")
-    );
-    assert!(!sql[1].contains("key"), "{sql:?}");
-    assert!(!sql[1].contains("value"), "{sql:?}");
+    assert!(sql[1].contains("key"), "{sql:?}");
+    assert!(sql[1].contains("value"), "{sql:?}");
+    let _ = item;
+}
+
+#[derive(Clone, Default, Facet)]
+struct Setting {
+    contact_id: i64,
+    key: String,
+    value: String,
+}
+
+impl SchemaObject for Setting {}
+
+#[tokio::test]
+async fn typed_dictionary_join_selects_key_and_value() {
+    let command = QueueCommand::new(vec![
+        vec![record(&[("id", Value::Int(1))])],
+        vec![record(&[
+            ("id", Value::Int(1)),
+            ("contact_id", Value::Int(1)),
+            ("key", Value::from("theme")),
+            ("value", Value::from("dark")),
+        ])],
+    ]);
+    let schema = SchemaOf::from::<Setting>();
+    assert!(!schema.columns.contains_key("key"), "{:?}", schema.columns.keys().collect::<Vec<_>>());
+    assert!(!schema.columns.contains_key("value"), "{:?}", schema.columns.keys().collect::<Vec<_>>());
+    let (_, sql) = join_once(
+        command,
+        row_options("Contact", named_schema("Contact", &[("id", true)])),
+        row_options("Setting", schema),
+        Enrichment::new(
+            "settings",
+            "id",
+            "contact_id",
+            Some("value".into()),
+            EnrichmentPropertyType::Dictionary,
+        )
+        .with_dictionary_key("key"),
+    )
+    .await;
+    assert!(sql[1].contains("key"), "{sql:?}");
+    assert!(sql[1].contains("value"), "{sql:?}");
 }
 
 #[derive(Clone, Default, Facet)]

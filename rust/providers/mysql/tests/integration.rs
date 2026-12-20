@@ -140,7 +140,11 @@ fn params(map: &Option<BTreeMap<String, serde_yaml::Value>>) -> Vec<Parameter> {
 }
 
 fn iso_z(text: &str) -> Option<String> {
-    match super::converters::field("datetime")
+    match datasources::cell_converter(
+        &super::converters::row_type_converters(),
+        "String",
+        "DateTime<Utc>",
+    )
         .and_then(|converter| converter.convert(&Value::Text(text.into())).ok())
     {
         Some(Value::DateTime(date)) => {

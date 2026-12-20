@@ -103,8 +103,8 @@ pub fn path_of(field: &str, table: &str) -> Option<PathParts> {
         return None;
     }
     Some(PathParts {
-        owner: parts[parts.len() - 2].to_string(),
-        last: parts[parts.len() - 1].to_string(),
+        owner: parts[parts.len() - 2].clone(),
+        last: parts[parts.len() - 1].clone(),
         root: parts.len() == 2 && parts[0] == table,
     })
 }
@@ -121,7 +121,30 @@ pub fn as_index(field: &str) -> Option<usize> {
     field.to_uppercase().find(" AS ")
 }
 
-pub fn segments(name: &str) -> Vec<&str> {
+fn segments_cache() -> &'static Mutex<HashMap<String, Vec<String>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn segments(name: &str) -> Vec<String> {
+    if let Ok(cache) = segments_cache().lock() {
+        if let Some(hit) = cache.get(name) {
+            return hit.clone();
+        }
+    }
+    let parts: Vec<String> = split(name).into_iter().map(str::to_string).collect();
+    if let Ok(mut cache) = segments_cache().lock() {
+        if cache.len() >= CACHE_LIMIT {
+            if let Some(drop) = cache.keys().next().cloned() {
+                cache.remove(&drop);
+            }
+        }
+        cache.insert(name.to_string(), parts.clone());
+    }
+    parts
+}
+
+fn split(name: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut quoted = false;
     let mut start = 0;
@@ -150,5 +173,13 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first[0].as_deref(), Some("Id"));
         assert_eq!(first[1].as_deref(), Some("AddressId"));
+    }
+
+    #[test]
+    fn caches_equal_segments() {
+        let first = segments("Contact.FirstName");
+        let second = segments("Contact.FirstName");
+        assert_eq!(first, second);
+        assert_eq!(first, ["Contact", "FirstName"]);
     }
 }

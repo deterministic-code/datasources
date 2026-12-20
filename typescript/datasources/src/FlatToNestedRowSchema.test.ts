@@ -4,7 +4,8 @@ import { EnrichmentPropertyType } from "./EnrichmentPropertyType.ts";
 import { FlatToNestedEnrichmentStrategy } from "./FlatToNestedEnrichmentStrategy.ts";
 import { SchemaOf } from "./SchemaOf.ts";
 import { Schema, type SchemaColumn } from "./Schema.ts";
-import type { Cells } from "./converters/Value.ts";
+import type { Cells, Value } from "./converters/Value.ts";
+import { TypeConverter } from "./converters/TypeConverter.ts";
 import { CommandMiddlewareHost } from "./CommandMiddlewareHost.ts";
 import { Native } from "./statements/Native.ts";
 import type { ICommand } from "./ICommand.ts";
@@ -27,6 +28,34 @@ class Street {
   id = 0;
   contact_id = 0;
   city = "";
+}
+
+class Host {
+  id = 0;
+  settings: Record<string, string> = {};
+}
+
+class Setting {
+  contactId = 0;
+  key = "";
+  value = "";
+}
+
+class TimedContact {
+  id = 0;
+  created = new Date(0);
+  addresses: TimedAddress[] = [];
+}
+
+class TimedAddress {
+  id = 0;
+  contactId = 0;
+  created = new Date(0);
+}
+
+class TextToDate extends TypeConverter<Value, Value> {
+  convert = (value: Value): Value => (typeof value === "string" ? new Date(value) : value);
+  reverseConvert = (value: Value): Value => value;
 }
 
 const named = (columns: [string, boolean][]) =>
@@ -119,7 +148,86 @@ describe("flat to nested row schema", () => {
     );
     const item = await parents.readSingle();
     expect(item?.settings).toBeUndefined();
-    expect(command.texts.some((text) => /\bkey\b/.test(text) && text.toUpperCase().includes("JOIN"))).toBe(false);
+    expect(command.texts[1]).toContain("key");
+    expect(command.texts[1]).toContain("value");
+  });
+
+  it("typed dictionary join selects key and value", async () => {
+    const connection = new MockConnection();
+    const command = new QueueCommand(
+      connection,
+      [{ id: 1 }],
+      [{ id: 1, contactId: 1, key: "theme", value: "dark" }],
+    );
+    connection.command = command;
+    const parents = new CRUDRepository<Host>(connection, {
+      type: Host,
+      entity: "Host",
+      schema: SchemaOf.from(Host),
+    });
+    const settings = new CRUDRepository<Setting>(connection, {
+      type: Setting,
+      entity: "Setting",
+      schema: SchemaOf.from(Setting),
+    });
+    parents.addEnriched(
+      {
+        destinationProperty: "settings",
+        sourceProperty: "id",
+        relatedKey: "contactId",
+        relatedProperty: "value",
+        type: EnrichmentPropertyType.Dictionary,
+        dictionaryKey: "key",
+      },
+      settings,
+      new FlatToNestedEnrichmentStrategy(parents),
+    );
+    const item = await parents.readSingle();
+    expect(item?.settings).toEqual({ theme: "dark" });
+    expect(command.texts[1]).toContain("key");
+    expect(command.texts[1]).toContain("value");
+  });
+
+  it("flat to nested converts join datetime strings", async () => {
+    const stamp = "2020-01-02T03:04:05.000Z";
+    const opened = new Date(stamp);
+    const connection = new MockConnection();
+    const command = new QueueCommand(
+      connection,
+      [{ id: 1, created: stamp }],
+      [
+        {
+          id: 1,
+          created: stamp,
+          TimedAddressid: 10,
+          contactId: 1,
+          TimedAddresscreated: stamp,
+        },
+      ],
+    );
+    connection.command = command;
+    const converters = { string: { Date: new TextToDate() } };
+    const parents = new CRUDRepository<TimedContact>(connection, {
+      type: TimedContact,
+      entity: "TimedContact",
+      schema: SchemaOf.from(TimedContact),
+      rowTypeConverters: converters,
+    });
+    const addresses = new CRUDRepository<TimedAddress>(connection, {
+      type: TimedAddress,
+      entity: "TimedAddress",
+      schema: SchemaOf.from(TimedAddress),
+      rowTypeConverters: converters,
+    });
+    parents.addEnriched(
+      { destinationProperty: "addresses", sourceProperty: "id", relatedKey: "contactId", type: EnrichmentPropertyType.List },
+      addresses,
+      new FlatToNestedEnrichmentStrategy(parents),
+    );
+    const item = await parents.readSingle();
+    expect(item?.created).toEqual(opened);
+    expect(item?.addresses).toHaveLength(1);
+    expect(item?.addresses[0]?.created).toEqual(opened);
   });
 
   it("SchemaOf omits string fields and Object is empty", () => {

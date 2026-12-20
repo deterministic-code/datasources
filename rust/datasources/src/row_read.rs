@@ -30,7 +30,7 @@ pub(crate) struct RenamePlan {
     ready: bool,
     identity: bool,
     keys: Vec<String>,
-    names: Vec<String>,
+    names: Arc<Vec<String>>,
 }
 
 pub(crate) enum ReadRun {
@@ -211,11 +211,8 @@ impl RowRead {
             .and_then(|opts| opts.row_converter.as_ref())
             .or(self.row_converter.as_ref());
         match rows {
-            Some(converter) => match converter.fields.get(property) {
-                Some(field) if !fields_applied => field.reverse_convert(value),
-                _ => Ok(value.clone()),
-            },
-            None => Ok(value.clone()),
+            Some(converter) if !fields_applied => converter.reverse_cell(property, value),
+            _ => Ok(value.clone()),
         }
     }
 
@@ -287,8 +284,12 @@ impl RowRead {
         }
         let mut pairs = Vec::new();
         for renamed in sources {
-            let item = self.convert_renamed(renamed.clone(), options)?;
-            pairs.push((item, Some(renamed)));
+            let converted = match self.rows(options) {
+                Some(converter) => converter.convert_owned(renamed)?,
+                None => renamed,
+            };
+            let item = self.objects(options).convert_owned(converted.clone())?;
+            pairs.push((item, Some(converted)));
         }
         Ok(pairs)
     }
@@ -415,6 +416,17 @@ impl RowRead {
         self.objects(options).convert_owned(cells)
     }
 
+    fn convert_objects(
+        &self,
+        renamed: Row,
+        options: Option<&crate::ReadonlyRepositoryMappingOptions>,
+    ) -> Result<Row> {
+        if self.memory.is_some() {
+            return Ok(renamed);
+        }
+        self.objects(options).convert_owned(renamed)
+    }
+
     async fn next_source(
         &self,
         reader: Box<dyn Reader>,
@@ -428,8 +440,15 @@ impl RowRead {
         let current = reader
             .take_current()
             .ok_or_else(|| DatasourceError::message("Reader current must be a row"))?;
-        let renamed = self.column_to_property_name(current, &mappers, &mut plan);
-        let item = self.convert_renamed(renamed, options)?;
+        self.plan_names(&current, &mappers, &mut plan);
+        let renamed = match self.rows(options) {
+            Some(converter) => {
+                converter.convert_named(current, Arc::clone(&plan.names), plan.identity)?
+            }
+            None if plan.identity => current,
+            None => remap_names(current, Arc::clone(&plan.names)),
+        };
+        let item = self.convert_objects(renamed, options)?;
         Ok(Some((item, ReadRun::Source { reader, mappers, plan })))
     }
 
@@ -445,27 +464,39 @@ impl RowRead {
         Ok(parents)
     }
 
+    fn plan_names(&self, row: &Row, mappers: &StatementMappers, plan: &mut RenamePlan) {
+        if plan.ready && same_keys(row, &plan.keys) {
+            return;
+        }
+        plan.ready = true;
+        plan.keys = row.keys().cloned().collect();
+        plan.identity = plan.keys.iter().all(|key| mappers.property(key) == *key);
+        plan.names = Arc::new(
+            plan.keys
+                .iter()
+                .map(|key| {
+                    if plan.identity {
+                        key.clone()
+                    } else {
+                        mappers.property(key)
+                    }
+                })
+                .collect(),
+        );
+    }
+
     fn column_to_property_name(
         &self,
         row: Row,
         mappers: &StatementMappers,
         plan: &mut RenamePlan,
     ) -> Row {
-        if plan.ready && same_keys(&row, &plan.keys) {
-            if plan.identity {
-                return row;
-            }
-            return remap_names(row, &plan.names);
+        self.plan_names(&row, mappers, plan);
+        if plan.identity {
+            row
+        } else {
+            remap_names(row, Arc::clone(&plan.names))
         }
-        plan.ready = true;
-        plan.keys = row.keys().cloned().collect();
-        if plan.keys.iter().all(|key| mappers.property(key) == *key) {
-            plan.identity = true;
-            return row;
-        }
-        plan.identity = false;
-        plan.names = plan.keys.iter().map(|key| mappers.property(key)).collect();
-        remap_names(row, &plan.names)
     }
 
     fn own(
@@ -557,9 +588,6 @@ fn same_keys(row: &Row, keys: &[String]) -> bool {
     row.len() == keys.len() && row.keys().zip(keys).all(|(left, right)| left == right)
 }
 
-fn remap_names(row: Row, names: &[String]) -> Row {
-    row.into_iter()
-        .enumerate()
-        .map(|(index, (_, value))| (names[index].clone(), value))
-        .collect()
+fn remap_names(row: Row, names: Arc<Vec<String>>) -> Row {
+    Row::from_shared_names(names, row.into_values().collect())
 }

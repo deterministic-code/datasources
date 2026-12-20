@@ -69,7 +69,11 @@ export const functionOf = (field: string): { name: string; inner: string } | und
 
 export const asIndexOf = (field: string): number => field.toUpperCase().indexOf(" AS ");
 
+const segmentsCache = new Map<string, string[]>();
+
 export const segments = (name: string): string[] => {
+  const hit = segmentsCache.get(name);
+  if (hit) return hit;
   const parts: string[] = [];
   let quoted = false;
   let start = 0;
@@ -81,5 +85,7 @@ export const segments = (name: string): string[] => {
     }
   }
   parts.push(name.slice(start));
+  segmentsCache.set(name, parts);
+  if (segmentsCache.size > CACHE_LIMIT) segmentsCache.delete(segmentsCache.keys().next().value!);
   return parts;
 };

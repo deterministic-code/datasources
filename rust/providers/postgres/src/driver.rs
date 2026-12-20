@@ -3,10 +3,9 @@ use crate::converters;
 use crate::sql_generate;
 use crate::statement_renderer::PostgresStatementRenderer;
 use crate::transaction::PostgresTransaction;
-use datasources::{
+use datasources::{RowTypeConverters, 
     downcast_connection, Column, Command, Connection, DatasourceError, Driver, Information,
     IsolationLevel, Mapping, Result, RoutineParameter, StatementTextRenderer, Transaction,
-    TypeConverter, Value,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -63,11 +62,15 @@ impl PostgresDriver {
         let Some(default) = &column.default else {
             return String::new();
         };
-        let Some(field) = &column.field else {
+        let spec = if let Some(field) = &column.field {
+            field.type_name.as_str()
+        } else if column.type_name == "boolean" || column.type_name == "bool" {
+            "boolean"
+        } else {
             return default.value.clone();
         };
         sql_generate::DEFAULTS
-            .convert(&field.type_name, &default.value)
+            .convert(spec, &default.value)
             .ok()
             .flatten()
             .unwrap_or_else(|| default.value.clone())
@@ -155,7 +158,7 @@ impl Driver for PostgresDriver {
 
     fn row_type_converters(
         &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+    ) -> RowTypeConverters {
         converters::row_type_converters()
     }
 
@@ -220,7 +223,7 @@ mod tests {
             ("Login".into(), "string".into()),
             ("Created".into(), "datetime".into()),
         ]);
-        let converter = RowTypeConverter::from(|| driver.row_type_converters(), &columns);
+        let converter = RowTypeConverter::from(driver.row_type_converters(), &columns);
         let row = Row::from([
             (
                 "Key".into(),

@@ -30,7 +30,7 @@ async fn matches_enriched_contacts_service_to_flat_mapper() {
     sql.extend(seed_identity_sql("mysql"));
     apply_sql(&command, &sql).await.unwrap();
 
-    let (eager, enriched) = contacts_parity(conn.clone(), verbose(), super::converters::field)
+    let (eager, enriched) = contacts_parity(conn.clone(), verbose(), super::converters::row_type_converters)
         .await
         .unwrap();
     expect_contacts_view(&eager, SEED_CONTACT_COUNT);
@@ -43,7 +43,7 @@ async fn matches_enriched_contacts_service_to_flat_mapper() {
 
     let ids = contact_lookup_ids(conn.clone()).await.unwrap();
     let extra = add_extra_contact(
-        &contacts_service_of(conn.clone(), None, super::converters::field),
+        &contacts_service_of(conn.clone(), None, super::converters::row_type_converters),
         &ids,
     )
     .await

@@ -45,6 +45,8 @@ impl Mapper<String, String> for DeterministicTypeMapper {
             "datetime" => "DateTime<Utc>".into(),
             "decimal" => "Decimal".into(),
             "binary" => "Vec<u8>".into(),
+            "string" => String::new(),
+            "float" => "f64".into(),
             _ => String::new(),
         }
     }

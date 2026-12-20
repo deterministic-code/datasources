@@ -1,8 +1,8 @@
 use crate::connection::JsonConnection;
 use crate::transaction::JsonTransaction;
 use datasources::{
-    downcast_connection, Command, Connection, Driver, IsolationLevel, Transaction, TypeConverter,
-    Value,
+    downcast_connection, Command, Connection, Driver, IsolationLevel, Transaction,
+    RowTypeConverters,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -29,7 +29,7 @@ impl Driver for JsonDriver {
 
     fn row_type_converters(
         &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+    ) -> RowTypeConverters {
         HashMap::new()
     }
 }

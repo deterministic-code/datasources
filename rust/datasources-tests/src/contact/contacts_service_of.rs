@@ -2,23 +2,18 @@ use super::contact_columns::{columns, contact_entity, references, snake};
 use datasources::converters::{MetaDataRowTypeConverter, RowTypeConverter};
 use datasources::{
     as_readonly, CRUDRepository, CRUDRepositoryOptions, CommandMiddleware, Connection,
-    ICRUDRepository, Mapper, Row, TypeConverter, Value,
+    ICRUDRepository, Mapper, Row, RowTypeConverters,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
 
-fn stamp_fields(
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
-) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
-    [
-        ("Uuid", "uuid"),
-        ("Created", "datetime"),
-        ("Updated", "datetime"),
-        ("Version", "binary"),
-    ]
-    .into_iter()
-    .filter_map(|(column, key)| field(key).map(|converter| (column.to_string(), converter)))
-    .collect()
+fn stamp_columns() -> HashMap<String, String> {
+    HashMap::from([
+        ("Uuid".into(), "uuid".into()),
+        ("Created".into(), "datetime".into()),
+        ("Updated".into(), "datetime".into()),
+        ("Version".into(), "binary".into()),
+    ])
 }
 
 fn open(
@@ -27,7 +22,7 @@ fn open(
     _names: &[&str],
     contact: bool,
     middleware: Option<Arc<dyn CommandMiddleware>>,
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    types: fn() -> RowTypeConverters,
 ) -> CRUDRepository {
     let mut options = CRUDRepositoryOptions::default();
     options.entity = entity.into();
@@ -39,7 +34,7 @@ fn open(
     });
     options.property_mappings = Some(std::sync::Arc::new(columns()));
     options.row_converter =
-        Some(RowTypeConverter::new(stamp_fields(field)));
+        Some(RowTypeConverter::from(types(), &stamp_columns()));
     options.object_converter = Some(Box::new(
         MetaDataRowTypeConverter::new()
             .with_references(references(), Box::new(columns())),
@@ -56,15 +51,15 @@ fn repo(
     entity: &str,
     names: &[&str],
     middleware: Option<Arc<dyn CommandMiddleware>>,
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    types: fn() -> RowTypeConverters,
 ) -> Arc<dyn ICRUDRepository> {
-    Arc::new(open(connection, entity, names, false, middleware, field))
+    Arc::new(open(connection, entity, names, false, middleware, types))
 }
 
 pub fn contacts_service_of(
     connection: Arc<dyn Connection>,
     middleware: Option<Arc<dyn CommandMiddleware>>,
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    types: fn() -> RowTypeConverters,
 ) -> CRUDRepository {
     let base = [
         "Id",
@@ -118,14 +113,14 @@ pub fn contacts_service_of(
         "AddressType",
         &named,
         middleware.clone(),
-        field,
+        types,
     ));
     let phone_types = as_readonly(repo(
         connection.clone(),
         "PhoneType",
         &named,
         middleware.clone(),
-        field,
+        types,
     ));
     let mut addresses_repo = open(
         connection.clone(),
@@ -133,7 +128,7 @@ pub fn contacts_service_of(
         &address,
         false,
         middleware.clone(),
-        field,
+        types,
     );
     addresses_repo.add_enriched(
         datasources::Enrichment::new(
@@ -152,7 +147,7 @@ pub fn contacts_service_of(
         &phone,
         false,
         middleware.clone(),
-        field,
+        types,
     );
     phones_repo.add_enriched(
         datasources::Enrichment::new(
@@ -171,7 +166,7 @@ pub fn contacts_service_of(
         &base,
         true,
         middleware.clone(),
-        field,
+        types,
     );
     contacts
         .add_enriched(
@@ -187,7 +182,7 @@ pub fn contacts_service_of(
                 "ContactType",
                 &named,
                 middleware.clone(),
-                field,
+                types,
             )),
             None,
         )
@@ -204,7 +199,7 @@ pub fn contacts_service_of(
                 "ContactSource",
                 &named,
                 middleware.clone(),
-                field,
+                types,
             )),
             None,
         )

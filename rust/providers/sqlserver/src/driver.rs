@@ -1,7 +1,7 @@
 use crate::connection::SqlServerConnection;
 use crate::sql_generate;
 use crate::statement_renderer::SqlServerStatementRenderer;
-use datasources::{
+use datasources::{RowTypeConverters, 
     Column, Command, Connection, Driver, Information, IsolationLevel, Mapping, Result,
     RoutineParameter,
     StatementTextRenderer, StubTransaction, Transaction, TypeConverter, Value,
@@ -128,7 +128,7 @@ impl Driver for SqlServerDriver {
 
     fn row_type_converters(
         &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+    ) -> RowTypeConverters {
         HashMap::new()
     }
 

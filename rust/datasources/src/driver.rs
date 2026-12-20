@@ -1,13 +1,12 @@
 use crate::command::Command;
 use crate::connection::Connection;
 use crate::converters::{
-    Mapping, TypeConverter, DefaultValueConverter, EMPTY_DEFAULT_VALUE_CONVERTER,
+    Mapping, DefaultValueConverter, EMPTY_DEFAULT_VALUE_CONVERTER, RowTypeConverters,
 };
 use crate::information::Information;
 use crate::isolation_level::IsolationLevel;
 use crate::statements::StatementTextRenderer;
 use crate::transaction::Transaction;
-use crate::value::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -19,9 +18,7 @@ pub trait Driver: Send + Sync {
         connection: Arc<dyn Connection>,
         isolation: IsolationLevel,
     ) -> Arc<dyn Transaction>;
-    fn row_type_converters(
-        &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>;
+    fn row_type_converters(&self) -> RowTypeConverters;
 
     fn column_type(&self, name: &str) -> crate::Result<String> {
         Ok(name.to_string())

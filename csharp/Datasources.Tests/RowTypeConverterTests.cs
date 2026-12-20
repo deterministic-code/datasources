@@ -225,6 +225,16 @@ public class RowTypeConverterTests
     }
 
     [Fact]
+    public void EmptyCatalogConvertReturnsSameRow()
+    {
+        var converter = RowTypeConverter.From(
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>(),
+            new Dictionary<string, string> { ["name"] = "string" });
+        var row = new Row { ["name"] = "ada" };
+        Assert.Same(row, converter.Convert(row));
+    }
+
+    [Fact]
     public void FromUsesIntegerConverterForIntegerFamily()
     {
         var converter = RowTypeConverter.From(
@@ -243,6 +253,35 @@ public class RowTypeConverterTests
             ? flag ? 1L : 0L
             : throw new DatasourceException($"Cannot convert {from.GetType().Name} to long");
         public override Value ReverseConvert(Value to) => to;
+    }
+
+    sealed class TextToStamp : TypeConverter<Value, Value>
+    {
+        public override Value Convert(Value from) => from is Value.Text(var text)
+            ? new Value.DateTime(DateTime.Parse(text, null, System.Globalization.DateTimeStyles.RoundtripKind))
+            : throw new DatasourceException($"Cannot convert {from.GetType().Name} to DateTime");
+        public override Value ReverseConvert(Value to) => to;
+    }
+
+    [Fact]
+    public void ConvertsJoinAliasUsingPropertyDestination()
+    {
+        var converter = RowTypeConverter.From(
+            new Dictionary<(Type Source, Type Destination), TypeConverter<Value, Value>>
+            {
+                [(typeof(string), typeof(DateTime))] = new TextToStamp(),
+            },
+            new Dictionary<string, string> { ["created"] = "datetime" });
+        var stamp = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var converted = converter.Convert(new Row
+        {
+            ["created"] = "2020-01-02T03:04:05.0000000Z",
+            ["Addresscreated"] = "2020-01-02T03:04:05.0000000Z",
+            ["contactId"] = "1",
+        });
+        Assert.Equal(new Value.DateTime(stamp), converted["created"]);
+        Assert.Equal(new Value.DateTime(stamp), converted["Addresscreated"]);
+        Assert.Equal(new Value.Text("1"), converted["contactId"]);
     }
 
     [Fact]

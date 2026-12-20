@@ -12,7 +12,6 @@ fn dialect() -> RepositoryDialect {
     RepositoryDialect {
         provider: "sqlite",
         quote,
-        field: super::converters::field,
         types: super::converters::row_type_converters,
         render: None,
     }
