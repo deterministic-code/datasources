@@ -262,7 +262,7 @@ async fn run_execute_reader_and_return_name_values() {
         .execute_reader("SELECT name, value FROM settings", None)
         .await
         .unwrap();
-    let converter = RowTypeConverter::new(std::collections::HashMap::new());
+    let converter = RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new());
     let items: Vec<_> = reader
         .read()
         .map_ok(|row| converter.convert(&row).unwrap())
@@ -412,7 +412,7 @@ async fn execute_insert_read_update_and_delete() {
         )
         .await
         .unwrap();
-    let converter = RowTypeConverter::new(std::collections::HashMap::new());
+    let converter = RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new());
     let created_reader = command
         .execute_reader(
             "SELECT id, name FROM items WHERE id = $id",
@@ -502,7 +502,7 @@ async fn execute_reader_maps_flat_contacts() {
         )
         .await
         .unwrap();
-    let converter = RowTypeConverter::new(std::collections::HashMap::new());
+    let converter = RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new());
     fn user_contacts_mapper() -> TransformMapper<Row, User> {
         fn text_of(row: &Row, key: &str) -> String {
             match row.get(key) {

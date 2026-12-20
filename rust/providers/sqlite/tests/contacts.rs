@@ -4,7 +4,7 @@ use super::connection::SqliteConnection;
 use datasources::converters::{MetaDataRowTypeConverter, RowTypeConverter};
 use datasources::{
     as_readonly, encode_rows, CRUDRepository, CRUDRepositoryOptions, Connection, FlatToNestedMapper,
-    Mapper, Operator, Row, TypeConverter, Value, Where,
+    Mapper, Operator, Row, Value, Where,
 };
 use datasources_tests::{
     add_extra_contact, apply_sql, as_contacts_view, columns, contact_entity, contact_lookup_ids,
@@ -33,7 +33,7 @@ async fn matches_enriched_contacts_service_to_flat_mapper() {
     sql.extend(seed_contacts_sql(SEED_CONTACT_COUNT, "X''"));
     apply_sql(&command, &sql).await.unwrap();
 
-    let (eager, enriched) = contacts_parity(conn.clone(), verbose(), super::converters::field)
+    let (eager, enriched) = contacts_parity(conn.clone(), verbose(), super::converters::row_type_converters)
         .await
         .unwrap();
     expect_contacts_view(&eager, SEED_CONTACT_COUNT);
@@ -46,7 +46,7 @@ async fn matches_enriched_contacts_service_to_flat_mapper() {
 
     let ids = contact_lookup_ids(conn.clone()).await.unwrap();
     let extra = add_extra_contact(
-        &contacts_service_of(conn, None, super::converters::field),
+        &contacts_service_of(conn, None, super::converters::row_type_converters),
         &ids,
     )
     .await
@@ -77,7 +77,7 @@ async fn maps_join_rows_to_nested_contacts() {
     let mut cells = CRUDRepositoryOptions::default();
     cells.entity_mapper = Some(Arc::new(join_entity()));
     cells.property_mappings = Some(Arc::new(columns()));
-    cells.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    cells.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let join_repo = CRUDRepository::<Row>::new(conn, cells).expect("join repo");
     let contacts = from_mapped_contacts(&Mapper::map(
         &FlatToNestedMapper::new(contacts_view()),
@@ -96,7 +96,7 @@ fn contact_repo(
     entity: &str,
     _names: &[&str],
     contact: bool,
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    types: fn() -> datasources::RowTypeConverters,
 ) -> CRUDRepository {
     let mut options = CRUDRepositoryOptions::default();
     options.entity = entity.into();
@@ -107,16 +107,15 @@ fn contact_repo(
         Arc::new(snake()) as Arc<dyn Mapper<String, String> + Send + Sync>
     });
     options.property_mappings = Some(std::sync::Arc::new(columns()));
-    let converters = [
-        ("Uuid", "uuid"),
-        ("Created", "datetime"),
-        ("Updated", "datetime"),
-        ("Version", "binary"),
-    ]
-    .into_iter()
-    .filter_map(|(column, key)| field(key).map(|converter| (column.to_string(), converter)))
-    .collect();
-    options.row_converter = Some(RowTypeConverter::new(converters));
+    options.row_converter = Some(RowTypeConverter::from(
+        types(),
+        &std::collections::HashMap::from([
+            ("Uuid".into(), "uuid".into()),
+            ("Created".into(), "datetime".into()),
+            ("Updated".into(), "datetime".into()),
+            ("Version".into(), "binary".into()),
+        ]),
+    ));
     options.object_converter = Some(Box::new(
         MetaDataRowTypeConverter::new().with_references(references(), Box::new(columns())),
     ));
@@ -138,7 +137,7 @@ async fn writes_enriched_contact() {
     let command = SqliteCommand::new(conn.clone());
     apply_sql(&command, &contact_schema("sqlite")).await.unwrap();
 
-    let field = super::converters::field;
+    let field = super::converters::row_type_converters;
     let named = ["Id", "Uuid", "Created", "Updated", "Version", "Name", "Description"];
     let address = [
         "Id", "Uuid", "Created", "Updated", "Version", "Contact", "AddressType", "Line1", "Line2",

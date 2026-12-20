@@ -1,5 +1,4 @@
-use crate::converters::field;
-use datasources::{Column, ColumnDefault, CreateTableStatementTextRenderer, Value};
+use datasources::{Column, ColumnDefault, CreateTableStatementTextRenderer};
 
 pub struct PostgresCreateTableStatementRenderer;
 
@@ -13,15 +12,12 @@ impl CreateTableStatementTextRenderer for PostgresCreateTableStatementRenderer {
     }
 
     fn column_default(&self, column: &Column) -> String {
-        match (column.default.as_ref(), literal(column)) {
-            (Some(value), Some(text)) => {
-                self.write_default(Some(&ColumnDefault::new(text, value.name.as_deref())))
-            }
-            (Some(value), None) => self.write_default(Some(&ColumnDefault::new(
+        match column.default.as_ref() {
+            Some(value) => self.write_default(Some(&ColumnDefault::new(
                 crate::PostgresDriver::native_default(column),
                 value.name.as_deref(),
             ))),
-            _ => String::new(),
+            None => String::new(),
         }
     }
 
@@ -31,16 +27,5 @@ impl CreateTableStatementTextRenderer for PostgresCreateTableStatementRenderer {
         } else {
             String::new()
         }
-    }
-}
-
-fn literal(column: &Column) -> Option<String> {
-    let raw = column.default.as_ref()?.value.as_str();
-    let number = raw.parse::<i64>().ok()?;
-    let converter = field(&column.type_name)?;
-    match converter.convert(&Value::Int(number)).ok()? {
-        Value::Bool(true) => Some("TRUE".into()),
-        Value::Bool(false) => Some("FALSE".into()),
-        _ => None,
     }
 }

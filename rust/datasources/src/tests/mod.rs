@@ -1668,7 +1668,7 @@ async fn executes_statement_helpers() {
 }
 
 fn users_mapping() -> RowTypeConverter {
-    RowTypeConverter::new(std::collections::HashMap::new())
+    RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new())
 }
 
 fn users_options() -> CRUDRepositoryOptions {
@@ -2037,7 +2037,7 @@ async fn table_repository_assigned_id() {
     let mut options = CRUDRepositoryOptions::default();
     options.ids = vec!["org_id".into(), "user_id".into()];
     options.entity = "users".into();
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let repo = CRUDRepository::<Row>::new(connection, options).unwrap();
     *generated.response.lock().unwrap() = Response::new(Value::Null, 1, None);
     let created = repo
@@ -2099,7 +2099,7 @@ async fn table_repository_assigned_id() {
     let connection = MockConnection::with_command_provider(command.clone(), "memory");
     let mut options = CRUDRepositoryOptions::default();
     options.entity = "users".into();
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let repo = CRUDRepository::<Row>::new(connection, options).unwrap();
     *command.response.lock().unwrap() = Response::new(Value::Null, 1, None);
     let created = repo
@@ -2236,7 +2236,7 @@ async fn read_uses_per_call_object_and_row_converters() {
     let connection = MockConnection::with_command_provider(command.clone(), "memory");
     let mut options = ReadonlyRepositoryMappingOptions::default();
     options.entity = "items".into();
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     options.object_converter = Some(Box::new(FixedLabel("default")));
     let repo = ReadonlyRepository::<Row>::new(connection, options).unwrap();
     assert_eq!(
@@ -2252,10 +2252,14 @@ async fn read_uses_per_call_object_and_row_converters() {
         .push(record(&[("Label", Value::from("ada"))]));
     let mut per_call = ReadonlyRepositoryMappingOptions::default();
     per_call.object_converter = Some(Box::new(TagLabel));
-    per_call.row_converter = Some(RowTypeConverter::new(HashMap::from([(
-        "Label".into(),
-        Box::new(UpperLabel) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
-    )])));
+    per_call.row_converter = Some(RowTypeConverter::new(
+        crate::converters::row_type_converters_from([(
+            "String",
+            "String",
+            Box::new(UpperLabel) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+        )]),
+        HashMap::from([("Label".into(), "String".into())]),
+    ));
     let connection = MockConnection::with_command_provider(command.clone(), "memory");
     let repo = ReadonlyRepository::<Row>::new(connection, per_call).unwrap();
     assert_eq!(
@@ -2294,7 +2298,7 @@ async fn read_single_by_id_uses_id_columns() {
     let mut options = CRUDRepositoryOptions::default();
     options.ids = vec!["org_id".into(), "user_id".into()];
     options.entity = "users".into();
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let repo = CRUDRepository::<Row>::new(connection, options).unwrap();
     assert!(repo
         .read_single_by_id(&record(&[
@@ -2356,7 +2360,7 @@ async fn create_omits_null_datetime_and_version_and_update_writes_them() {
     let connection = MockConnection::with_command_provider(command.clone(), "memory");
     let mut options = CRUDRepositoryOptions::default();
     options.entity = "users".into();
-    options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
     let repo = CRUDRepository::<Row>::new(connection, options).unwrap();
     let created = Utc.with_ymd_and_hms(2024, 6, 1, 0, 0, 0).unwrap();
     *command.response.lock().unwrap() = Response::new(Value::Int(7), 1, None);
@@ -2469,14 +2473,14 @@ struct MysqlStamp;
 
 impl TypeConverter<Value, Value> for MysqlStamp {
     fn convert(&self, from: &Value) -> Result<Value> {
-        Ok(from.clone())
-    }
-
-    fn reverse_convert(&self, to: &Value) -> Result<Value> {
-        Ok(match to {
+        Ok(match from {
             Value::DateTime(date) => Value::from(date.format("%Y-%m-%d %H:%M:%S%.3f").to_string()),
             other => other.clone(),
         })
+    }
+
+    fn reverse_convert(&self, to: &Value) -> Result<Value> {
+        Ok(to.clone())
     }
 }
 
@@ -2494,10 +2498,14 @@ async fn typed_create_keeps_datetime_when_write_row_is_mysql_text() {
         ("id".into(), "integer".into()),
         ("created".into(), "datetime".into()),
     ]));
-    options.row_converter = Some(RowTypeConverter::new(HashMap::from([(
-        "created".into(),
-        Box::new(MysqlStamp) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
-    )])));
+    options.row_converter = Some(RowTypeConverter::new(
+        crate::converters::row_type_converters_from([(
+            "DateTime<Utc>",
+            "String",
+            Box::new(MysqlStamp) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+        )]),
+        HashMap::from([("created".into(), "DateTime<Utc>".into())]),
+    ));
     let repo = CRUDRepository::<Stamp>::new(connection, options).unwrap();
     let created = repo.create(Stamp::default()).await.unwrap();
     assert_eq!(created.id, 9);

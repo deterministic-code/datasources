@@ -30,3 +30,32 @@ pub use spec_field::{FieldSize, SpecField};
 pub use to_lower_case_converter::ToLowerCaseConverter;
 pub use to_upper_case_converter::ToUpperCaseConverter;
 pub use type_converter::TypeConverter;
+use crate::value::Value;
+use std::collections::HashMap;
+
+pub type CellTypeConverter = Box<dyn TypeConverter<Value, Value> + Send + Sync>;
+pub type RowTypeConverters = HashMap<String, HashMap<String, CellTypeConverter>>;
+
+pub fn row_type_converters_from(
+    entries: impl IntoIterator<Item = (&'static str, &'static str, CellTypeConverter)>,
+) -> RowTypeConverters {
+    let mut catalog = HashMap::new();
+    for (source, dest, converter) in entries {
+        catalog
+            .entry(source.to_string())
+            .or_insert_with(HashMap::new)
+            .insert(dest.to_string(), converter);
+    }
+    catalog
+}
+
+pub fn cell_converter<'a>(
+    catalog: &'a RowTypeConverters,
+    source: &str,
+    dest: &str,
+) -> Option<&'a (dyn TypeConverter<Value, Value> + Send + Sync)> {
+    catalog
+        .get(source)
+        .and_then(|inner| inner.get(dest))
+        .map(|converter| converter.as_ref())
+}

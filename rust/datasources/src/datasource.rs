@@ -1,7 +1,7 @@
 use crate::command::Command;
 use crate::datasource_error::DatasourceError;
 use crate::connection::Connection;
-use crate::converters::{RowTypeConverter, TypeConverter};
+use crate::converters::{RowTypeConverter, RowTypeConverters};
 use crate::entity::Entity;
 use crate::create_crud_repository_options::create_crud_repository_options;
 use crate::create_readonly_repository_mapping_options::create_readonly_repository_mapping_options;
@@ -15,7 +15,6 @@ use crate::repository_access::RepositoryAccess;
 use crate::repository_factory::RepositoryFactory;
 use crate::result::Result;
 use crate::row::Row;
-use crate::value::Value;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -31,9 +30,9 @@ pub trait Datasource: Send + Sync {
     fn bind_connection(&self, connection: Option<Arc<dyn Connection>>) -> Arc<dyn Connection>;
     fn row_type_converters(
         &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>;
+    ) -> RowTypeConverters;
     fn row_converter(&self, schema: &crate::schema::Schema) -> RowTypeConverter {
-        RowTypeConverter::from(|| self.row_type_converters(), &schema.types())
+        RowTypeConverter::from(self.row_type_converters(), &schema.types())
     }
     fn repository_from(
         &self,
@@ -181,7 +180,7 @@ impl Datasource for BuiltDatasource {
 
     fn row_type_converters(
         &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+    ) -> RowTypeConverters {
         self.driver.row_type_converters()
     }
 

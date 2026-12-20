@@ -48,8 +48,11 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
         var affected = 0;
         for (var at = 0; at < rows.Count; at += size)
         {
-            var chunk = rows.Skip(at).Take(size).ToList();
-            var statement = new BulkInsertStatement(rows[0].Table, columns, [.. chunk.Select(row => row.Fields)])
+            var end = Math.Min(at + size, rows.Count);
+            var fields = new IReadOnlyList<Parameter>[end - at];
+            for (var offset = at; offset < end; offset++)
+                fields[offset - at] = rows[offset].Fields;
+            var statement = new BulkInsertStatement(rows[0].Table, columns, fields)
             {
                 Returning = needsId ? Statements().SelectInsertedId(Ids[0]).Column : null
             };
@@ -66,7 +69,7 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
                 EnrichmentCells.Stamp(items[at + index], Ids[0], cell.ToObject());
                 index++;
             }
-            affected += chunk.Count;
+            affected += end - at;
         }
         return new Response(Value.Null.Instance, affected);
     }
@@ -103,7 +106,13 @@ public sealed class BatchCommandIBulkWriteStrategy<T> : IBulkWriteStrategy<T> wh
         var size = Math.Min(MaxRows, Math.Max(1, ParameterBudget / Math.Max(1, width)));
         var affected = 0;
         for (var at = 0; at < rows.Count; at += size)
-            affected += (await write(rows.Skip(at).Take(size).ToList())).RowsAffected;
+        {
+            var end = Math.Min(at + size, rows.Count);
+            var chunk = new TRow[end - at];
+            for (var index = at; index < end; index++)
+                chunk[index - at] = rows[index];
+            affected += (await write(chunk)).RowsAffected;
+        }
         return new Response(Value.Null.Instance, affected);
     }
 

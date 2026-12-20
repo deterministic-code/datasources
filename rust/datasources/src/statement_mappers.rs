@@ -204,14 +204,14 @@ impl Mapper<String, String> for StatementMappers {
         if parts.len() < 2 {
             return Mapper::map(&self.property_mappers, property);
         }
-        let qualifier = parts[parts.len() - 2];
-        let name = parts[parts.len() - 1];
-        let mapped = Mapper::map(&self.property_mappers, name.to_string());
-        if mapped != name && mapped.contains('.') {
+        let qualifier = &parts[parts.len() - 2];
+        let name = &parts[parts.len() - 1];
+        let mapped = Mapper::map(&self.property_mappers, name.clone());
+        if mapped != *name && mapped.contains('.') {
             return mapped;
         }
         let table = self.entity(qualifier);
-        if table == qualifier && mapped == name {
+        if table == *qualifier && mapped == *name {
             format!("{qualifier}.{name}")
         } else {
             format!("{table}.{mapped}")
@@ -227,9 +227,9 @@ impl Mapper<String, String> for StatementMappers {
         if parts.len() < 2 {
             return reversed;
         }
-        let column = parts[parts.len() - 1];
+        let column = &parts[parts.len() - 1];
         let name = Mapper::reverse_map(&self.property_mappers, column.to_string());
-        if name != column && Mapper::map(&self.property_mappers, name.clone()) == column {
+        if name != *column && Mapper::map(&self.property_mappers, name.clone()) == *column {
             name
         } else {
             column.to_string()

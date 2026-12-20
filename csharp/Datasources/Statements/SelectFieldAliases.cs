@@ -98,7 +98,27 @@ public static class SelectFieldAliases
 
     public static int AsIndex(string field) => field.IndexOf(" AS ", StringComparison.OrdinalIgnoreCase);
 
+    static readonly Dictionary<string, IReadOnlyList<string>> SegmentCache = [];
+    static readonly Queue<string> SegmentOrder = [];
+
     public static IReadOnlyList<string> Segments(string name)
+    {
+        lock (Gate)
+        {
+            if (SegmentCache.TryGetValue(name, out var hit)) return hit;
+        }
+        var parts = Split(name);
+        lock (Gate)
+        {
+            if (SegmentCache.TryGetValue(name, out var hit)) return hit;
+            SegmentCache[name] = parts;
+            SegmentOrder.Enqueue(name);
+            if (SegmentOrder.Count > CacheLimit) SegmentCache.Remove(SegmentOrder.Dequeue());
+        }
+        return parts;
+    }
+
+    static IReadOnlyList<string> Split(string name)
     {
         var parts = new List<string>();
         var quoted = false;

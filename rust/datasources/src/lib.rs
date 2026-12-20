@@ -145,7 +145,8 @@ pub use converters::{
     ChangeCasingConverter, DefaultValueConverter, EmptyDefaultValueConverter,
     EMPTY_DEFAULT_VALUE_CONVERTER, FieldSize, Mapping, MetaDataRowTypeConverter, PluralizerConverter,
     RegexConverter, ReplaceConverter, RowTypeConverter, SpecField,
-    ToLowerCaseConverter, ToUpperCaseConverter, TypeConverter,
+    ToLowerCaseConverter, ToUpperCaseConverter, TypeConverter, RowTypeConverters,
+    cell_converter, row_type_converters_from,
 };
 pub use create::{create, default};
 pub use create_crud_repository_options::create_crud_repository_options;

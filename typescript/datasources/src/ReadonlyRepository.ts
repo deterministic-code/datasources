@@ -13,6 +13,7 @@ import { DatasourceError } from "./DatasourceError.ts";
 import type { Value, Cells } from "./converters/Value.ts";
 import type { Constructable } from "./converters/Constructable.ts";
 import { MetaDataRowTypeConverter } from "./converters/MetaDataRowTypeConverter.ts";
+import { RowTypeConverter } from "./converters/RowTypeConverter.ts";
 import { SelectStatement } from "./statements/SelectStatement.ts";
 import { createReadonlyRepositoryMappingOptions } from "./createReadonlyRepositoryMappingOptions.ts";
 import type { ReadonlyRepositoryMappingOptions } from "./ReadonlyRepositoryMappingOptions.ts";
@@ -261,22 +262,24 @@ export class ReadonlyRepository<T> implements IReadonlyRepository<T>, IEnriched<
           (() => {
             throw new DatasourceError("Reader current must be a row");
           })();
-        const renamed = this.columnToPropertyName(current, (rowKeys) => {
-          if (
-            keys &&
-            names &&
-            keys.length === rowKeys.length &&
-            keys.every((key, index) => key === rowKeys[index])
-          )
-            return { keys, names, identity };
+        const rowKeys = Object.keys(current);
+        if (
+          !keys ||
+          !names ||
+          keys.length !== rowKeys.length ||
+          keys.some((key, index) => key !== rowKeys[index])
+        ) {
           keys = rowKeys;
           names = rowKeys.map((key) => mappers.property(key));
           identity = names.every((name, index) => name === rowKeys[index]);
-          return { keys, names, identity };
-        });
+        }
+        const converted =
+          rows instanceof RowTypeConverter
+            ? rows.convertNamed(current, names, identity)
+            : this.convertAfterRename(current, keys, names, identity, rows);
         yield {
-          item: this.convertObject(rows ? rows.convert(renamed) : renamed, objects),
-          source: renamed,
+          item: this.convertObject(converted, objects),
+          source: converted,
         };
       }
     } finally {
@@ -323,13 +326,17 @@ export class ReadonlyRepository<T> implements IReadonlyRepository<T>, IEnriched<
     return entries.some((entry) => entry.selected(options?.enrich));
   };
 
-  private columnToPropertyName = (
+  private convertAfterRename = (
     row: Cells,
-    planOf: (keys: string[]) => { keys: string[]; names: string[]; identity: boolean },
+    keys: string[],
+    names: string[],
+    identity: boolean,
+    rows: TypeConverter<Cells, Cells> | undefined,
   ): Cells => {
-    const plan = planOf(Object.keys(row));
-    if (plan.identity) return row;
-    return Object.fromEntries(plan.names.map((name, index) => [name, row[plan.keys[index]!]]));
+    const renamed = identity
+      ? row
+      : Object.fromEntries(names.map((name, index) => [name, row[keys[index]!]]));
+    return rows ? rows.convert(renamed) : renamed;
   };
 
   private readQuery = (

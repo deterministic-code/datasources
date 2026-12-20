@@ -10,7 +10,7 @@ use crate::specs_dir;
 use datasources::converters::RowTypeConverter;
 use datasources::{
     CRUDRepository, CRUDRepositoryOptions, Command, Connection, ConsoleCommandMiddleware,
-    FlatToNestedMapper, Mapper, Native, Row, TypeConverter, Value,
+    FlatToNestedMapper, Mapper, Native, Row, RowTypeConverters,
 };
 use datasources::Driver;
 use std::collections::HashMap;
@@ -69,7 +69,7 @@ pub async fn apply_sql(command: &dyn Command, statements: &[String]) -> datasour
 pub async fn contacts_parity(
     connection: Arc<dyn Connection>,
     verbose: bool,
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    types: fn() -> RowTypeConverters,
 ) -> datasources::Result<(Vec<ContactView>, Vec<ContactView>)> {
     let mut options = HashMap::new();
     options.insert(
@@ -80,7 +80,7 @@ pub async fn contacts_parity(
     let mut cells = CRUDRepositoryOptions::default();
     cells.entity_mapper = Some(Arc::new(join_entity()));
         cells.property_mappings = Some(Arc::new(super::contact_columns::columns()));
-    cells.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+    cells.row_converter = Some(RowTypeConverter::from(HashMap::new(), &HashMap::new()));
     let join_repo = CRUDRepository::<Row>::new(connection.clone(), cells).expect("join repo");
     join_repo.add_middleware(middleware.clone());
     let query = contacts_join_query(None);
@@ -89,7 +89,7 @@ pub async fn contacts_parity(
         join_repo.read(Some(&query), None).try_collect::<Vec<_>>().await?,
     ));
     let enriched = from_enriched_contacts(
-        &contacts_service_of(connection, verbose.then_some(middleware), field)
+        &contacts_service_of(connection, verbose.then_some(middleware), types)
             .read(None, None)
             .try_collect::<Vec<_>>().await?,
     );

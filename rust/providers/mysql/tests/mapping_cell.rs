@@ -21,7 +21,7 @@ fn columns() -> HashMap<String, String> {
 #[test]
 fn converts_mapping_cell_driver_cells() {
     let opened = Utc.with_ymd_and_hms(2020, 1, 2, 3, 4, 5).unwrap();
-    let converter = RowTypeConverter::from(|| MysqlDriver.row_type_converters(), &columns());
+    let converter = RowTypeConverter::from(MysqlDriver.row_type_converters(), &columns());
     let converted = converter
         .convert(&Row::from([
             ("TextToInteger".into(), Value::from("10")),
@@ -40,7 +40,7 @@ fn converts_mapping_cell_driver_cells() {
         ]))
         .unwrap();
     assert_eq!(converted.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(converted.get("TextToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("TextToDecimal"), Some(&Value::Decimal("10.50".parse().unwrap())));
     assert!(matches!(
         converted.get("TextToDatetime"),
         Some(Value::DateTime(_))
@@ -48,25 +48,28 @@ fn converts_mapping_cell_driver_cells() {
     assert_eq!(converted.get("FloatToInteger"), Some(&Value::Int(10)));
     assert_eq!(
         converted.get("DecimalToDecimal"),
-        Some(&Value::from("10.5"))
+        Some(&Value::Decimal("10.50000000000000".parse().unwrap()))
     );
     assert_eq!(converted.get("IntToBoolean"), Some(&Value::Bool(true)));
     let stored = converter
         .reverse_convert(&Row::from([
             ("DatetimeToDatetime".into(), Value::DateTime(opened)),
-            ("DecimalToDecimal".into(), Value::from("10.50")),
+            ("DecimalToDecimal".into(), Value::Decimal("10.50".parse().unwrap())),
         ]))
         .unwrap();
     assert_eq!(
         stored.get("DatetimeToDatetime"),
         Some(&Value::from("2020-01-02 03:04:05.000"))
     );
-    assert_eq!(stored.get("DecimalToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(
+        stored.get("DecimalToDecimal"),
+        Some(&Value::Decimal("10.50".parse().unwrap()))
+    );
 }
 
 #[test]
 fn rejects_dotted_integer_text_on_mapping_cell() {
-    let converter = RowTypeConverter::from(|| MysqlDriver.row_type_converters(), &columns());
+    let converter = RowTypeConverter::from(MysqlDriver.row_type_converters(), &columns());
     assert_eq!(
         converter
             .convert(&Row::from([("TextToInteger".into(), Value::from("10.0"))]))
@@ -135,7 +138,7 @@ fn converts_and_reverses_the_mapping_cell_matrix() {
         ("GuidToString".into(), "string".into()),
         ("GuidToGuid".into(), "uuid".into()),
     ]);
-    let converter = RowTypeConverter::from(|| MysqlDriver.row_type_converters(), &columns);
+    let converter = RowTypeConverter::from(MysqlDriver.row_type_converters(), &columns);
     let converted = converter
         .convert(&Row::from([
             ("TextToString".into(), Value::from("ada")),
@@ -157,42 +160,52 @@ fn converts_and_reverses_the_mapping_cell_matrix() {
             ("BoolToBoolean".into(), Value::Int(0)),
             ("DatetimeToDatetime".into(), Value::DateTime(opened)),
             ("BinaryToBinary".into(), Value::Binary(vec![1, 2, 3, 4])),
-            ("BinaryToGuid".into(), Value::Binary(token.as_bytes().to_vec())),
+            ("BinaryToGuid".into(), Value::Binary(uuid.as_bytes().to_vec())),
             ("GuidToString".into(), Value::from(token)),
             ("GuidToGuid".into(), Value::Uuid(uuid)),
         ]))
         .unwrap();
     assert_eq!(converted.get("TextToString"), Some(&Value::from("ada")));
     assert_eq!(converted.get("TextToInteger"), Some(&Value::Int(10)));
-    assert_eq!(converted.get("TextToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("TextToDecimal"), Some(&Value::Decimal("10.50".parse().unwrap())));
     assert_eq!(converted.get("TextToDatetime"), Some(&Value::DateTime(opened)));
     assert_eq!(
         converted.get("TextToBinary"),
         Some(&Value::Binary(b"not-base64".to_vec()))
     );
-    assert_eq!(converted.get("TextToGuid"), Some(&Value::from(token)));
+    assert_eq!(converted.get("TextToGuid"), Some(&Value::Uuid(uuid)));
     assert_eq!(converted.get("IntToInteger"), Some(&Value::Int(10)));
     assert_eq!(converted.get("IntToFloat"), Some(&Value::Float(10.0)));
-    assert_eq!(converted.get("IntToDecimal"), Some(&Value::from("7")));
+    assert_eq!(converted.get("IntToDecimal"), Some(&Value::Decimal(Decimal::from(7))));
     assert_eq!(converted.get("IntToBoolean"), Some(&Value::Bool(true)));
     assert_eq!(converted.get("FloatToInteger"), Some(&Value::Int(10)));
     assert_eq!(converted.get("FloatToFloat"), Some(&Value::Float(10.9)));
-    assert_eq!(converted.get("FloatToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("FloatToDecimal"), Some(&Value::Decimal("10.5".parse().unwrap())));
     assert_eq!(converted.get("DecimalToInteger"), Some(&Value::Int(10)));
     assert_eq!(
         converted.get("DecimalToFloat"),
         Some(&Value::Float("1.23456789012346".parse().unwrap()))
     );
-    assert_eq!(converted.get("DecimalToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(converted.get("DecimalToDecimal"), Some(&Value::Decimal("10.50000000000000".parse().unwrap())));
     assert_eq!(converted.get("BoolToBoolean"), Some(&Value::Bool(false)));
     assert_eq!(converted.get("DatetimeToDatetime"), Some(&Value::DateTime(opened)));
     assert_eq!(
         converted.get("BinaryToBinary"),
         Some(&Value::Binary(vec![1, 2, 3, 4]))
     );
-    assert_eq!(converted.get("BinaryToGuid"), Some(&Value::from(token)));
+    assert_eq!(converted.get("BinaryToGuid"), Some(&Value::Uuid(uuid)));
+    assert_eq!(
+        converter
+            .convert(&Row::from([(
+                "BinaryToGuid".into(),
+                Value::Binary(token.as_bytes().to_vec())
+            )]))
+            .unwrap()
+            .get("BinaryToGuid"),
+        Some(&Value::Uuid(uuid))
+    );
     assert_eq!(converted.get("GuidToString"), Some(&Value::from(token)));
-    assert_eq!(converted.get("GuidToGuid"), Some(&Value::from(token)));
+    assert_eq!(converted.get("GuidToGuid"), Some(&Value::Uuid(uuid)));
     assert_eq!(
         converter
             .convert(&Row::from([(
@@ -211,7 +224,7 @@ fn converts_and_reverses_the_mapping_cell_matrix() {
             )]))
             .unwrap()
             .get("BinaryToGuid"),
-        Some(&Value::from(token))
+        Some(&Value::Uuid(uuid))
     );
     assert!(converter
         .convert(&Row::from([("DecimalToInteger".into(), Value::Decimal(fractional))]))
@@ -236,13 +249,13 @@ fn converts_and_reverses_the_mapping_cell_matrix() {
     assert_eq!(stored.get("IntToFloat"), Some(&Value::Float(10.0)));
     assert_eq!(stored.get("IntToBoolean"), Some(&Value::Int(1)));
     assert_eq!(stored.get("FloatToInteger"), Some(&Value::Int(10)));
-    assert_eq!(stored.get("FloatToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(stored.get("FloatToDecimal"), Some(&Value::Decimal(fractional)));
     assert_eq!(stored.get("DecimalToInteger"), Some(&Value::Int(10)));
     assert_eq!(
         stored.get("DecimalToFloat"),
         Some(&Value::Float(wide.to_f64().unwrap()))
     );
-    assert_eq!(stored.get("DecimalToDecimal"), Some(&Value::from("10.5")));
+    assert_eq!(stored.get("DecimalToDecimal"), Some(&Value::Decimal(fractional)));
     assert_eq!(stored.get("BoolToBoolean"), Some(&Value::Int(0)));
     assert_eq!(
         stored.get("DatetimeToDatetime"),

@@ -244,7 +244,7 @@ async fn omits_null_created_and_updated() {
         .unwrap();
     let mut repo_options = CRUDRepositoryOptions::default();
     repo_options.entity = "users".into();
-    repo_options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
+    repo_options.row_converter = Some(RowTypeConverter::new(HashMap::new(), HashMap::new()));
     let repo = CRUDRepository::<Row>::new(connection, repo_options).unwrap();
     let mut omitted = Row::new();
     omitted.insert("username".into(), Value::from("ada"));

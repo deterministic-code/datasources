@@ -51,7 +51,7 @@ public sealed class FlatToNestedEnrichmentStrategy<T> : DefaultReadonlyEnrichmen
     {
         var parentName = parent.Type.Name;
         var relatedName = via.Type.Name;
-        var related = Columns(via.Type, via.Schema);
+        var related = WithJoin(Columns(via.Type, via.Schema), enrichment);
         var childKey = ChildKey(via, enrichment, related);
         var list = enrichment.Type is EnrichmentPropertyType.List or EnrichmentPropertyType.Dictionary;
         return new NestedSelectBuilder().Build(
@@ -121,6 +121,22 @@ public sealed class FlatToNestedEnrichmentStrategy<T> : DefaultReadonlyEnrichmen
         return via is ICRUDRepository<TRelated> crud
             ? crud.Ids.FirstOrDefault(related.Contains) ?? enrichment.RelatedKey
             : enrichment.RelatedKey;
+    }
+
+    static IReadOnlyList<string> WithJoin(IReadOnlyList<string> related, Enrichment enrichment)
+    {
+        var names = related.ToList();
+        void Add(string? name)
+        {
+            if (name is { Length: > 0 } && !names.Contains(name)) names.Add(name);
+        }
+        Add(enrichment.RelatedKey);
+        if (enrichment.Type is EnrichmentPropertyType.Dictionary)
+        {
+            Add(enrichment.DictionaryKey);
+            Add(enrichment.RelatedProperty);
+        }
+        return names;
     }
 
     static IReadOnlyList<string> Columns(Type type, Schema schema) =>

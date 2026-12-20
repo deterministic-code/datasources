@@ -256,7 +256,7 @@ impl<T: Entity> IReadonlyRepository<T> for ReadonlyRepository<T> {
         self.read
             .row_converter
             .as_ref()
-            .map(|converter| converter.fields.keys().cloned().collect())
+            .map(|converter| converter.destination_keys().collect())
             .unwrap_or_default()
     }
 }

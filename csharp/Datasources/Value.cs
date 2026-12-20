@@ -65,8 +65,13 @@ public abstract record Value
         _ => null
     };
 
-    public string IsoDateTime() => this is DateTime(var date)
-        ? (date.Kind == DateTimeKind.Utc ? date : date.ToUniversalTime())
-            .ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
-        : "";
+    public string IsoDateTime()
+    {
+        if (this is not DateTime(var date)) return "";
+        var utc = date.Kind == DateTimeKind.Utc ? date : date.ToUniversalTime();
+        Span<char> buffer = stackalloc char[24];
+        return utc.TryFormat(buffer, out var written, "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
+            ? new string(buffer[..written])
+            : utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+    }
 }

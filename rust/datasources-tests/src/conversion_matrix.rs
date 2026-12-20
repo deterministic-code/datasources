@@ -1,10 +1,10 @@
 use chrono::{DateTime, Utc};
 use datasources::{
-    DefaultValueConverter, FieldSize, Mapping, Result, SpecField, TypeConverter, Value,
+    DefaultValueConverter, FieldSize, Mapping, Result, SpecField, Value,
+    RowTypeConverters,
 };
 use rust_decimal::Decimal;
 use serde_yaml::Value as Yaml;
-use std::collections::HashMap;
 use std::fs;
 use uuid::Uuid;
 
@@ -44,19 +44,18 @@ pub fn assert_defaults(driver: &str, defaults: &dyn DefaultValueConverter) {
 
 pub fn assert_cells(
     driver: &str,
-    catalog: &HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    catalog: &RowTypeConverters,
 ) {
     for row in rows(driver, "rowTypeConverters") {
         let spec = str_of(&row["type"]);
         let from = decode(&row["from"]);
-        assert_type_name(str_of(&row["fromType"]), &from);
-        let converter = catalog.get(spec).unwrap_or_else(|| panic!("{spec}"));
+        let from_type = str_of(&row["fromType"]);
+        let to_type = str_of(&row["toType"]);
+        assert_type_name(from_type, &from);
         let value = from.value();
-        let got = if flag(&row, "reverse") {
-            converter.reverse_convert(&value)
-        } else {
-            converter.convert(&value)
-        };
+        let got = datasources::cell_converter(catalog, from_type, to_type)
+            .map(|converter| converter.convert(&value))
+            .unwrap_or_else(|| Ok(value.clone()));
         if let Some(error) = error_name(&row["to"]) {
             assert!(got.is_err(), "{spec} {error}");
             continue;

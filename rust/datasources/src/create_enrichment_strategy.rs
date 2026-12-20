@@ -315,18 +315,23 @@ mod tests {
 
     impl TypeConverter<Value, Value> for Flag {
         fn convert(&self, from: &Value) -> Result<Value> {
-            Ok(match from {
-                Value::Int(1) => Value::Bool(true),
-                other => other.clone(),
-            })
+            Ok(Value::Bool(matches!(from, Value::Int(1))))
         }
 
         fn reverse_convert(&self, to: &Value) -> Result<Value> {
-            Ok(match to {
-                Value::Bool(true) => Value::Int(1),
-                Value::Bool(false) => Value::Int(0),
-                other => other.clone(),
-            })
+            Ok(to.clone())
+        }
+    }
+
+    struct FlagToLong;
+
+    impl TypeConverter<Value, Value> for FlagToLong {
+        fn convert(&self, from: &Value) -> Result<Value> {
+            Ok(Value::Int(if matches!(from, Value::Bool(true)) { 1 } else { 0 }))
+        }
+
+        fn reverse_convert(&self, to: &Value) -> Result<Value> {
+            Ok(to.clone())
         }
     }
 
@@ -343,12 +348,19 @@ mod tests {
             .unwrap();
         assert_eq!(record.get("Type"), Some(&Value::Int(7)));
         assert!(!record.contains_key("type_id"));
-        let converter = RowTypeConverter::from(
-            || {
-                HashMap::from([(
-                    "boolean".into(),
-                    Box::new(Flag) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
-                )])
+        let converter = RowTypeConverter::from({
+                crate::converters::row_type_converters_from([
+                    (
+                        "bool",
+                        "i64",
+                        Box::new(FlagToLong) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+                    ),
+                    (
+                        "i64",
+                        "bool",
+                        Box::new(Flag) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+                    ),
+                ])
             },
             &HashMap::from([
                 ("Type".into(), "integer".into()),

@@ -9,6 +9,7 @@ import { BinaryToStringConverter } from "./BinaryToStringConverter.ts";
 import { StringToNumberConverter } from "./StringToNumberConverter.ts";
 import { StringToIntegerConverter } from "./StringToIntegerConverter.ts";
 import { NumberToIntegerConverter } from "./NumberToIntegerConverter.ts";
+import { StringToBinaryConverter } from "./StringToBinaryConverter.ts";
 
 export const SqliteRowTypeConverters: RowTypeConverters = {
   number: {
@@ -24,6 +25,7 @@ export const SqliteRowTypeConverters: RowTypeConverters = {
     string: new StringToDecimalStringConverter(),
     number: new StringToNumberConverter(),
     integer: new StringToIntegerConverter(),
+    Uint8Array: new StringToBinaryConverter(),
   },
   Date: {
     string: new DateToStringConverter(),

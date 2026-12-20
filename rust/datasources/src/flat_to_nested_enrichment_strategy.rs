@@ -127,7 +127,10 @@ fn select_join<TParent: Entity, TRelated: Entity>(
     keys: Vec<Value>,
 ) -> NestedSelectStatement {
     let parent_name = entity_of(parent);
-    let related = columns(via.schema(), &enrichment.related_key);
+    let related = with_join(
+        columns(via.schema(), &enrichment.related_key),
+        enrichment,
+    );
     let child_key = child_key(via.schema(), enrichment, &related);
     let list = matches!(
         enrichment.r#type,
@@ -203,6 +206,25 @@ fn child_key(schema: &Schema, enrichment: &Enrichment, related: &[String]) -> St
         .into_iter()
         .find(|name| related.iter().any(|column| column == name))
         .unwrap_or_else(|| enrichment.related_key.clone())
+}
+
+fn with_join(related: Vec<String>, enrichment: &Enrichment) -> Vec<String> {
+    let mut names = related;
+    let mut add = |name: &str| {
+        if !name.is_empty() && !names.iter().any(|existing| existing == name) {
+            names.push(name.to_string());
+        }
+    };
+    add(&enrichment.related_key);
+    if enrichment.r#type == EnrichmentPropertyType::Dictionary {
+        if let Some(key) = &enrichment.dictionary_key {
+            add(key);
+        }
+        if let Some(value) = &enrichment.related_property {
+            add(value);
+        }
+    }
+    names
 }
 
 fn columns(schema: &Schema, key: &str) -> Vec<String> {

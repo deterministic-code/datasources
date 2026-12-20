@@ -77,7 +77,7 @@ let columns = HashMap::from([
     ("IsEnabled".into(), "boolean".into()),
     ("Created".into(), "datetime".into()),
 ]);
-let row_converter = RowTypeConverter::from(|| crate::SqliteDriver.row_type_converters(), &columns);
+let row_converter = RowTypeConverter::from(crate::SqliteDriver.row_type_converters(), &columns);
 let converted_rows: Vec<Row> = column_mapped_rows
     .iter()
     .map(|row| row_converter.convert(row).unwrap())

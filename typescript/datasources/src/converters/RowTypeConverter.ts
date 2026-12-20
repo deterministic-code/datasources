@@ -7,12 +7,14 @@ export class RowTypeConverter extends TypeConverter<Cells, Cells> {
   private lastKeys: string[] | undefined;
   private lastDestinations: string[] | undefined;
   private lastReverse = false;
+  private readonly emptyCatalog: boolean;
 
   constructor(
     readonly converters: RowTypeConverters = {},
     readonly destinations: Record<string, string> = {},
   ) {
     super();
+    this.emptyCatalog = Object.keys(converters).length === 0;
   }
 
   static from(converters: RowTypeConverters, columns: Record<string, string>): RowTypeConverter {
@@ -40,11 +42,28 @@ export class RowTypeConverter extends TypeConverter<Cells, Cells> {
 
   reverseConvert = (to: Cells): Cells => this.apply(to, true);
 
+  convertNamed = (row: Cells, names: string[], identity: boolean): Cells => {
+    if (identity && this.emptyCatalog) return row;
+    const keys = Object.keys(row);
+    const dests = this.emptyCatalog ? undefined : this.destinationsForNames(names, false);
+    const converted: Cells = {};
+    for (let index = 0; index < names.length; index++)
+      converted[names[index]!] = dests
+        ? this.cell(dests[index]!, row[keys[index]!] as Value)
+        : (row[keys[index]!] as Value);
+    return converted;
+  };
+
   private apply(row: Cells, reverse: boolean): Cells {
+    if (this.emptyCatalog) return row;
     const dests = this.destinationsFor(row, reverse);
-    return Object.fromEntries(
-      Object.entries(row).map(([name, value], index) => [name, this.cell(dests[index]!, value as Value)]),
-    );
+    const converted: Cells = {};
+    let index = 0;
+    for (const name of Object.keys(row)) {
+      converted[name] = this.cell(dests[index]!, row[name] as Value);
+      index++;
+    }
+    return converted;
   }
 
   private cell(dest: string, value: Value): Value {
@@ -57,7 +76,10 @@ export class RowTypeConverter extends TypeConverter<Cells, Cells> {
   }
 
   private destinationsFor(row: Cells, reverse: boolean): string[] {
-    const keys = Object.keys(row);
+    return this.destinationsForNames(Object.keys(row), reverse);
+  }
+
+  private destinationsForNames(keys: string[], reverse: boolean): string[] {
     if (
       this.lastKeys &&
       this.lastDestinations &&
@@ -69,7 +91,7 @@ export class RowTypeConverter extends TypeConverter<Cells, Cells> {
     const bound = reverse ? this.reverseDestinations() : this.destinations;
     this.lastKeys = keys;
     this.lastReverse = reverse;
-    this.lastDestinations = keys.map((key) => bound[key] ?? "");
+    this.lastDestinations = keys.map((key) => destination(key, bound));
     return this.lastDestinations;
   }
 
@@ -86,3 +108,16 @@ export class RowTypeConverter extends TypeConverter<Cells, Cells> {
     return dests.length === 1 ? dests[0]! : dest;
   }
 }
+
+const destination = (key: string, bound: Record<string, string>): string => {
+  if (bound[key]) return bound[key]!;
+  let found = "";
+  let length = 0;
+  for (const [name, dest] of Object.entries(bound)) {
+    if (name.length <= length || key.length <= name.length) continue;
+    if (!key.endsWith(name) || key[0] !== key[0]?.toUpperCase()) continue;
+    found = dest;
+    length = name.length;
+  }
+  return found;
+};

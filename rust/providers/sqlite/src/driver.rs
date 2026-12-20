@@ -4,9 +4,9 @@ use crate::default_value_converter::DefaultValueConverter;
 use crate::sql_generate;
 use crate::statement_renderer::SqliteStatementRenderer;
 use crate::transaction::SqliteTransaction;
-use datasources::{
+use datasources::{RowTypeConverters, 
     downcast_connection, Column, Command, Connection, DatasourceError, Driver, Information,
-    IsolationLevel, Mapping, Result, StatementTextRenderer, Transaction, TypeConverter, Value,
+    IsolationLevel, Mapping, Result, StatementTextRenderer, Transaction,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -116,7 +116,7 @@ impl Driver for SqliteDriver {
 
     fn row_type_converters(
         &self,
-    ) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
+    ) -> RowTypeConverters {
         converters::row_type_converters()
     }
 
@@ -181,7 +181,7 @@ mod tests {
             ("Login".into(), "string".into()),
             ("Created".into(), "datetime".into()),
         ]);
-        let converter = RowTypeConverter::from(|| driver.row_type_converters(), &columns);
+        let converter = RowTypeConverter::from(driver.row_type_converters(), &columns);
         let row = Row::from([
             (
                 "Key".into(),
@@ -192,10 +192,8 @@ mod tests {
             ("Created".into(), Value::from("2020-01-02T03:04:05.000Z")),
         ]);
         let converted = converter.convert(&row).unwrap();
-        assert_eq!(
-            converted.get("Key"),
-            Some(&Value::from("11111111-1111-1111-1111-111111111111"))
-        );
+        let id = uuid::Uuid::parse_str("11111111-1111-1111-1111-111111111111").unwrap();
+        assert_eq!(converted.get("Key"), Some(&Value::Uuid(id)));
         assert_eq!(converted.get("Active"), Some(&Value::Bool(true)));
         assert_eq!(converted.get("Login"), Some(&Value::from("ada")));
         assert!(matches!(converted.get("Created"), Some(Value::DateTime(_))));

@@ -3,13 +3,11 @@ use crate::connection::{map_err, SqliteConnection};
 use crate::converters;
 use async_trait::async_trait;
 use datasources::{
-    split_statements, DatasourceError, Reader, Result, Row, Schema, TypeConverter, Value,
+    split_statements, DatasourceError, Reader, Result, Row, RowTypeConverter, Schema, Value,
 };
 use rusqlite::Connection as SqliteDb;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-
-type CellConverter = Box<dyn TypeConverter<Value, Value> + Send + Sync>;
 
 struct State {
     sets: Vec<Vec<Row>>,
@@ -130,34 +128,41 @@ fn collect_sets(
         let bound = as_params(&pairs);
         let mut stmt = conn.prepare(sql).map_err(map_err)?;
         let names = Arc::new(stmt.column_names().into_iter().map(str::to_string).collect::<Vec<_>>());
-        let converters = column_converters(&names, schema);
+        let dests = column_destinations(&names, schema);
         let mut rows = stmt.query(bound.as_slice()).map_err(map_err)?;
         let mut set = Vec::new();
         while let Some(row) = rows.next().map_err(map_err)? {
-            set.push(map_row(&row, &names, &converters)?);
+            set.push(map_row(&row, &names, &dests)?);
         }
         sets.push(set);
     }
     Ok(sets)
 }
 
-fn column_converters(names: &[String], schema: Option<&Schema>) -> Vec<Option<CellConverter>> {
+fn column_destinations(names: &[String], schema: Option<&Schema>) -> Vec<Option<String>> {
     names
         .iter()
         .map(|name| {
             schema
                 .and_then(|schema| schema.columns.get(name))
-                .and_then(|column| converters::field(&column.type_name))
+                .map(|column| RowTypeConverter::destination_type(&column.type_name))
         })
         .collect()
 }
 
-fn map_row(row: &rusqlite::Row<'_>, names: &Arc<Vec<String>>, converters: &[Option<CellConverter>]) -> Result<Row> {
+fn map_row(row: &rusqlite::Row<'_>, names: &Arc<Vec<String>>, dests: &[Option<String>]) -> Result<Row> {
+    let catalog = converters::row_type_converters();
     let mut cells = Vec::with_capacity(names.len());
     for index in 0..names.len() {
         let cell = from_sql(row.get_ref(index).map_err(map_err)?);
-        let cell = match converters.get(index).and_then(|converter| converter.as_ref()) {
-            Some(converter) => converter.convert(&cell)?,
+        let cell = match dests.get(index).and_then(|dest| dest.as_deref()) {
+            Some(dest) => match RowTypeConverter::source_type(&cell) {
+                Some(src) => match datasources::cell_converter(&catalog, src, dest) {
+                    Some(converter) => converter.convert(&cell)?,
+                    None => cell,
+                },
+                None => cell,
+            },
             None => cell,
         };
         cells.push(cell);

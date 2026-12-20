@@ -33,14 +33,16 @@ pub(crate) fn assemble(
         schema,
         row_converter,
         object_converter,
-        row_type_converters: _,
+        row_type_converters,
         enrichment: _,
         enrich: _,
     } = options;
     let provider = connection.provider().to_string();
     let row_converter = Some(row_converter.unwrap_or_else(|| {
         RowTypeConverter::from(
-            || {
+            if !row_type_converters.is_empty() {
+                row_type_converters
+            } else {
                 registered_driver(&provider)
                     .map(|driver| driver.row_type_converters())
                     .unwrap_or_default()

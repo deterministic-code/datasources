@@ -75,8 +75,6 @@ async fn open() -> (
     let boxed: Arc<dyn Connection> = connection;
     let integer = SchemaColumn::new("integer");
     let string = SchemaColumn::new("string");
-    let uuid = SchemaColumn::new("uuid");
-    let datetime = SchemaColumn::new("datetime");
     let plays = mapped_crud(
         Arc::clone(&boxed),
         "plays",
@@ -92,7 +90,7 @@ async fn open() -> (
         "play_user_settings",
         schema(&[
             ("Id", id_column()),
-            ("Uuid", uuid.clone()),
+            ("Uuid", string.clone()),
             ("PlayId", integer.clone()),
             ("UserId", integer.clone()),
             ("Name", string.clone()),
@@ -104,8 +102,8 @@ async fn open() -> (
         "play_user_events",
         schema(&[
             ("Id", id_column()),
-            ("Uuid", uuid),
-            ("Created", datetime),
+            ("Uuid", string.clone()),
+            ("Created", string.clone()),
             ("PlayId", integer.clone()),
             ("UserId", integer),
             ("Name", string),

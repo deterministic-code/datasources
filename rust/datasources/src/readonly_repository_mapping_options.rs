@@ -1,10 +1,9 @@
 use crate::enrichment_selection::EnrichmentSelection;
-use crate::converters::{RowTypeConverter, TypeConverter};
+use crate::converters::{RowTypeConverter, TypeConverter, RowTypeConverters};
 use crate::mappers::Mapper;
 use crate::readonly_enrichment_strategy::ReadonlyEnrichmentStrategy;
 use crate::row::Row;
 use crate::schema::Schema;
-use crate::value::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -16,7 +15,7 @@ pub struct ReadonlyRepositoryMappingOptions {
     pub schema: Schema,
     pub row_converter: Option<RowTypeConverter>,
     pub object_converter: Option<Box<dyn TypeConverter<Row, Row> + Send + Sync>>,
-    pub row_type_converters: HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    pub row_type_converters: RowTypeConverters,
     pub enrichment: Option<Arc<dyn ReadonlyEnrichmentStrategy<Row, Row>>>,
     pub enrich: Option<EnrichmentSelection>,
 }

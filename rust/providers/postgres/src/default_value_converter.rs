@@ -1,5 +1,6 @@
 use super::default_value_options::DefaultValueOptions;
-use datasources::{DatasourceError, Result};
+use crate::converters;
+use datasources::{DatasourceError, Result, Value};
 use regex::Regex;
 use std::collections::HashMap;
 
@@ -88,7 +89,7 @@ fn parse(spec_type: &str, value: Option<&str>) -> (String, Option<String>) {
         return (token.into(), caps.get(2).map(|m| m.as_str().to_string()));
     }
     if spec_type == "boolean" {
-        return ("Boolean".into(), Some(if v == "true" { "true" } else { "false" }.into()));
+        return ("Boolean".into(), Some(boolean_arg(v).into()));
     }
     if matches!(
         spec_type,
@@ -124,6 +125,21 @@ fn parse(spec_type: &str, value: Option<&str>) -> (String, Option<String>) {
     ("String".into(), Some(v.into()))
 }
 
+fn boolean_arg(text: &str) -> &'static str {
+    if let Ok(number) = text.parse::<i64>() {
+        if let Some(converter) = datasources::cell_converter(&converters::row_type_converters(), "i64", "bool") {
+            if let Ok(Value::Bool(flag)) = converter.convert(&Value::Int(number)) {
+                return if flag { "true" } else { "false" };
+            }
+        }
+    }
+    if text == "true" {
+        "true"
+    } else {
+        "false"
+    }
+}
+
 fn sql_string_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
@@ -151,7 +167,7 @@ fn dictionary_of(opts: DefaultValueOptions) -> HashMap<String, HashMap<String, D
         "boolean".into(),
         HashMap::from([entry(
             "Boolean",
-            r"^(true|false)$",
+            r"^(true|false|0|1)$",
             Regex::new(&format!(
                 "^({}|{})$",
                 regex::escape(&opts.boolean_on),

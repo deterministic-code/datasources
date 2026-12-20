@@ -59,7 +59,7 @@ fn row_repo(
                 .collect(),
         };
     }
-    options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(HashMap::new(), &HashMap::new()));
     CRUDRepository::<Row>::new(connection, options).unwrap()
 }
 
@@ -135,7 +135,7 @@ fn join_contact(connection: Arc<dyn Connection>, with_schema: bool) -> CRUDRepos
             ]),
         };
     }
-    options.row_converter = Some(RowTypeConverter::new(HashMap::new()));
+    options.row_converter = Some(RowTypeConverter::from(HashMap::new(), &HashMap::new()));
     CRUDRepository::<Row>::new(connection, options).unwrap()
 }
 
@@ -209,7 +209,7 @@ async fn empty_row_schema_flat_to_nested_collapses_related_rows() {
     for row in &loaded {
         assert_eq!(encoded_count(row, "addresses"), 1, "{:?}", row.get("addresses"));
         assert_eq!(encoded_count(row, "phones"), 1, "{:?}", row.get("phones"));
-        assert_eq!(encoded_count(row, "settings"), 0, "{:?}", row.get("settings"));
+        assert_eq!(encoded_count(row, "settings"), 2, "{:?}", row.get("settings"));
         let cities: Vec<_> = decode_rows(row.get("addresses"))
             .into_iter()
             .filter_map(|address| match address.get("city") {

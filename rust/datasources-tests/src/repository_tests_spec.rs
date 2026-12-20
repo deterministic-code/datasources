@@ -4,11 +4,11 @@ use chrono::{DateTime, Utc};
 use datasources::converters::RowTypeConverter;
 use datasources::{
     CRUDRepository, CRUDRepositoryOptions, Command, CommandMiddleware, Connection,
-    DeterministicTypeMapper, Mapper,
+    RowTypeConverters,
     Schema, SchemaColumn,
     ConsoleCommandMiddleware, DeleteStatement, Expression, ICRUDRepository, IReadonlyRepository,
     InsertStatement, Literal, Operator, Parameter, Result, Row, SelectStatement,
-    SelectStatementOptions, DefaultStatementTextRenderer, Statement, TransformMapper, TypeConverter,
+    SelectStatementOptions, DefaultStatementTextRenderer, Statement, TransformMapper,
     UpdateStatement, Value, Where,
 };
 use rust_decimal::Decimal;
@@ -26,8 +26,7 @@ use crate::schema_spec::tables as schema_tables;
 pub struct RepositoryDialect {
     pub provider: &'static str,
     pub quote: fn(&str) -> String,
-    pub field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
-    pub types: fn() -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
+    pub types: fn() -> RowTypeConverters,
     pub render: Option<fn(&dyn Statement) -> String>,
 }
 
@@ -140,6 +139,46 @@ fn yaml_value(value: &serde_yaml::Value) -> Value {
     }
 }
 
+fn canonical<'a>(type_spec: &'a TypeSpec, key: &str) -> Option<&'a str> {
+    type_spec
+        .converters
+        .get(key)
+        .or_else(|| type_spec.fields.get(key))
+        .map(String::as_str)
+}
+
+fn coerce(value: &serde_yaml::Value, spec: Option<&str>) -> Value {
+    let raw = yaml_value(value);
+    match (spec, &raw) {
+        (Some("bool"), Value::Text(text)) if text == "true" => Value::Bool(true),
+        (Some("bool"), Value::Text(text)) if text == "false" => Value::Bool(false),
+        (Some("int") | Some("integer"), Value::Text(text)) => text
+            .parse::<i64>()
+            .map(Value::Int)
+            .unwrap_or(raw),
+        (Some("float"), Value::Text(text)) => text
+            .parse::<f64>()
+            .map(Value::Float)
+            .unwrap_or(raw),
+        (Some("uuid"), Value::Text(text)) if !text.is_empty() => uuid::Uuid::parse_str(text)
+            .map(Value::Uuid)
+            .unwrap_or(raw),
+        (Some("decimal"), Value::Text(text)) => Decimal::from_str(text)
+            .map(Value::Decimal)
+            .unwrap_or(raw),
+        (Some("datetime"), Value::Text(text)) => DateTime::parse_from_rfc3339(text)
+            .map(|parsed| Value::DateTime(parsed.with_timezone(&Utc)))
+            .unwrap_or(raw),
+        (Some("binary"), Value::Text(text)) => base64::engine::general_purpose::STANDARD
+            .decode(text)
+            .map(Value::Binary)
+            .unwrap_or(raw),
+        (_, Value::Text(text)) if text == "true" => Value::Bool(true),
+        (_, Value::Text(text)) if text == "false" => Value::Bool(false),
+        _ => raw,
+    }
+}
+
 fn and_all(parts: Vec<Expression>) -> Expression {
     parts
         .into_iter()
@@ -153,74 +192,36 @@ fn and_all(parts: Vec<Expression>) -> Expression {
         })
 }
 
-fn where_sql(
-    dialect: &RepositoryDialect,
+fn where_sql(map: &BTreeMap<String, serde_yaml::Value>) -> Where {
+    Where::new(and_all(
+        map.iter()
+            .map(|(name, value)| Operator::equals(name.clone(), yaml_value(value)).into())
+            .collect(),
+    ))
+}
+
+fn where_of(
+    mapping: &RowTypeConverter,
     type_spec: &TypeSpec,
     map: &BTreeMap<String, serde_yaml::Value>,
 ) -> Where {
-    let overlay = fields_overlay(type_spec, dialect.field);
     Where::new(and_all(
         map.iter()
             .map(|(name, value)| {
-                let raw = yaml_value(value);
-                let converted = overlay
-                    .get(name)
-                    .and_then(|converter| converter.reverse_convert(&raw).ok())
-                    .unwrap_or(raw);
+                let raw = coerce(value, canonical(type_spec, name));
+                let converted = mapping.reverse_cell(name, &raw).unwrap_or(raw);
                 Operator::equals(name.clone(), converted).into()
             })
             .collect(),
     ))
-}
-
-fn where_of(mapping: &RowTypeConverter, map: &BTreeMap<String, serde_yaml::Value>) -> Where {
-    Where::new(and_all(
-        map.iter()
-            .map(|(name, value)| {
-                let raw = yaml_value(value);
-                let converted = mapping
-                    .fields
-                    .get(name)
-                    .map(|converter| converter.reverse_convert(&raw).unwrap())
-                    .unwrap_or(raw);
-                Operator::equals(name.clone(), converted).into()
-            })
-            .collect(),
-    ))
-}
-
-fn catalog_field(
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
-    canonical: &str,
-) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
-    let mapped = Mapper::map(&DeterministicTypeMapper::new(), canonical.to_string());
-    field(if mapped.is_empty() { canonical } else { mapped.as_str() })
-}
-
-fn fields_overlay(
-    type_spec: &TypeSpec,
-    field: fn(&str) -> Option<Box<dyn TypeConverter<Value, Value> + Send + Sync>>,
-) -> HashMap<String, Box<dyn TypeConverter<Value, Value> + Send + Sync>> {
-    let mut fields: HashMap<_, _> = type_spec
-        .fields
-        .iter()
-        .filter_map(|(name, canonical)| {
-            catalog_field(field, canonical).map(|converter| (name.clone(), converter))
-        })
-        .collect();
-    for (name, canonical) in &type_spec.converters {
-        if let Some(converter) = catalog_field(field, canonical) {
-            fields.insert(name.clone(), converter);
-        }
-    }
-    fields
 }
 
 fn mapping_of(spec: &Spec, dialect: &RepositoryDialect) -> RowTypeConverter {
-    let columns: HashMap<String, String> = spec.type_spec.fields.clone().into_iter().collect();
-    let mut fields = RowTypeConverter::from(|| (dialect.types)(), &columns).fields;
-    fields.extend(fields_overlay(&spec.type_spec, dialect.field));
-    RowTypeConverter::new(fields)
+    let mut columns: HashMap<String, String> = spec.type_spec.fields.clone().into_iter().collect();
+    for (name, canonical) in &spec.type_spec.converters {
+        columns.insert(name.clone(), canonical.clone());
+    }
+    RowTypeConverter::from((dialect.types)(), &columns)
 }
 
 fn assigned_yaml(value: Option<&serde_yaml::Value>) -> bool {
@@ -257,11 +258,14 @@ fn flatten_yaml(
 
 fn domain_record(
     map: &BTreeMap<String, serde_yaml::Value>,
-    mappings: &BTreeMap<String, BTreeMap<String, String>>,
+    type_spec: &TypeSpec,
 ) -> Row {
-    flatten_yaml(map, mappings)
+    flatten_yaml(map, &type_spec.mappings)
         .into_iter()
-        .map(|(name, value)| (name, yaml_value(&value)))
+        .map(|(name, value)| {
+            let converted = coerce(&value, canonical(type_spec, &name));
+            (name, converted)
+        })
         .collect()
 }
 
@@ -375,25 +379,6 @@ fn assert_rows(
     }
 }
 
-fn convert_params(
-    dialect: &RepositoryDialect,
-    type_spec: &TypeSpec,
-    fields: Vec<Parameter>,
-) -> Vec<Parameter> {
-    let overlay = fields_overlay(type_spec, dialect.field);
-    fields
-        .into_iter()
-        .map(|parameter| match overlay.get(&parameter.name) {
-            Some(converter) => Parameter::new(
-                parameter.name,
-                converter
-                    .reverse_convert(&parameter.value)
-                    .unwrap_or(parameter.value),
-            ),
-            None => parameter,
-        })
-        .collect()
-}
 
 fn fields_of(
     row: &BTreeMap<String, serde_yaml::Value>,
@@ -474,13 +459,9 @@ fn queries(spec: &Spec, dialect: &RepositoryDialect) -> Vec<String> {
                         dialect,
                         &InsertStatement::new(
                             &table,
-                            &convert_params(
-                                dialect,
-                                &spec.type_spec,
-                                fields_of(
-                                    &flat,
-                                    |col| !ids.contains(col) || assigned_yaml(flat.get(col)),
-                                ),
+                            &fields_of(
+                                &flat,
+                                |col| !ids.contains(col) || assigned_yaml(flat.get(col)),
                             ),
                         ),
                     ),
@@ -504,7 +485,7 @@ fn queries(spec: &Spec, dialect: &RepositoryDialect) -> Vec<String> {
                 let where_clause = query
                     .where_clause
                     .as_ref()
-                    .map(|map| where_sql(dialect, &spec.type_spec, map));
+                    .map(where_sql);
                 with_statement_sql(
                     statement_sql(
                         dialect,
@@ -517,7 +498,7 @@ fn queries(spec: &Spec, dialect: &RepositoryDialect) -> Vec<String> {
                     &spec.type_spec,
                 )
             } else if let Some(read_by) = &step.read_by {
-                let where_clause = where_sql(dialect, &spec.type_spec, &read_by.where_clause);
+                let where_clause = where_sql(&read_by.where_clause);
                 with_statement_sql(
                     statement_sql(
                         dialect,
@@ -531,11 +512,7 @@ fn queries(spec: &Spec, dialect: &RepositoryDialect) -> Vec<String> {
                 )
             } else if let Some(update) = &step.update {
                 let flat = flatten_yaml(&update.row, &spec.type_spec.mappings);
-                let fields = convert_params(
-                    dialect,
-                    &spec.type_spec,
-                    fields_of(&flat, |col| !ids.contains(col)),
-                );
+                let fields = fields_of(&flat, |col| !ids.contains(col));
                 let where_clause = Where::new(Operator::equals("id", yaml_value(&flat["id"])));
                 with_statement_sql(
                     statement_sql(
@@ -546,15 +523,11 @@ fn queries(spec: &Spec, dialect: &RepositoryDialect) -> Vec<String> {
                     &spec.type_spec,
                 )
             } else if let Some(update_by) = &step.update_by {
-                let fields = convert_params(
-                    dialect,
-                    &spec.type_spec,
-                    fields_of(
-                        &flatten_yaml(&update_by.row, &spec.type_spec.mappings),
-                        |col| !ids.contains(col),
-                    ),
+                let fields = fields_of(
+                    &flatten_yaml(&update_by.row, &spec.type_spec.mappings),
+                    |col| !ids.contains(col),
                 );
-                let where_clause = where_sql(dialect, &spec.type_spec, &update_by.where_clause);
+                let where_clause = where_sql(&update_by.where_clause);
                 with_statement_sql(
                     statement_sql(
                         dialect,
@@ -574,7 +547,7 @@ fn queries(spec: &Spec, dialect: &RepositoryDialect) -> Vec<String> {
                     &spec.type_spec,
                 )
             } else if let Some(delete_by) = &step.delete_by {
-                let where_clause = where_sql(dialect, &spec.type_spec, &delete_by.where_clause);
+                let where_clause = where_sql(&delete_by.where_clause);
                 with_statement_sql(
                     statement_sql(
                         dialect,
@@ -719,7 +692,7 @@ pub async fn run(
                 create: Some(create),
                 ..
             } => {
-                repo.create(domain_record(&create.row, &spec.type_spec.mappings))
+                repo.create(domain_record(&create.row, &spec.type_spec))
                     .await
                     .unwrap();
             }
@@ -741,7 +714,7 @@ pub async fn run(
                 query: Some(query), ..
             } => {
                 let rows = if let Some(where_clause) = &query.where_clause {
-                    repo.read_where(&where_of(&mapping, where_clause), None)
+                    repo.read_where(&where_of(&mapping, &spec.type_spec, where_clause), None)
                         .try_collect::<Vec<_>>().await
                         .unwrap()
                 } else {
@@ -761,7 +734,7 @@ pub async fn run(
                 ..
             } => {
                 let row = repo
-                    .read_single_where(&where_of(&mapping, &read_by.where_clause), None)
+                    .read_single_where(&where_of(&mapping, &spec.type_spec, &read_by.where_clause), None)
                     .await
                     .unwrap();
                 if let Some(expect) = &read_by.expect {
@@ -777,7 +750,7 @@ pub async fn run(
                 update: Some(update),
                 ..
             } => {
-                let updated_row_1 = domain_record(&update.row, &spec.type_spec.mappings);
+                let updated_row_1 = domain_record(&update.row, &spec.type_spec);
                 let response = repo
                     .update(updated_row_1, None)
                     .await
@@ -792,8 +765,8 @@ pub async fn run(
                 update_by: Some(update_by),
                 ..
             } => {
-                let updated_row_2 = domain_record(&update_by.row, &spec.type_spec.mappings);
-                let by_where = where_of(&mapping, &update_by.where_clause);
+                let updated_row_2 = domain_record(&update_by.row, &spec.type_spec);
+                let by_where = where_of(&mapping, &spec.type_spec, &update_by.where_clause);
                 let response = ICRUDRepository::update(&repo, updated_row_2, Some(&by_where), None)
                     .await
                     .unwrap();
@@ -820,7 +793,7 @@ pub async fn run(
                 delete_by: Some(delete_by),
                 ..
             } => {
-                let by_where = where_of(&mapping, &delete_by.where_clause);
+                let by_where = where_of(&mapping, &spec.type_spec, &delete_by.where_clause);
                 let response = ICRUDRepository::delete(&repo, Row::new(), Some(&by_where), None)
                     .await
                     .unwrap();

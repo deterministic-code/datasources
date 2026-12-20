@@ -542,18 +542,23 @@ mod tests {
 
     impl TypeConverter<Value, Value> for Flag {
         fn convert(&self, from: &Value) -> Result<Value> {
-            Ok(match from {
-                Value::Int(1) => Value::Bool(true),
-                other => other.clone(),
-            })
+            Ok(Value::Bool(matches!(from, Value::Int(1))))
         }
 
         fn reverse_convert(&self, to: &Value) -> Result<Value> {
-            Ok(match to {
-                Value::Bool(true) => Value::Int(1),
-                Value::Bool(false) => Value::Int(0),
-                other => other.clone(),
-            })
+            Ok(to.clone())
+        }
+    }
+
+    struct FlagToLong;
+
+    impl TypeConverter<Value, Value> for FlagToLong {
+        fn convert(&self, from: &Value) -> Result<Value> {
+            Ok(Value::Int(if matches!(from, Value::Bool(true)) { 1 } else { 0 }))
+        }
+
+        fn reverse_convert(&self, to: &Value) -> Result<Value> {
+            Ok(to.clone())
         }
     }
 
@@ -561,14 +566,14 @@ mod tests {
 
     impl TypeConverter<Value, Value> for UuidText {
         fn convert(&self, from: &Value) -> Result<Value> {
-            Ok(from.clone())
-        }
-
-        fn reverse_convert(&self, to: &Value) -> Result<Value> {
-            Ok(match to {
+            Ok(match from {
                 Value::Uuid(id) => Value::Text(id.to_string()),
                 other => other.clone(),
             })
+        }
+
+        fn reverse_convert(&self, to: &Value) -> Result<Value> {
+            Ok(to.clone())
         }
     }
 
@@ -593,15 +598,26 @@ mod tests {
         item.insert("Type".into(), Value::Uuid(id));
         item.insert("Active".into(), Value::Bool(true));
         let objects = <Row as crate::entity::Entity>::object_converter();
-        let rows = RowTypeConverter::from(
-            || {
-                HashMap::from([
+        let rows = RowTypeConverter::from({
+                crate::converters::row_type_converters_from([
                     (
-                        "boolean".into(),
+                        "bool",
+                        "i64",
+                        Box::new(FlagToLong) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+                    ),
+                    (
+                        "i64",
+                        "bool",
                         Box::new(Flag) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
                     ),
                     (
-                        "uuid".into(),
+                        "Uuid",
+                        "String",
+                        Box::new(UuidText) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
+                    ),
+                    (
+                        "String",
+                        "Uuid",
                         Box::new(UuidText) as Box<dyn TypeConverter<Value, Value> + Send + Sync>,
                     ),
                 ])

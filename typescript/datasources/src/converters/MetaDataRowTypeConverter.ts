@@ -35,8 +35,8 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
     const dest = (type ? new type() : {}) as T;
     const record = dest as Record<string, Value | object>;
     const types = this.schema?.types();
-    const keys = Object.keys(row);
-    const converters = this.plan(keys, type);
+    const keys = this.keysOf(row, type);
+    const converters = this.lastConverters!;
     for (let index = 0; index < keys.length; index++) {
       const key = keys[index]!;
       const value = row[key] as Value;
@@ -57,22 +57,14 @@ export class MetaDataRowTypeConverter<T = Cells> extends TypeConverter<T, Cells>
     return dest;
   };
 
-  private plan(
-    keys: string[],
-    type: Constructable<T> | undefined,
-  ): (TypeConverter<Value, Value> | undefined)[] {
-    if (
-      this.lastKeys &&
-      this.lastConverters &&
-      this.lastType === type &&
-      this.lastKeys.length === keys.length &&
-      this.lastKeys.every((key, index) => key === keys[index])
-    )
-      return this.lastConverters;
+  private keysOf(row: Cells, type: Constructable<T> | undefined): string[] {
+    if (this.lastKeys && this.lastConverters && this.lastType === type && sameKeys(row, this.lastKeys))
+      return this.lastKeys;
+    const keys = Object.keys(row);
     this.lastType = type;
     this.lastKeys = keys;
     this.lastConverters = keys.map((key) => this.fields[key]);
-    return this.lastConverters;
+    return keys;
   }
 
   reverseConvert = (row: T): Cells => {
@@ -110,3 +102,12 @@ const nested = (value: Value | object | undefined): boolean =>
     typeof value === "object" &&
     !(value instanceof Date) &&
     !(value instanceof Uint8Array));
+
+const sameKeys = (row: Cells, keys: string[]): boolean => {
+  let index = 0;
+  for (const key in row) {
+    if (index === keys.length || keys[index] !== key) return false;
+    index++;
+  }
+  return index === keys.length;
+};
