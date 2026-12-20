@@ -4,7 +4,7 @@ use crate::statement_renderer::OracleStatementRenderer;
 use datasources::{RowTypeConverters, 
     Column, Command, Connection, Driver, Information, IsolationLevel, Mapping, Result,
     RoutineParameter,
-    StatementTextRenderer, StubTransaction, Transaction, TypeConverter, Value,
+    StatementTextRenderer, StubTransaction, Transaction,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
