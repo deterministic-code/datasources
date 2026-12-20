@@ -103,12 +103,7 @@ macro_rules! named_stub_connection {
                 std::sync::Arc::new($crate::StubTransaction::new($provider, connection))
             }
 
-            fn row_type_converters(
-                &self,
-            ) -> std::collections::HashMap<
-                String,
-                Box<dyn $crate::TypeConverter<$crate::Value, $crate::Value> + Send + Sync>,
-            > {
+            fn row_type_converters(&self) -> $crate::RowTypeConverters {
                 std::collections::HashMap::new()
             }
         }
@@ -141,4 +136,15 @@ macro_rules! named_stub_connection {
             }
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    crate::named_stub_connection!(ProbeConnection, ProbeDriver, "probe");
+
+    #[test]
+    fn stub_driver_row_type_converters_match_trait() {
+        use crate::Driver;
+        assert!(ProbeDriver.row_type_converters().is_empty());
+    }
 }
