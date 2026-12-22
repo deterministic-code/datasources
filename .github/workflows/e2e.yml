@@ -30,6 +30,10 @@ jobs:
       - run: npm install --prefix typescript
       - run: npm_config_ignore_scripts=true npm install --prefix cli --ignore-scripts
       - run: |
+          find cli/node_modules -path "*/esbuild/install.js" -exec node {} \;
+          npm run prepare --prefix cli
+          npm run build --prefix typescript
+      - run: |
           for sample in user-roles-simple-cli contacts-crud-enriched-medium-rest; do
             npm run setup -- --yes --local --cwd "samples/typescript/$sample" --languages ts --datasources sqlite mysql postgres
             npm run setup -- --yes --local --cwd "samples/rust/$sample" --languages rust --datasources sqlite mysql postgres

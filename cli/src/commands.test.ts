@@ -232,6 +232,21 @@ describe("commands", () => {
     expect(dropLocalNpmFileSpecs(versioned)).toBe(true);
     expect(versioned).toEqual({ dependencies: { "@deterministic-code/migraters": "^0.0.20" } });
     expect(dropLocalNpmFileSpecs({ dependencies: { tsx: "*" } })).toBe(false);
+    const leftover = {
+      dependencies: {
+        "@deterministic-code/datasources": "file:../../../typescript/datasources",
+        "@deterministic-code/datasources-code-generators": "file:../../../typescript/code-generators",
+        "@deterministic-code/generators-common": "^0.0.1",
+        "@deterministic-code/migraters": "^0.0.20",
+      },
+    };
+    expect(dropLocalNpmFileSpecs(leftover, true)).toBe(true);
+    expect(leftover).toEqual({
+      dependencies: {
+        "@deterministic-code/generators-common": "^0.0.1",
+        "@deterministic-code/migraters": "^0.0.20",
+      },
+    });
   });
 
   it("drops existing cargo path datasources specs so --local cargo add can replace them", () => {

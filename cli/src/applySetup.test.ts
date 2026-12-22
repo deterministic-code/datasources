@@ -177,6 +177,32 @@ describe("setup", () => {
     expect(npmLocalInstall(io.ran)).toMatch(/file:.*typescript\/datasources/);
   });
 
+  it("drops leftover file: datasources specs before published npm install", async () => {
+    const { files, fs } = mem(["package.json"], {
+      [join(cwd, "package.json")]: JSON.stringify({
+        dependencies: {
+          "@deterministic-code/datasources": "file:../../../typescript/datasources",
+          "@deterministic-code/datasources-code-generators": "file:../../../typescript/code-generators",
+          "@deterministic-code/datasources-sqlite": "file:../../../typescript/providers/sqlite",
+          "@deterministic-code/generators-common": "^0.0.1",
+          "@deterministic-code/migraters": "^0.0.20",
+        },
+      }),
+      [join(cwd, "package-lock.json")]: "{}",
+    });
+    const io = deps(fs);
+    expect(await exec(["setup", "--yes", "--cwd", cwd, "--languages", "ts", "--datasources", "sqlite"], io)).toBe(0);
+    expect(JSON.parse(files[join(cwd, "package.json")])).toEqual({
+      dependencies: {
+        "@deterministic-code/generators-common": "^0.0.1",
+        "@deterministic-code/migraters": "^0.0.20",
+      },
+    });
+    expect(files[join(cwd, "package-lock.json")]).toBeUndefined();
+    expect(io.ran.some((line) => /npm install @deterministic-code\/datasources /.test(line))).toBe(true);
+    expect(io.ran).toContain("npm install --install-links @deterministic-code/migraters");
+  });
+
   it("does not install typescript generators in a rust cwd that listed file: datasources", async () => {
     const { files, fs } = mem(["Cargo.toml", "package.json"], {
       [join(cwd, "Cargo.toml")]: "[package]\nname = \"app\"\n",

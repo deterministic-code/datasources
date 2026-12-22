@@ -108,7 +108,7 @@ export const envFromAnswers = (answers: SetupAnswers): EnvMap => {
 };
 
 export const applySetup = async (flags: Flags, deps: Deps, requested: string[]): Promise<void> => {
-  if (flags.local) await dropConflictingLocalNpmFileSpecs(flags, deps);
+  await dropConflictingLocalNpmFileSpecs(flags, deps);
   const entries = await deps.fs.readdir(flags.cwd);
   const found = detect(entries);
   const existing = {
@@ -160,7 +160,7 @@ export const applyAddRemove = async (
   add: Provider[],
   remove: Provider[],
 ): Promise<void> => {
-  if (flags.local) await dropConflictingLocalNpmFileSpecs(flags, deps);
+  await dropConflictingLocalNpmFileSpecs(flags, deps);
   const entries = await deps.fs.readdir(flags.cwd);
   const found = detect(entries);
   const languages = setupLanguages(found, flags.languages, await npmHasDatasources(deps.fs, flags.cwd));
@@ -248,7 +248,7 @@ const dropConflictingLocalNpmFileSpecs = async (flags: Flags, deps: Deps): Promi
   const text = await optional(deps.fs, path);
   if (text !== undefined) {
     const manifest = JSON.parse(text) as NpmManifest;
-    if (dropLocalNpmFileSpecs(manifest) && !flags.dryRun) {
+    if (dropLocalNpmFileSpecs(manifest, !flags.local) && !flags.dryRun) {
       deps.log(path);
       await deps.fs.writeFile(path, `${JSON.stringify(manifest, null, 2)}\n`);
       const lock = join(flags.cwd, "package-lock.json");
