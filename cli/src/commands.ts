@@ -61,13 +61,15 @@ export const dropLocalCargoPathSpecs = (toml: string): string =>
     .filter((line) => !/^\s*datasources(?:-[a-z0-9]+)?\s*=\s*\{[^}]*\bpath\s*=/.test(line))
     .join("\n");
 
-export const dropLocalNpmFileSpecs = (manifest: NpmManifest): boolean => {
+export const dropLocalNpmFileSpecs = (manifest: NpmManifest, fileSpecsOnly = false): boolean => {
   let dropped = false;
   for (const key of ["dependencies", "devDependencies"] as const) {
     const deps = manifest[key];
     if (deps === undefined) continue;
     for (const name of Object.keys(deps)) {
       if (!isLocalNpmFileSpec(name)) continue;
+      const spec = deps[name];
+      if (fileSpecsOnly && (spec === undefined || !spec.startsWith("file:"))) continue;
       delete deps[name];
       dropped = true;
     }
