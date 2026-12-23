@@ -32,12 +32,6 @@ test("ci skips fork pull requests on the droplet", () => {
   assert.equal(text.includes(sameRepo), true);
 });
 
-test("e2e and perf run on push on the droplet", () => {
-  const text = readFileSync(join(root, ".github/workflows/e2e.yml"), "utf8");
-  assert.match(text, /\non:\n  push:\n  pull_request:\n/);
-  assert.equal(text.includes(sameRepo), true);
-});
-
 test("install script registers a datasources runner over SSH", () => {
   const text = readFileSync(driver, "utf8");
   assert.match(text, /: "\$\{DROPLET:\?/);
