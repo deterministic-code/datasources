@@ -28,9 +28,9 @@ jobs:
           npm run build --prefix typescript
       - run: |
           for sample in user-roles-simple-cli contacts-crud-enriched-medium-rest; do
-            npm run setup -- --yes --local --cwd "samples/typescript/$sample" --languages ts --datasources sqlite mysql postgres
-            npm run setup -- --yes --local --cwd "samples/rust/$sample" --languages rust --datasources sqlite mysql postgres
-            npm run setup -- --yes --local --cwd "samples/csharp/$sample" --languages csharp --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "$PWD/samples/typescript/$sample" --languages ts --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "$PWD/samples/rust/$sample" --languages rust --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "$PWD/samples/csharp/$sample" --languages csharp --datasources sqlite mysql postgres
           done
       - run: npm run test:perf
       - uses: actions/upload-artifact@v4

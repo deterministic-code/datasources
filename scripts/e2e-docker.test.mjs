@@ -214,4 +214,5 @@ test("perf job builds typescript and prepares the CLI", () => {
   assert.match(yml, /find cli\/node_modules -path "\*\/esbuild\/install.js" -exec node \{\} \\;/);
   assert.match(yml, /npm run prepare --prefix cli/);
   assert.match(yml, /npm run build --prefix typescript/);
+  assert.match(yml, /--cwd "\$PWD\/samples\/typescript\/\$sample"/);
 });
