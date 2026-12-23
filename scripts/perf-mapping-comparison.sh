@@ -219,7 +219,7 @@ for dir in "$@"; do
       {
         container_start=$(python3 -c 'import time; print(int(time.time() * 1000))')
         ensure_from_image "$dir"
-        COMPOSE_BAKE=false docker compose build --pull never app || exit $?
+        COMPOSE_BAKE=false docker compose build --pull=false app || exit $?
         container_end=$(python3 -c 'import time; print(int(time.time() * 1000))')
         printf '{"phase":"container","language":"%s","containerBuildMs":%s}\n' "${dir##*/}" "$((container_end - container_start))"
         docker compose up -d --wait mysql postgres || exit $?

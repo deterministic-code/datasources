@@ -91,7 +91,7 @@ const overlap = (log) => {
 test("compose build uses a local FROM image and rebuilds it if docker dropped the tag", () => {
   const text = readFileSync(driver, "utf8");
   assert.match(text, /docker image inspect "\$1"/);
-  assert.match(text, /COMPOSE_BAKE=false docker compose build --pull never app/);
+  assert.match(text, /COMPOSE_BAKE=false docker compose build --pull=false app/);
 });
 
 test("samples share a slot cap, rust stays single, and both scripts run in one container", () => {

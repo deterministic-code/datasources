@@ -233,7 +233,7 @@ for dir in "$@"; do
       set +e
       {
         ensure_from_image "$dir"
-        COMPOSE_BAKE=false docker compose build --pull never app &&
+        COMPOSE_BAKE=false docker compose build --pull=false app &&
           docker compose up -d --wait mysql postgres &&
           run_scripts
       } >"$work_log" 2>&1
