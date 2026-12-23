@@ -39,6 +39,24 @@ build_image() {
   docker build -t "$1" -f "$repo/scripts/$2" "$repo/scripts"
 }
 
+ensure_image() {
+  docker image inspect "$1" >/dev/null 2>&1 || build_image "$1" "$2"
+}
+
+ensure_from_image() {
+  case "$1" in
+    */typescript)
+      ensure_image datasources-e2e-node e2e-node.Dockerfile
+      ;;
+    */csharp)
+      ensure_image datasources-e2e-dotnet e2e-dotnet.Dockerfile
+      ;;
+    */rust)
+      ensure_image datasources-e2e-rust e2e-rust.Dockerfile
+      ;;
+  esac
+}
+
 node= dotnet= rust=
 for dir in "$@"; do
   case "$dir" in
@@ -200,7 +218,8 @@ for dir in "$@"; do
       log="$status_dir/$token.log"
       {
         container_start=$(python3 -c 'import time; print(int(time.time() * 1000))')
-        docker compose build app || exit $?
+        ensure_from_image "$dir"
+        COMPOSE_BAKE=false docker compose build --pull never app || exit $?
         container_end=$(python3 -c 'import time; print(int(time.time() * 1000))')
         printf '{"phase":"container","language":"%s","containerBuildMs":%s}\n' "${dir##*/}" "$((container_end - container_start))"
         docker compose up -d --wait mysql postgres || exit $?
