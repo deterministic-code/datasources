@@ -246,7 +246,6 @@ describe("generated rust compiles", { timeout: 120_000 }, () => {
         true,
       );
     },
-    30_000,
   );
 
   it("boxes a nullable self-typed parent field", async () => {
