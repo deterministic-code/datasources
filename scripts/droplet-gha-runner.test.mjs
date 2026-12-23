@@ -21,6 +21,9 @@ test("workflows run on the datasources self-hosted runner", () => {
     const text = readFileSync(join(root, file), "utf8");
     assert.match(text, new RegExp(runsOn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.equal(text.includes("ubuntu-latest"), false, file);
+    assert.equal(text.includes("actions/setup-node"), false, file);
+    assert.equal(text.includes("actions/setup-dotnet"), false, file);
+    assert.equal(text.includes("dtolnay/rust-toolchain"), false, file);
   }
 });
 

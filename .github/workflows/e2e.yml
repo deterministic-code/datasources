@@ -20,13 +20,6 @@ jobs:
     runs-on: [self-hosted, linux, datasources]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
       - run: npm install --prefix typescript
       - run: npm_config_ignore_scripts=true npm install --prefix cli --ignore-scripts
       - run: |
