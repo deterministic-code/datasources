@@ -35,7 +35,7 @@ test("ci skips fork pull requests on the droplet", () => {
 test("host dotnet restores into the job temp NuGet cache", () => {
   for (const file of [".github/workflows/ci.yml", ".github/workflows/e2e.yml"]) {
     const text = readFileSync(join(root, file), "utf8");
-    assert.equal(text.includes("NUGET_PACKAGES: ${{ runner.temp }}/nuget"), true, file);
+    assert.match(text, /NUGET_PACKAGES=\$RUNNER_TEMP\/nuget/, file);
   }
 });
 

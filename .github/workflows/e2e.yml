@@ -18,10 +18,9 @@ jobs:
 
   perf:
     runs-on: [self-hosted, linux, datasources]
-    env:
-      NUGET_PACKAGES: ${{ runner.temp }}/nuget
     steps:
       - uses: actions/checkout@v4
+      - run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
       - run: npm install --prefix typescript
       - run: npm_config_ignore_scripts=true npm install --prefix cli --ignore-scripts
       - run: |
