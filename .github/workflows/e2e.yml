@@ -13,6 +13,7 @@ jobs:
     runs-on: [self-hosted, linux, datasources]
     steps:
       - uses: actions/checkout@v4
+      - run: bash scripts/ci-docker-cleanup.sh
       - run: npm run test:e2e
       - run: npm run test:quickstarts
 
@@ -20,6 +21,7 @@ jobs:
     runs-on: [self-hosted, linux, datasources]
     steps:
       - uses: actions/checkout@v4
+      - run: bash scripts/ci-docker-cleanup.sh
       - run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
       - run: npm install --prefix typescript
       - run: npm_config_ignore_scripts=true npm install --prefix cli --ignore-scripts
