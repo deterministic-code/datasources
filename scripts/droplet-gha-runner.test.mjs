@@ -32,6 +32,13 @@ test("ci skips fork pull requests on the droplet", () => {
   assert.equal(text.includes(sameRepo), true);
 });
 
+test("host dotnet restores into the job temp NuGet cache", () => {
+  for (const file of [".github/workflows/ci.yml", ".github/workflows/e2e.yml"]) {
+    const text = readFileSync(join(root, file), "utf8");
+    assert.equal(text.includes("NUGET_PACKAGES: ${{ runner.temp }}/nuget"), true, file);
+  }
+});
+
 test("install script registers a datasources runner over SSH", () => {
   const text = readFileSync(driver, "utf8");
   assert.match(text, /: "\$\{DROPLET:\?/);

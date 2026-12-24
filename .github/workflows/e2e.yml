@@ -18,6 +18,8 @@ jobs:
 
   perf:
     runs-on: [self-hosted, linux, datasources]
+    env:
+      NUGET_PACKAGES: ${{ runner.temp }}/nuget
     steps:
       - uses: actions/checkout@v4
       - run: npm install --prefix typescript
