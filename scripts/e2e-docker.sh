@@ -61,6 +61,24 @@ build_image() {
   docker build -t "$1" -f "$repo/scripts/$2" "$repo/scripts"
 }
 
+ensure_image() {
+  docker image inspect "$1" >/dev/null 2>&1 || build_image "$1" "$2"
+}
+
+ensure_from_image() {
+  case "$1" in
+    samples/typescript/*|quick_starts/contacts_cli/typescript)
+      ensure_image datasources-e2e-node e2e-node.Dockerfile
+      ;;
+    samples/csharp/*|quick_starts/contacts_cli/csharp)
+      ensure_image datasources-e2e-dotnet e2e-dotnet.Dockerfile
+      ;;
+    samples/rust/*|quick_starts/contacts_cli/rust)
+      ensure_image datasources-e2e-rust e2e-rust.Dockerfile
+      ;;
+  esac
+}
+
 node= dotnet= rust=
 for dir in "$@"; do
   case "$dir" in
@@ -214,7 +232,8 @@ for dir in "$@"; do
       work_log=$(mktemp)
       set +e
       {
-        docker compose build app &&
+        ensure_from_image "$dir"
+        COMPOSE_BAKE=false docker compose build --pull=false app &&
           docker compose up -d --wait mysql postgres &&
           run_scripts
       } >"$work_log" 2>&1

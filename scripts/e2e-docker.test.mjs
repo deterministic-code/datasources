@@ -88,6 +88,12 @@ const overlap = (log) => {
   return { max, maxRust };
 };
 
+test("compose build uses a local FROM image and rebuilds it if docker dropped the tag", () => {
+  const text = readFileSync(driver, "utf8");
+  assert.match(text, /docker image inspect "\$1"/);
+  assert.match(text, /COMPOSE_BAKE=false docker compose build --pull=false app/);
+});
+
 test("samples share a slot cap, rust stays single, and both scripts run in one container", () => {
   const { log, result } = runDriver([], { sleep: "0.6" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -208,4 +214,6 @@ test("perf job builds typescript and prepares the CLI", () => {
   assert.match(yml, /find cli\/node_modules -path "\*\/esbuild\/install.js" -exec node \{\} \\;/);
   assert.match(yml, /npm run prepare --prefix cli/);
   assert.match(yml, /npm run build --prefix typescript/);
+  assert.match(yml, /--cwd "\$PWD\/samples\/typescript\/\$sample"/);
+  assert.match(yml, /NUGET_PACKAGES=\$RUNNER_TEMP\/nuget/);
 });

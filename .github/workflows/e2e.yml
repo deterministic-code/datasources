@@ -10,23 +10,17 @@ permissions:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, datasources]
     steps:
       - uses: actions/checkout@v4
       - run: npm run test:e2e
       - run: npm run test:quickstarts
 
   perf:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, datasources]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
+      - run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
       - run: npm install --prefix typescript
       - run: npm_config_ignore_scripts=true npm install --prefix cli --ignore-scripts
       - run: |
@@ -35,9 +29,9 @@ jobs:
           npm run build --prefix typescript
       - run: |
           for sample in user-roles-simple-cli contacts-crud-enriched-medium-rest; do
-            npm run setup -- --yes --local --cwd "samples/typescript/$sample" --languages ts --datasources sqlite mysql postgres
-            npm run setup -- --yes --local --cwd "samples/rust/$sample" --languages rust --datasources sqlite mysql postgres
-            npm run setup -- --yes --local --cwd "samples/csharp/$sample" --languages csharp --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "$PWD/samples/typescript/$sample" --languages ts --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "$PWD/samples/rust/$sample" --languages rust --datasources sqlite mysql postgres
+            npm run setup -- --yes --local --cwd "$PWD/samples/csharp/$sample" --languages csharp --datasources sqlite mysql postgres
           done
       - run: npm run test:perf
       - uses: actions/upload-artifact@v4
