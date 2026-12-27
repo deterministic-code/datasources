@@ -132,6 +132,7 @@ pub use game::*;
 pub use skillTree::*;
 pub use itemGraph::*;
 mod schema_objects;
+pub mod schemas;
 pub mod repositories;
 pub mod services;
 pub use repositories::repositoryRegistry::Repositories;

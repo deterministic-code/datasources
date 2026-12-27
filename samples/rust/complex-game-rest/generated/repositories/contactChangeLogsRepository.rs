@@ -1,6 +1,6 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryOptions, DictionaryMapper, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::ContactChangeLog;
-use std::collections::HashMap;
+use super::super::schemas::contact_change_log_schema;
 use std::sync::Arc;
 
 pub struct ContactChangeLogsRepository {
@@ -14,13 +14,7 @@ impl ContactChangeLogsRepository {
     options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
         ("ContactChangeLog".into(), "contact_change_logs".into()),
     ])));
-    options.schema = Schema::new(HashMap::from([
-        ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-        ("occurred_at".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: false, is_id: false }),
-        ("contact_id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: false }),
-        ("changed_by".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ("change_summary".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-    ]));
+    options.schema = contact_change_log_schema();
     options.ids = vec!["id".into()];
     options.read_properties = vec!["id".into(), "occurred_at".into(), "contact_id".into(), "changed_by".into(), "change_summary".into()];
     options.create_properties = Some(vec!["occurred_at".into(), "contact_id".into(), "changed_by".into(), "change_summary".into()]);
@@ -41,13 +35,7 @@ impl ContactChangeLogsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("ContactChangeLog".into(), "contact_change_logs".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "integer".into(), nullable: false, has_default: false, is_id: false }),
-            ("occurred_at".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: false, is_id: false }),
-            ("contact_id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: false }),
-            ("changed_by".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("change_summary".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = contact_change_log_schema();
         options.read_properties = vec!["id".into(), "occurred_at".into(), "contact_id".into(), "changed_by".into(), "change_summary".into()];
         let repo = ReadonlyRepository::<ContactChangeLog>::new(connection, options.clone())?;
         Ok(repo)
@@ -62,7 +50,7 @@ impl Clone for ContactChangeLogsRepository {
     }
 }
 
-datasources::forward_repository!(crud ContactChangeLogsRepository, ContactChangeLog);
+datasources::forward_repository!(crud ContactChangeLogsRepository, ContactChangeLog, "ContactChangeLog");
 pub fn contact_change_logs_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let options = ContactChangeLogsRepository::options()?;
     CRUDRepository::<datasources::Row>::new(connection, options)

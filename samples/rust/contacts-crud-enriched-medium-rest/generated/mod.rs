@@ -63,6 +63,7 @@ pub use address::*;
 pub use phone::*;
 pub use contactGroup::*;
 mod schema_objects;
+pub mod schemas;
 pub mod repositories;
 pub mod services;
 pub use repositories::repositoryRegistry::Repositories;

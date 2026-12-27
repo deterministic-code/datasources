@@ -1,11 +1,11 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DictionaryMapper, Enrichment, EnrichmentPropertyType, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::Contact;
+use super::super::schemas::contact_schema;
 use super::addressesRepository::AddressesRepository;
 use super::phonesRepository::PhonesRepository;
 use super::contactSettingsRepository::ContactSettingsRepository;
 use super::contactPreferencesRepository::ContactPreferencesRepository;
 use super::contactSourcesRepository::ContactSourcesRepository;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct ContactsRepository {
@@ -26,20 +26,7 @@ impl ContactsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("Contact".into(), "contacts_bases".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("notes".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("user_id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: false }),
-            ("contact_source_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("description".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = contact_schema();
         options.ids = vec!["id".into()];
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "first_name".into(), "last_name".into(), "email".into(), "notes".into(), "user_id".into(), "contact_source_id".into()];
         options.create_properties = Some(vec!["first_name".into(), "last_name".into(), "email".into(), "notes".into(), "user_id".into()]);
@@ -52,20 +39,7 @@ impl ContactsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("Contact".into(), "contacts_bases".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("notes".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("user_id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: false }),
-            ("contact_source_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("description".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = contact_schema();
         options.ids = vec!["id".into()];
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "first_name".into(), "last_name".into(), "email".into(), "notes".into(), "user_id".into(), "contact_source_id".into()];
         options.create_properties = Some(vec!["uuid".into(), "created".into(), "version".into(), "first_name".into(), "last_name".into(), "email".into(), "notes".into(), "user_id".into()]);
@@ -100,20 +74,7 @@ impl ContactsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("Contact".into(), "contacts_bases".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("first_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("last_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("email".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("notes".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-            ("user_id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: false }),
-            ("contact_source_name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-            ("description".into(), SchemaColumn { type_name: "string".into(), nullable: true, has_default: false, is_id: false }),
-        ]));
+        options.schema = contact_schema();
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "first_name".into(), "last_name".into(), "email".into(), "notes".into(), "user_id".into(), "contact_source_id".into()];
         let address = AddressesRepository::new(Arc::clone(&connection))?;
         let phone = PhonesRepository::new(Arc::clone(&connection))?;
@@ -144,7 +105,7 @@ impl Clone for ContactsRepository {
     }
 }
 
-datasources::forward_repository!(crud ContactsRepository, Contact);
+datasources::forward_repository!(crud ContactsRepository, Contact, "Contact");
 pub fn contacts_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let address = Arc::new(super::addressesRepository::addresses_row_repository(Arc::clone(&connection))?);
         let phone = Arc::new(super::phonesRepository::phones_row_repository(Arc::clone(&connection))?);

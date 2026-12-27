@@ -1,7 +1,7 @@
-use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, GraphCreateEnrichmentStrategy, GraphReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Schema, SchemaColumn, Result};
+use datasources::{Connection, CRUDRepository, CRUDRepositoryBuilder, CRUDRepositoryOptions, DefaultWriteEnrichmentStrategy, DictionaryMapper, Enrichment, EnrichmentPropertyType, Association, GraphCreateEnrichmentStrategy, GraphReadonlyEnrichmentStrategy, ICRUDRepository, ReadonlyRepository, ReadonlyRepositoryMappingOptions, Result};
 use super::super::ItemGraph;
+use super::super::schemas::item_graph_schema;
 use super::itemLinksRepository::ItemLinksRepository;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct ItemGraphsRepository {
@@ -18,14 +18,7 @@ impl ItemGraphsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("ItemGraph".into(), "items".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = item_graph_schema();
         options.ids = vec!["id".into()];
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into()];
         options.create_properties = Some(vec!["name".into()]);
@@ -38,14 +31,7 @@ impl ItemGraphsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("ItemGraph".into(), "items".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = item_graph_schema();
         options.ids = vec!["id".into()];
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into()];
         options.create_properties = Some(vec!["uuid".into(), "created".into(), "version".into(), "name".into()]);
@@ -71,14 +57,7 @@ impl ItemGraphsRepository {
         options.entity_mapper = Some(Arc::new(DictionaryMapper::new([
             ("ItemGraph".into(), "items".into()),
         ])));
-        options.schema = Schema::new(HashMap::from([
-            ("id".into(), SchemaColumn { type_name: "biginteger".into(), nullable: false, has_default: false, is_id: true }),
-            ("uuid".into(), SchemaColumn { type_name: "uuid".into(), nullable: false, has_default: true, is_id: false }),
-            ("created".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("updated".into(), SchemaColumn { type_name: "datetime".into(), nullable: false, has_default: true, is_id: false }),
-            ("version".into(), SchemaColumn { type_name: "binary".into(), nullable: false, has_default: true, is_id: false }),
-            ("name".into(), SchemaColumn { type_name: "string".into(), nullable: false, has_default: false, is_id: false }),
-        ]));
+        options.schema = item_graph_schema();
         options.read_properties = vec!["id".into(), "uuid".into(), "created".into(), "updated".into(), "version".into(), "name".into()];
         let item_links = ItemLinksRepository::new(Arc::clone(&connection))?;
         let mut repo = ReadonlyRepository::<ItemGraph>::new(Arc::clone(&connection), options.clone())?;
@@ -96,7 +75,7 @@ impl Clone for ItemGraphsRepository {
     }
 }
 
-datasources::forward_repository!(crud ItemGraphsRepository, ItemGraph);
+datasources::forward_repository!(crud ItemGraphsRepository, ItemGraph, "ItemGraph");
 pub fn item_graphs_row_repository(connection: Arc<dyn Connection>) -> Result<CRUDRepository<datasources::Row>> {
         let item_links = Arc::new(super::itemLinksRepository::item_links_row_repository(Arc::clone(&connection))?);
         let options = ItemGraphsRepository::options(Arc::clone(&connection))?;

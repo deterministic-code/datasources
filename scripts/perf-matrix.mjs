@@ -200,6 +200,25 @@ const wrapProfile = (language, sample, provider, strategy, command, phase) => {
 
 const compilers = {
   rust: (sample) => {
+    const generate = spawnSync(
+      "npm",
+      [
+        "run",
+        "cli",
+        "--",
+        "generate",
+        "all",
+        "--dialect",
+        "rust",
+        "--cwd",
+        rustCwd(sample),
+        "--no-migrations",
+        "--no-auto-migrate-up",
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    if ((generate.status ?? 1) !== 0)
+      throw new Error(`generate all ${sample}: ${generate.stderr || generate.stdout}`);
     const rust = spawnSync("cargo", ["build", "--release", "--quiet", "--bin", "perf"], {
       cwd: rustCwd(sample),
       encoding: "utf8",
