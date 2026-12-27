@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { childRepoViolations, MESSAGE, repoFiles, scanPaths } from "./generated-child-repos.mjs";
+import {
+  CACHE_MESSAGE,
+  cacheLookupViolations,
+  childRepoViolations,
+  MESSAGE,
+  repoFiles,
+  scanCacheLookup,
+  scanPaths,
+} from "./generated-child-repos.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -24,4 +32,16 @@ test("inner Deref and class inheritance are allowed", () => {
 test("templates and sample generated repositories use generated child types", () => {
   const hits = scanPaths(repoFiles(root));
   assert.deepEqual(hits, [], MESSAGE);
+});
+
+test("cache_lookup violations match the old emit", () => {
+  assert.equal(cacheLookupViolations("datasources::forward_repository!(cache AddressTypesRepository, AddressType);").length, 1);
+  assert.equal(cacheLookupViolations("    fn cached() -> Vec<AddressType> {").length, 1);
+  assert.equal(cacheLookupViolations('datasources::forward_repository!(readonly AddressTypesRepository, AddressType, "AddressType");').length, 0);
+  assert.equal(cacheLookupViolations("datasources::bind_generated!(readonly AddressTypesRepository, AddressType, \"AddressType\");").length, 0);
+});
+
+test("committed rust sample repositories do not use the cache macro", () => {
+  const hits = scanCacheLookup(repoFiles(root));
+  assert.deepEqual(hits, [], CACHE_MESSAGE);
 });

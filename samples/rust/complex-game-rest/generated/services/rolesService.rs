@@ -1,6 +1,6 @@
 #![allow(unused_imports, unused_variables, dead_code)]
 use datasources::uuid::Uuid;
-use datasources::{Aggregate, DeleteStatement, ExecuteStoredProcedureStatement, ICRUDRepository, Operator, OrderBy, Parameter, Response, Result, SelectStatement, SelectStatementOptions, UpdateStatement, Value, Where, DatasourceError, eq};
+use datasources::{Aggregate, DeleteStatement, ExecuteStoredProcedureStatement, ICRUDRepository, Operator, OrderBy, Parameter, Response, Result, SelectStatement, SelectStatementOptions, UpdateStatement, Value, Where, CRUDWriteOptions, DatasourceError, eq};
 use futures_util::TryStreamExt;
 use std::sync::Arc;
 use super::super::Role;
@@ -40,7 +40,7 @@ impl RolesService {
         });
         self.repository.read(Some(&query), None).try_collect().await
     }
-    pub async fn get_single_by_uuid(&self, uuid: Uuid) -> Result<Option<Role>> {
+    pub async fn get_single_by_uuid(&self, uuid: uuid::Uuid) -> Result<Option<Role>> {
         let clause = Where::new(Operator::equals("uuid", Value::from(uuid.clone())));
         let fields = ["id".to_string(), "uuid".to_string(), "created".to_string(), "updated".to_string(), "version".to_string(), "name".to_string(), "description".to_string(), "is_enabled".to_string()];
         let field_refs: Vec<&str> = fields.iter().map(String::as_str).collect();
@@ -140,7 +140,7 @@ impl RolesService {
     pub async fn update_by(&self, item: Role) -> Result<Response> {
         let expected = item.version.clone();
         let clause = Where::binary("id", eq, Value::from(item.id.clone())).and("version", eq, Value::from(expected.clone()));
-        let response = self.repository.update(item.clone(), Some(&clause)).await?;
+        let response = self.repository.update(item.clone(), Some(&clause), Some(&CRUDWriteOptions { require_one_row: true })).await?;
         if response.rows_affected != 1 {
             return Err(DatasourceError::message(format!("Update affected {} rows", response.rows_affected)));
         }
@@ -150,6 +150,6 @@ impl RolesService {
         let clause = Where::new(Operator::equals("name", Value::from(name.clone())));
         let _statement = DeleteStatement::new("Role", Some(&clause));
         let item = Role::default();
-        self.repository.delete(item.clone(), Some(&clause)).await
+        self.repository.delete(item.clone(), Some(&clause), None).await
     }
 }

@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MESSAGE = "child fields must be generated *Repository types";
+export const CACHE_MESSAGE = "cache_lookup reads from generated Read; samples must not call forward_repository!(cache) or fn cached()";
 
 const CHILD = [
   /pub \{\{field\}\}: Arc<CRUDRepository/,
@@ -30,8 +31,19 @@ const walk = (root, suffix, found = []) => {
   return found;
 };
 
+export const cacheLookupViolations = (text) =>
+  text.split("\n").flatMap((line, index) => {
+    if (!/forward_repository!\(cache/.test(line) && !/\bfn cached\(\)/.test(line)) return [];
+    return [{ line: index + 1, text: line.trim() }];
+  });
+
 export const scanPaths = (files) =>
   files.flatMap((file) => childRepoViolations(readFileSync(file, "utf8")).map((hit) => ({ file, ...hit })));
+
+export const scanCacheLookup = (files) =>
+  files
+    .filter((file) => file.endsWith(".rs"))
+    .flatMap((file) => cacheLookupViolations(readFileSync(file, "utf8")).map((hit) => ({ file, ...hit })));
 
 export const repoFiles = (root) => {
   const templates = [

@@ -217,3 +217,14 @@ test("perf job builds typescript and prepares the CLI", () => {
   assert.match(yml, /--cwd "\$PWD\/samples\/typescript\/\$sample"/);
   assert.match(yml, /NUGET_PACKAGES=\$RUNNER_TEMP\/nuget/);
 });
+
+test("perf generates rust samples before cargo build", () => {
+  const text = readFileSync(join(scripts, "perf-matrix.mjs"), "utf8");
+  const generate = text.search(/"generate",\s*"all"/);
+  const dialect = text.search(/"--dialect",\s*"rust"/);
+  const cargo = text.search(/\["build", "--release"/);
+  assert.ok(generate >= 0, "perf-matrix generates rust repositories");
+  assert.ok(dialect > generate, "perf-matrix generate is rust");
+  assert.ok(cargo > dialect, "perf-matrix generates before cargo build");
+  assert.match(text, /"--no-migrations",\s*"--no-auto-migrate-up"/);
+});
