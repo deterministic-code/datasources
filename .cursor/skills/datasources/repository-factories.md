@@ -805,7 +805,7 @@ See [Datasource](docs/sections/datasource.md) for `CreateRepository` / `createRe
     var created = factory.Create<Item>();
 ```
 
-#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/repository_factory.rs#L228-L232)
+#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/repository_factory.rs#L229-L233)
 
 ```rust
 let factory = RepositoryFactory::new();

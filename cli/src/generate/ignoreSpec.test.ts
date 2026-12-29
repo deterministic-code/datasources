@@ -170,4 +170,31 @@ datasource.sqlite.yaml:
     );
     expect(await scalar.read("version-20261016T000000Z-006/diff.yaml")).toMatch(/1/);
   });
+
+  it("drops ignored types from a per-module version diff", async () => {
+    const path = "versions/identity/version-20261016T000000Z-001/diff.yaml";
+    const reader = withoutIgnored(
+      memoryReader({
+        [path]: `identity.yaml:
+  types:
+    added:
+      - note:
+          tags: [datasource_type]
+      - user:
+          tags: [datasource_type]
+identity_datasource_seeds.yaml:
+  seeds:
+    added:
+      - note:
+          - id1:
+              title: x
+`,
+      }),
+      names,
+      "datasource",
+    );
+    const rewritten = await reader.read(path);
+    expect(rewritten).not.toMatch(/- note:/);
+    expect(rewritten).toMatch(/user:/);
+  });
 });

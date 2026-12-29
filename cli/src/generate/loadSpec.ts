@@ -3,6 +3,7 @@ import type { Fs } from "../io.ts";
 import { defaultDatasourceYaml } from "./defaultDatasourceYaml.ts";
 import { settingsFrom } from "./settingsFlat.ts";
 import { resolveIncludes } from "./resolveIncludes.ts";
+import { discoverModules, moduleOrder, usesModuleVersions } from "../version/modules.ts";
 
 export { defaultDatasourceYaml };
 
@@ -24,6 +25,18 @@ const readOptional = async (fs: Fs, path: string): Promise<string | undefined> =
 };
 
 const versionDir = /^version-\d{8}T\d{6}Z-\d{3}$/;
+
+const loadDiffs = async (fs: Fs, dir: string, prefix: string, names: string[], files: Record<string, string>): Promise<string[]> => {
+  const versionFiles: string[] = [];
+  for (const name of names.filter((entry) => versionDir.test(entry)).sort()) {
+    const path = prefix === "" ? `${name}/diff.yaml` : `${prefix}/${name}/diff.yaml`;
+    const text = await readOptional(fs, join(dir, path));
+    if (text === undefined) continue;
+    files[path] = text;
+    versionFiles.push(path);
+  }
+  return versionFiles;
+};
 
 export const loadSpec = async (
   fs: Fs,
@@ -56,21 +69,35 @@ export const loadSpec = async (
   if (files["services.yaml"] !== undefined) {
     files["services.yaml"] = await resolveIncludes(fs, join(dir, "services.yaml"), files["services.yaml"]);
   }
-  const diffs = names.filter((name) => versionDir.test(name)).sort();
-  const versionFiles: string[] = [];
-  for (const name of diffs) {
-    const path = `${name}/diff.yaml`;
-    const text = await readOptional(fs, join(dir, path));
-    if (text === undefined) continue;
-    files[path] = text;
-    versionFiles.push(path);
+  const modules = await discoverModules(fs, dir);
+  for (const module of modules) {
+    for (const name of module.files) {
+      if (files[name] !== undefined) continue;
+      const text = await readOptional(fs, join(dir, name));
+      if (text !== undefined) files[name] = text;
+    }
   }
+  const moduleLayout = await usesModuleVersions(fs, dir);
+  const versionFiles: string[] = [];
+  if (moduleLayout && names.includes("versions")) {
+    for (const module of (await fs.readdir(join(dir, "versions")).catch(() => [] as string[])).sort()) {
+      const listed = await fs.readdir(join(dir, "versions", module)).catch(() => [] as string[]);
+      versionFiles.push(...(await loadDiffs(fs, dir, `versions/${module}`, listed, files)));
+    }
+  } else {
+    versionFiles.push(...(await loadDiffs(fs, dir, "", names, files)));
+  }
+  const order = moduleOrder(modules);
   return {
     files,
     settings: {
       ...settingsFrom(await readOptional(fs, join(dir, "settings.yaml"))),
       "paths.deterministic": dir,
+      "version.modules": order.join(","),
+      ...Object.fromEntries(modules.map((module) => [`version.files.${module.name}`, module.files.join(",")])),
+      ...Object.fromEntries(modules.map((module) => [`version.depends.${module.name}`, module.dependsOn.join(",")])),
       ...(versionFiles.length ? { "version.diffs": versionFiles.join("\n") } : {}),
+      ...(moduleLayout && versionFiles.some((path) => path.startsWith("versions/")) ? { "version.layout": "modules" } : {}),
     },
   };
 };

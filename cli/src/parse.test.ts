@@ -326,10 +326,14 @@ describe("parseArgs", () => {
   });
 
   it("parses version", () => {
-    expect(parseArgs(["version"]).command).toEqual({ kind: "version", input: "deterministic" });
-    expect(parseArgs(["version", "--input", "in"]).command).toEqual({ kind: "version", input: "in" });
-    expect(parseArgs(["version", "--input=spec"]).command).toEqual({ kind: "version", input: "spec" });
-    expect(() => parseArgs(["version", "extra"])).toThrow(/Usage: datasources version/);
+    expect(parseArgs(["version"]).command).toEqual({ kind: "version", input: "deterministic", modules: [] });
+    expect(parseArgs(["version", "--input", "in"]).command).toEqual({ kind: "version", input: "in", modules: [] });
+    expect(parseArgs(["version", "--input=spec"]).command).toEqual({ kind: "version", input: "spec", modules: [] });
+    expect(parseArgs(["version", "identity", "applications"]).command).toEqual({
+      kind: "version",
+      input: "deterministic",
+      modules: ["identity", "applications"],
+    });
     expect(help).toMatch(/version[\s\S]*version-\*\/diff\.yaml/);
   });
 });

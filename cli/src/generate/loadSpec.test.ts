@@ -14,7 +14,15 @@ const mem = (entries: string[], files: Record<string, string>): Fs => ({
     return text;
   },
   writeFile: async () => {},
-  readdir: async () => entries,
+  readdir: async (path) => {
+    const prefix = path.endsWith("/") ? path : `${path}/`;
+    const nested = [
+      ...new Set(
+        Object.keys(files).flatMap((file) => (file.startsWith(prefix) ? [file.slice(prefix.length).split("/")[0]!] : [])),
+      ),
+    ];
+    return nested.length > 0 ? nested : entries;
+  },
   unlink: async () => {},
 });
 
@@ -537,6 +545,98 @@ types: []
     expect(loaded.files["types.yaml"].match(/- base:/g)).toHaveLength(1);
     expect(loaded.files["types.yaml"]).toMatch(/- a:/);
     expect(loaded.files["types.yaml"]).toMatch(/- b:/);
+  });
+
+  it("fails loadSpec when module dependencies cycle", async () => {
+    const dir = "app";
+    await expect(
+      loadSpec(
+        mem(["types.yaml", "settings.yaml"], {
+          [join(dir, "types.yaml")]: "types: []\n",
+          [join(dir, "settings.yaml")]: `settings:
+  modules:
+    root:
+      depends_on: [root]
+`,
+        }),
+        dir,
+      ),
+    ).rejects.toThrow(/module dependency cycle/);
+  });
+
+  it("loads per-module version diffs from versions/", async () => {
+    const dir = "app";
+    const path = "versions/identity/version-20261016T000000Z-001/diff.yaml";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "identity.yaml", "versions"], {
+        [join(dir, "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+        [join(dir, "identity.yaml")]: "types:\n  - user:\n      fields: []\n",
+        [join(dir, path)]: "identity.yaml:\n  added: true\n",
+      }),
+      dir,
+    );
+    expect(loaded.files[path]).toMatch(/added: true/);
+    expect(loaded.files["identity.yaml"]).toMatch(/user:/);
+    expect(loaded.settings["version.diffs"]).toBe(path);
+    expect(loaded.settings["version.layout"]).toBe("modules");
+    expect(loaded.settings["version.files.identity"]).toBe("identity.yaml");
+    const skipped = await loadSpec(
+      mem(["types.yaml", "identity.yaml", "versions"], {
+        [join(dir, "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+        [join(dir, "identity.yaml")]: "types: []\n",
+        [join(dir, "versions/identity/version-20261016T000000Z-001/other.yaml")]: "skip\n",
+      }),
+      dir,
+    );
+    expect(skipped.settings["version.diffs"]).toBeUndefined();
+  });
+
+  it("loads version diffs when types.yaml includes a module file", async () => {
+    const dir = "app";
+    const path = "version-20261016T000000Z-001/diff.yaml";
+    const types = `version: 1.0.0
+includes:
+  - file: users.yaml
+types: []
+`;
+    const users = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - email:
+            type: string
+`;
+    const loaded = await loadSpec(
+      mem(["types.yaml", "users.yaml", "version-20261016T000000Z-001"], {
+        [join(dir, "types.yaml")]: types,
+        [join(dir, "users.yaml")]: users,
+        [join(dir, path)]: `types.yaml:
+  added: true
+  content:
+    version: 1.0.0
+    includes:
+      - file: users.yaml
+    types: []
+users.yaml:
+  added: true
+  content:
+    version: 1.0.0
+    types:
+      - user:
+          tags: [datasource_type]
+          fields:
+            - email:
+                type: string
+`,
+      }),
+      dir,
+    );
+    expect(loaded.files["types.yaml"]).toMatch(/email:/);
+    expect(loaded.files["types.yaml"]).not.toMatch(/file:/);
+    expect(loaded.files["types.yaml.authored"]).toMatch(/file: users.yaml/);
+    expect(loaded.files[path]).toMatch(/users\.yaml/);
+    expect(loaded.settings["version.diffs"]).toBe(path);
   });
 
   it("skips a version directory without a diff", async () => {

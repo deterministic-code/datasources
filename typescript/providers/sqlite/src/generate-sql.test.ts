@@ -665,6 +665,46 @@ seeds:
     assert.match(down, /DELETE FROM "genders" WHERE "id" = 1/);
   });
 
+  it("folds types.yaml file includes from frozen diffs", async () => {
+    const types = `version: 1.0.0
+includes:
+  - file: users.yaml
+types: []
+`;
+    const users = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+`;
+    const path = "version-20261016T000000Z-001/diff.yaml";
+    const entries = await generateSql(
+      {
+        reader: memoryReader({
+          "types.yaml": types,
+          "types.yaml.authored": types,
+          "users.yaml": users,
+          "datasource.yaml": DEFAULT_DATASOURCE_YAML,
+          [path]: stringify({
+            "types.yaml": { added: true, content: parse(types) },
+            "users.yaml": { added: true, content: parse(users) },
+          }),
+        }),
+        settings: { "version.diffs": path },
+      },
+      ["sqlite"],
+    );
+    const up = entries.find((entry) => entry.filename === "sqlite/migrations/0001_up.sql");
+    const sql = up != null && "contents" in up ? String(up.contents) : up?.content ?? "";
+    assert.match(sql, /CREATE TABLE "users"/);
+    assert.match(sql, /email/);
+  });
+
   it("combines seed file includes from frozen diffs", async () => {
     const types = `types:
   - gender:

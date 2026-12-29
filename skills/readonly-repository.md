@@ -176,7 +176,7 @@ type ReadonlyRepositoryMappingOptions<T = Cells>
 | rowConverter | `Cells` to `Cells`. Omitted leaves each cell unchanged. The object step is [MetaDataRowTypeConverter](type-converters.md). |
 | objectConverter | `Cells` to `T`, after `rowConverter`. Omitted assigns the row onto `T`. |
 | type | Item constructor. Supplies the default entity name and column list. |
-| rowTypeConverters | Provider converters keyed by `bool`, `datetime`, `uuid`, `decimal`, and `binary`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository. |
+| rowTypeConverters | Provider converters keyed by `(sourceType, destinationType)`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository. |
 | readColumns | SELECT column names. When omitted, public fields of `type` are used. |
 | enrichment | Per-call [IReadonlyEnrichmentStrategy](docs/sections/i-readonly-enrichment-strategy.md). When set, that read collects rows and runs only this strategy. Fills from [addEnriched](enrichment.md) stay on the repository. The constructor ignores this property. |
 | enrich | Which registered fills this read runs. Omitted runs every fill. `EnrichmentSelection.none` runs none, so a list can skip a dictionary. `EnrichmentSelection.only("categories")` runs that destination only. A per-call `enrichment` strategy still replaces the registered fills. |
@@ -409,7 +409,7 @@ public class ReadonlyRepositoryMappingOptions<T> where T : new()
 | PropertyMappings | Maps property names to stored columns. Default is [IdentityMapper](mappings.md). The repository maps where identifiers and write parameters. Read reverse-maps each result key before the row converter. |
 | RowConverter | `Row` to `Row`. Omitted leaves each cell unchanged. |
 | ObjectConverter | `Row` to `T`, after `RowConverter`. Omitted assigns public properties. A handwritten converter assigns each column and does not reflect. |
-| RowTypeConverters | Provider converters keyed by `bool`, `datetime`, `uuid`, `decimal`, and `binary`. The driver applies its converters when it binds a parameter. A field converter on the object converter reverse-converts that property in the repository. |
+| RowTypeConverters | Provider converters keyed by `(sourceType, destinationType)`. The driver applies its converters when it binds a parameter. A field converter on the object converter reverse-converts that property in the repository. |
 | ReadColumns | SELECT column names. When omitted, public properties of `T` are used. |
 | Enrichment | Per-call [IReadonlyEnrichmentStrategy](docs/sections/i-readonly-enrichment-strategy.md). When set, that read collects rows and runs only this strategy. Fills from [AddEnriched](enrichment.md) stay on the repository. The constructor ignores this property. |
 | Enrich | Which registered fills this read runs. Omitted runs every fill. `EnrichmentSelection.None` runs none, so a list can skip a dictionary. `EnrichmentSelection.Only("Categories")` runs that destination only. A per-call `Enrichment` strategy still replaces the registered fills. |
@@ -589,7 +589,7 @@ pub struct ReadonlyRepositoryMappingOptions
 | property_mappings | Maps property names to stored columns. Default is [IdentityMapper](mappings.md). The repository maps where identifiers and write parameters. Read reverse-maps each result key before the row converter. |
 | row_converter | `Row` to `Row` cell step. `None` leaves each cell unchanged. The object step is [MetaDataRowTypeConverter](type-converters.md). |
 | object_converter | `Row` to `Row`, after `row_converter`. Omitted copies every cell. A handwritten converter assigns each column. |
-| row_type_converters | Provider converters keyed by `bool`, `datetime`, `uuid`, `decimal`, and `binary`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository. |
+| row_type_converters | Provider converters keyed by `(sourceType, destinationType)`, merged into the row converter. The driver applies its converters when it binds a parameter. A field converter reverse-converts that property in the repository. |
 | enrichment | Per-call [ReadonlyEnrichmentStrategy](docs/sections/i-readonly-enrichment-strategy.md). When set, that read collects rows and runs only this strategy. Fills from [add_enriched](enrichment.md) stay on the repository. The constructor ignores this field. |
 | enrich | Which registered fills this read runs. Omitted runs every fill. `EnrichmentSelection::none()` runs none, so a list can skip a dictionary. `EnrichmentSelection::only(["categories"])` runs that destination only. A per-call `enrichment` strategy still replaces the registered fills. |
 
@@ -1564,14 +1564,17 @@ const items = await collectAsync(parentsRepo.read());
 
 The repository type is `UsersView`. The select reads `User`, joined to `UserType`, `UserRole`, and `Role`. Nested enrichment groups each user's `Roles`.
 
-#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Sqlite.Tests/ReadonlyRepositoryIntegrationTests.cs#L486-L568)
+#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Sqlite.Tests/ReadonlyRepositoryIntegrationTests.cs#L486-L594)
 
 ```csharp
 var ds = new Datasource("sqlite", new SqliteDriver(), new Dictionary<string, string?> { ["DATASOURCE_URL"] = "sqlite:///:memory:" });
 await Execute(connection, Seed());
+var columns = SchemaOf.From<UsersView>().Columns.ToDictionary(pair => pair.Key, pair => pair.Value);
+columns["UserId"] = new("uuid");
 var usersRepo = new ReadonlyRepository<UsersView>(connection, new ReadonlyRepositoryMappingOptions<UsersView>
 {
     Entity = "User",
+    Schema = new Schema(columns),
     EntityMapper = new DictionaryMapper<string>(new Dictionary<string, string>
     {
         ["User"] = "user",
@@ -1989,7 +1992,7 @@ var items = await joinRepo.Read(
 ]
 ```
 
-#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/tests/read_with_where_clause_and_custom_flat_to_nested_object_mapping_options.rs#L91-L192)
+#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/tests/read_with_where_clause_and_custom_flat_to_nested_object_mapping_options.rs#L175-L276)
 
 ```rust
 let connection = MemoryDriver.connection(None);

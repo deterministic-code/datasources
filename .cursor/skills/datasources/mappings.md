@@ -126,7 +126,7 @@ var finalEntities = convertedRows.Select(objectConverter.Convert).ToList();
 var finalManualEntities = convertedRows.Select(row => new User
 {
     Id = (long)row["Id"].ToObject()!,
-    Uuid = Guid.Parse((string)row["Uuid"].ToObject()!),
+    Uuid = (Guid)row["Uuid"].ToObject()!,
     Username = (string)row["Username"].ToObject()!,
     IsEnabled = (bool)row["IsEnabled"].ToObject()!,
     Created = (DateTime)row["Created"].ToObject()!,
@@ -265,7 +265,7 @@ let columns = HashMap::from([
     ("IsEnabled".into(), "boolean".into()),
     ("Created".into(), "datetime".into()),
 ]);
-let row_converter = RowTypeConverter::from(|| crate::SqliteDriver.row_type_converters(), &columns);
+let row_converter = RowTypeConverter::from(crate::SqliteDriver.row_type_converters(), &columns);
 let converted_rows: Vec<Row> = column_mapped_rows
     .iter()
     .map(|row| row_converter.convert(row).unwrap())
@@ -1039,7 +1039,7 @@ var flat = mapper.ReverseMap(nested);
 ]
 ```
 
-##### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/mappers/flat_to_nested_mapper.rs#L461-L532)
+##### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/mappers/flat_to_nested_mapper.rs#L462-L533)
 
 ```rust
 let mapper = FlatToNestedMapper::new(TypeMap::new(
@@ -3976,7 +3976,7 @@ var flat = mapper.ReverseMap(nested);
 ]
 ```
 
-##### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/mappers/flat_to_nested_mapper.rs#L461-L529)
+##### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/mappers/flat_to_nested_mapper.rs#L462-L530)
 
 ```rust
 let mapper = FlatToNestedMapper::new(TypeMap::new(
@@ -4256,7 +4256,7 @@ var nested = mapper.Map([lives, level, again, empty]);
 }
 ```
 
-##### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/mappers/flat_to_nested_mapper.rs#L534-L589)
+##### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/datasources/src/mappers/flat_to_nested_mapper.rs#L535-L590)
 
 ```rust
 let mapper = FlatToNestedMapper::new(TypeMap::new(

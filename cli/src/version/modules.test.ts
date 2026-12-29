@@ -1,0 +1,199 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Fs } from "../io.ts";
+import { discoverModules, moduleOrder, stemOf, usesModuleVersions } from "./modules.ts";
+
+const tree = (files: Record<string, string>): Fs => ({
+  readFile: async (path) => {
+    const text = files[path];
+    if (text === undefined) throw new Error("ENOENT");
+    return text;
+  },
+  writeFile: async () => {},
+  readdir: async (path) => {
+    const prefix = path.endsWith("/") ? path : `${path}/`;
+    const names = new Set<string>();
+    for (const file of Object.keys(files)) {
+      if (!file.startsWith(prefix)) continue;
+      const name = file.slice(prefix.length).split("/")[0];
+      if (name) names.add(name);
+    }
+    return [...names];
+  },
+  unlink: async () => {},
+});
+
+describe("modules", () => {
+  it("uses the parent directory when the included file is types.yaml", () => {
+    expect(stemOf("users/types.yaml")).toBe("users");
+    expect(stemOf("accounts_ledger.yaml")).toBe("accounts_ledger");
+    expect(stemOf("types.yaml")).toBe("types");
+  });
+
+  it("discovers included stems, root files, and a cross-module foreign key", async () => {
+    const dir = "app";
+    const modules = await discoverModules(
+      tree({
+        [join(dir, "types.yaml")]: `version: 1.0.0
+includes:
+  - file: identity.yaml
+  - file: applications.yaml
+types: []
+`,
+        [join(dir, "identity.yaml")]: `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`,
+        [join(dir, "applications.yaml")]: `version: 1.0.0
+types:
+  - application:
+      tags: [datasource_type]
+      inherits: user
+      fields:
+        - owner_id:
+            references: user.id
+`,
+        [join(dir, "applications_datasource_seeds.yaml")]: "seeds: []\n",
+        [join(dir, "datasource.yaml")]: "types: []\n",
+        [join(dir, "ignore.yaml")]: "ignore-types: []\n",
+      }),
+      dir,
+    );
+    expect(modules.map((module) => module.name).sort()).toEqual(["applications", "identity", "root"]);
+    expect(modules.find((module) => module.name === "identity")?.files).toEqual(["identity.yaml"]);
+    expect(modules.find((module) => module.name === "applications")?.files).toEqual([
+      "applications.yaml",
+      "applications_datasource_seeds.yaml",
+    ]);
+    expect(modules.find((module) => module.name === "applications")?.dependsOn).toEqual(["identity"]);
+    expect(moduleOrder(modules)).toEqual(["identity", "applications", "root"]);
+  });
+
+  it("reads array references, skips shapeless fields, and keeps override file lists", async () => {
+    const dir = "app";
+    const modules = await discoverModules(
+      tree({
+        [join(dir, "types.yaml")]: "types: []\n",
+        [join(dir, "odd.yaml")]: `types:
+  - odd:
+      fields:
+        - skip: true
+        - other_id:
+            references: [other.id, 1]
+        - loose:
+            references: 1
+        - empty: null
+        - {}
+        - "plain"
+  - bare: true
+  - "text"
+  - {}
+`,
+        [join(dir, "other.yaml")]: "types:\n  - other:\n      fields: []\n",
+        [join(dir, "nested", "keep")]: "",
+        [join(dir, "settings.yaml")]: `modules:
+  odd:
+    files: [odd.yaml, missing.yaml, nested]
+  other:
+    files: [other.yaml]
+`,
+      }),
+      dir,
+    );
+    expect(modules.find((module) => module.name === "odd")?.dependsOn).toEqual(["other"]);
+    expect(modules.find((module) => module.name === "odd")?.files).toEqual(["nested", "odd.yaml"]);
+
+    const shapeless = await discoverModules(
+      tree({
+        [join("shapeless", "types.yaml")]: "types: not-a-list\n",
+        [join("shapeless", "odd.yaml")]: "types: []\n",
+        [join("shapeless", "settings.yaml")]: "modules:\n  odd:\n    files: [odd.yaml]\n",
+      }),
+      "shapeless",
+    );
+    expect(shapeless.find((module) => module.name === "root")?.dependsOn).toEqual([]);
+  });
+
+  it("honours settings.yaml modules overrides and reports a cycle", async () => {
+    const dir = "app";
+    const modules = await discoverModules(
+      tree({
+        [join(dir, "types.yaml")]: "types: []\n",
+        [join(dir, "odd.yaml")]: `types:
+  - odd:
+      fields:
+        - other_id:
+            references: [other.id]
+`,
+        [join(dir, "other.yaml")]: "types:\n  - other:\n      fields: []\n",
+        [join(dir, "settings.yaml")]: `settings:
+  modules:
+    odd:
+      files: [odd.yaml]
+      depends_on: [other]
+    other:
+      files: [other.yaml]
+      depends_on: [odd]
+`,
+      }),
+      dir,
+    );
+    expect(modules.find((module) => module.name === "odd")?.dependsOn).toEqual(["other"]);
+    expect(() => moduleOrder(modules)).toThrow(/module dependency cycle: odd -> other -> odd/);
+  });
+
+  it("rejects a depends_on name that is not a module", async () => {
+    const dir = "app";
+    const modules = await discoverModules(
+      tree({
+        [join(dir, "types.yaml")]: "types: []\n",
+        [join(dir, "settings.yaml")]: `modules:
+  root:
+    depends_on: [missing]
+`,
+      }),
+      dir,
+    );
+    expect(() => moduleOrder(modules)).toThrow(/unknown module missing/);
+    expect(moduleOrder([{ name: "solo", files: ["solo.yaml"], dependsOn: [] }])).toEqual(["solo"]);
+  });
+
+  it("keeps an override module that has no types file", async () => {
+    const dir = "app";
+    const modules = await discoverModules(
+      tree({
+        [join(dir, "types.yaml")]: "types: []\n",
+        [join(dir, "notes_datasource_seeds.yaml")]: "seeds: []\n",
+        [join(dir, "settings.yaml")]: `modules:
+  notes:
+    files: [notes_datasource_seeds.yaml]
+`,
+      }),
+      dir,
+    );
+    expect(modules.find((module) => module.name === "notes")?.dependsOn).toEqual([]);
+  });
+
+  it("treats a versions directory as module layout and a flat chain as legacy", async () => {
+    expect(await usesModuleVersions(tree({ [join("app", "versions", "root", "keep")]: "" }), "app")).toBe(true);
+    expect(
+      await usesModuleVersions(tree({ [join("app", "version-20261016T000000Z-001", "diff.yaml")]: "x" }), "app"),
+    ).toBe(false);
+    expect(await usesModuleVersions(tree({ [join("app", "types.yaml")]: "types: []\n" }), "app")).toBe(false);
+    expect(
+      await usesModuleVersions(
+        tree({
+          [join("app", "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+          [join("app", "identity.yaml")]: "types: []\n",
+        }),
+        "app",
+      ),
+    ).toBe(true);
+    expect(await usesModuleVersions(tree({}), "missing")).toBe(false);
+  });
+});

@@ -19,7 +19,7 @@ import { writeEntries } from "./writeEntries.ts";
 const at = (root: string, path: string): string => (isAbsolute(path) ? path : join(root, path));
 
 const STALE_CUSTOM = /^\d{10}_custom_\d{3}_/;
-const GENERATED_MIGRATION = /^(?:\d{4}_(?:initial_)?(?:up|down))\.sql$/;
+const GENERATED_MIGRATION = /^(?:\d{4}_(?:initial_)?(?:up|down)|(?:\d{4}_.+_(?:initial|\d{4})_(?:up|down)))\.sql$/;
 const BASELINE_UP = ["0001_up.sql", "0001_initial_up.sql"] as const;
 const downOf = (up: string): string => (up === "0001_up.sql" ? "0001_down.sql" : "0001_initial_down.sql");
 const isBaselineUp = (name: string): name is (typeof BASELINE_UP)[number] =>
@@ -88,15 +88,25 @@ export const applyMigrations = async (
   requireKnownReferenceTypes(spec);
   const ignore = await ignoreListOf(loadedReader, spec);
   const reader = withoutIgnored(loadedReader, ignore.datasource, "datasource");
+  const dialects = sqlDialectsFromEnv(await destEnv(deps.fs, flags.cwd));
+  const migrationsRoot = at(flags.cwd, command.migrationsRoot);
+  const existing = Object.fromEntries(
+    await Promise.all(
+      dialects.map(async (dialect) => {
+        const names = await deps.fs.readdir(join(migrationsRoot, dialect, "migrations")).catch(() => [] as string[]);
+        return [`migrations.existing.${dialect}`, names.join("\n")] as const;
+      }),
+    ),
+  );
   const generated = await generateSql(
     {
       reader,
-      settings,
+      settings: { ...settings, ...existing },
     },
-    sqlDialectsFromEnv(await destEnv(deps.fs, flags.cwd)),
+    dialects,
     flags.cwd,
   );
-  const root = at(flags.cwd, command.migrationsRoot);
+  const root = migrationsRoot;
   const entries = await preserveBaselineNames(deps.fs, root, generated);
   if (flags.dryRun) {
     for (const entry of entries) deps.log(join(root, entry.filename));
