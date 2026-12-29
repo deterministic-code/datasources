@@ -44,6 +44,7 @@ export type MigrationsCreateCommand = {
 export type VersionCommand = {
   kind: "version";
   input: string;
+  modules: string[];
 };
 
 export type Command =
@@ -115,7 +116,7 @@ migrations create     SQL migrations from the spec (migraters layout)
   --sql-keywords Upper|Lower|Auto
   --batch-separator <text>    Whole-line SQL batch separator (default: ${defaultBatchSeparator})
 
-version               Snapshot top-level YAML as the next version-*/diff.yaml
+version [module...]   Snapshot YAML as the next version-*/diff.yaml
   --cwd <dir>                 Consumer project directory (default: .)
   --input <dir>               Deterministic project (default: ./deterministic)
   --dry-run                   Print the version path without writing
@@ -260,10 +261,11 @@ const migrationsCommand = (
   };
 };
 
-const versionCommand = (names: string[], input: string): VersionCommand => {
-  if (names.length) throw new Error(`Usage: datasources version\n${help}`);
-  return { kind: "version", input };
-};
+const versionCommand = (names: string[], input: string): VersionCommand => ({
+  kind: "version",
+  input,
+  modules: names,
+});
 
 const generateCommand = (
   names: string[],

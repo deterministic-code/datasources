@@ -30,7 +30,7 @@ const TOPICS = [
     file: "generation.md",
     title: "Repository generation",
     sources: [
-      { path: "cli.md", sections: ["Generate", "Migrations"] },
+      { path: "cli.md", sections: ["Version", "Generate", "Migrations"] },
       { path: "repository-generation.md", sections: ["User", "Users and roles", "Legacy tables", "Seeds"], intro: true },
     ],
   },
@@ -108,7 +108,7 @@ const HASH_ROUTES = [
 // `sections` are markdown appended to a topic file.
 export const SKILL_ONLY = {
   rules: [
-    "Types, repositories, SQL, seed rows, and CRUD services come from `types.yaml`, `datasource.yaml` when it exists, `datasource_seeds.yaml` when it exists, and `services.yaml` when it exists. After you change any of those files, run `npx @deterministic-code/datasources-cli version`, then `npx @deterministic-code/datasources-cli generate all --dialect csharp|typescript|rust`. `version` writes the next `version-*/diff.yaml`. When it prints `unchanged`, stop. Seed row keys, field names, and which `idN` values the next migration inserts are in generation.md. How to write `services.yaml` is in crud-service-methods.md.",
+    "Types, repositories, SQL, seed rows, and CRUD services come from `types.yaml`, `datasource.yaml` when it exists, `datasource_seeds.yaml` when it exists, and `services.yaml` when it exists. After you change any of those files, run `npx @deterministic-code/datasources-cli version`, then `npx @deterministic-code/datasources-cli generate all --dialect csharp|typescript|rust`. `version` writes the next `versions/<module>/version-*/diff.yaml`, or the next flat `version-*/diff.yaml` when that legacy chain already exists. When it prints `unchanged`, stop. Seed row keys, field names, and which `idN` values the next migration inserts are in generation.md. How to write `services.yaml` is in crud-service-methods.md.",
     "Do not create, edit, or delete generator output (a directory named `generated`, Rust `src/generated.rs`, or the SQL migrations `generate all` just wrote). If `generate all` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change `types.yaml`, `datasource.yaml`, `datasource_seeds.yaml`, or `services.yaml` and run `generate all` again. In a consumer project, if `.cursor/hooks/block-generated.mjs` is missing, offer to install that hook and wait for a yes. generation.md lists the files to write. Skip that offer when the project root contains `scripts/generate-skill.mjs`.",
     "A read that joins tables, or one endpoint in place of several calls, is one SelectStatement with joins. Fold the flat rows with NestedToObjectEnrichmentStrategy in TypeScript and C#. Do not group those rows by hand. The recipe is in select-statement.md.",
     "A nested children list on a self-parent is a `tree` `view_type`. Nested edges through a self-junction is a `graph` `view_type`. Author those types in tree-graph.md. Do not hand-write TreeReadonlyEnrichmentStrategy or GraphReadonlyEnrichmentStrategy.",
@@ -123,7 +123,7 @@ npx @deterministic-code/datasources-cli version
 npx @deterministic-code/datasources-cli generate all --dialect typescript
 \`\`\`
 
-\`version\` writes \`deterministic/version-<stamp>-<seq>/diff.yaml\` from the top-level YAML, including \`datasource_seeds.yaml\` and \`services.yaml\`. \`--input\` selects the deterministic project (default \`./deterministic\`). An unchanged spec prints \`unchanged\` and writes nothing; stop there. \`generate all\` then reads those snapshots and writes the next migration. Once any \`version-*/diff.yaml\` exists, seed inserts come from those snapshots, so a seeds edit has to be snapshotted before \`generate all\`. Pass \`--dialect csharp\`, \`typescript\`, or \`rust\`. Run it once per dialect when the project has more than one. If \`generate all\` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change \`types.yaml\`, \`datasource.yaml\`, \`datasource_seeds.yaml\`, or \`services.yaml\` and run \`generate all\` again. CRUD service YAML and \`generate services\` are in crud-service-methods.md.
+\`version\` writes \`deterministic/versions/<module>/version-<stamp>-<seq>/diff.yaml\` when \`types.yaml\` includes module files and no legacy \`version-*\` chain exists. Otherwise it writes \`deterministic/version-<stamp>-<seq>/diff.yaml\` from the top-level YAML, including \`datasource_seeds.yaml\` and \`services.yaml\`. \`--input\` selects the deterministic project (default \`./deterministic\`). An unchanged spec prints \`unchanged\` and writes nothing; stop there. \`generate all\` then reads those snapshots and writes the next migration. Once any version diff exists, seed inserts come from those snapshots, so a seeds edit has to be snapshotted before \`generate all\`. Pass \`--dialect csharp\`, \`typescript\`, or \`rust\`. Run it once per dialect when the project has more than one. If \`generate all\` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change \`types.yaml\`, \`datasource.yaml\`, \`datasource_seeds.yaml\`, or \`services.yaml\` and run \`generate all\` again. CRUD service YAML and \`generate services\` are in crud-service-methods.md.
 
 ## Generated directory hook
 

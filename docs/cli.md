@@ -61,6 +61,28 @@ npx @deterministic-code/datasources-cli remove postgres
 | `--datasources <name...>` | Datasources to remove |
 | `--dry-run` | Print package-manager commands without running them |
 
+## Version
+
+`version` snapshots YAML in the deterministic project. A project whose `types.yaml` has `file:` includes, and that has no legacy `version-*` directories, writes one chain per module under `deterministic/versions/<module>/version-<stamp>-<seq>/diff.yaml`. The module name is the included file stem (`identity.yaml` → `identity`). Root files (`types.yaml`, `datasource.yaml`, `settings.yaml`, `services.yaml`, `datasource_seeds.yaml`) form the `root` module. `version identity` snapshots only that module. `--dry-run` prints each path or `<module>: unchanged`. When every selected module is unchanged, the command prints `unchanged`.
+
+A project that already has a flat `deterministic/version-*` chain keeps that layout. `generate all` then writes `0001_up.sql`, `0002_up.sql`, and so on.
+
+Each `diff.yaml` is a mapping of file name to a delta. A new file is `{ added: true, content: <document> }`. A removed file is `{ removed: true }`. A keyed list (`types`, `seeds`) records `added`, `changed`, and `removed`. Other mappings record nested field deltas.
+
+`settings.yaml` may set `modules.<name>.depends_on` and `modules.<name>.files` when the stem rules are not enough. Generate orders modules so a foreign-key target is created first. A cycle is an error that names the cycle.
+
+```sh
+npx @deterministic-code/datasources-cli version
+npx @deterministic-code/datasources-cli version identity applications
+npx @deterministic-code/datasources-cli version --dry-run
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--cwd <dir>` | Consumer project directory (default: `.`) |
+| `--input <dir>` | Deterministic project (default: `./deterministic`) |
+| `--dry-run` | Print the version path without writing |
+
 ## Generate
 
 `generate` reads a deterministic project and writes one language dialect. The word after `generate` is `all`, `types`, `schema`, `repositories`, `services`, or `datasource`. `--dialect` is `csharp`, `typescript`, or `rust`. SQL dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`).
@@ -107,7 +129,7 @@ Rust wrappers generated before CLI 0.1.89 must be regenerated before crate 0.1.8
 
 ## Migrations
 
-`generate all` writes these files and runs migrate-up. `migrations create` writes the same SQL and leaves the database unchanged. Dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`). Without `version-*/diff.yaml`, the files are `0001_initial_up.sql` and `0001_initial_down.sql`. Version snapshots write `0001_up.sql`, `0002_up.sql`, and so on.
+`generate all` writes these files and runs migrate-up. `migrations create` writes the same SQL and leaves the database unchanged. Dialects come from `settings.yaml` (`backend.datasources`, default `sqlite`). Without version diffs, the files are `0001_initial_up.sql` and `0001_initial_down.sql`. A legacy flat chain writes `0001_up.sql`, `0002_up.sql`, and so on. Per-module chains write `NNNN_<module>_initial_{up,down}.sql` and later `NNNN_<module>_<seq>_up.sql`. `NNNN` is a global position. Generate never renames an existing migration file; a new module version takes the next free number. Two branches that add migrations can collide on `NNNN`; resolve that as a normal numbered-file merge.
 
 A pair under `deterministic/custom/<dialect>/` named `<order>_<name>_<up|down>.sql` is copied into the migrations directory as `<order>_up_custom_<order>_<name>_<up|down>.sql`. `order` is 1–999. Order N runs after generated migration N (`0001_initial`, `000N_up`, `000N_stored_procedures`) and before N+1, so a seed can use `0001` when the schema is `0001_initial`. `npx --yes --package @deterministic-code/migraters migrate-create --provider sqlite --name add_notes` scaffolds an empty pair in that directory.
 

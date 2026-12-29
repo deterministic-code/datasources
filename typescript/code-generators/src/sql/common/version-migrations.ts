@@ -20,7 +20,7 @@ import { byGroupsFromDatasource } from "./datasource-by-fields.ts";
 import { procedureStatementsForTable } from "./generate-procedures.ts";
 import { datasourceSettings, hasAuditColumns, type LiveTable } from "./sql-schema.ts";
 
-const versionDiff = /^version-\d{8}T\d{6}Z-\d{3}\/diff\.yaml$/;
+const versionDiff = /^(?:versions\/[^/]+\/)?version-\d{8}T\d{6}Z-\d{3}\/diff\.yaml$/;
 
 const defaultDatasourceYaml = `version: 1.0.0
 includes:
@@ -151,6 +151,7 @@ export const versionMigrationFiles = async (
 ): Promise<{ files: { path: string; content: string }[]; count: number }> => {
   const paths = versionDiffPaths(ctx.settings);
   if (paths.length === 0) return { files: [], count: 0 };
+  if (ctx.settings["version.layout"] === "modules") return moduleMigrationFiles(dialect, ctx, casing);
 
   const diffs: Diff[] = [];
   const snapshots: VersionSnapshot[] = [];
@@ -253,4 +254,219 @@ const procedureDiff = (
 const finalize = (text: string, casing: PackCasing, dialect: SqlDialect): string => {
   const out = schemaRenderer(dialect, casing.naming).applyKeywords(text.replace(/\n{3,}/g, "\n\n"));
   return out.endsWith("\n") ? out : `${out}\n`;
+};
+
+const moduleDiff = /^versions\/([^/]+)\/(version-\d{8}T\d{6}Z-(\d{3}))\/diff\.yaml$/;
+
+const splitList = (value: string | undefined): string[] =>
+  (value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+const typesOf = (text: string | undefined): unknown[] => {
+  if (text === undefined || text === "") return [];
+  const doc = parse(text) as { types?: unknown };
+  return Array.isArray(doc?.types) ? doc.types : [];
+};
+
+const seedsOf = (text: string | undefined): unknown[] => {
+  if (text === undefined || text === "") return [];
+  const doc = parse(text) as { seeds?: unknown };
+  return Array.isArray(doc?.seeds) ? doc.seeds : [];
+};
+
+const typeNames = (text: string | undefined): Set<string> =>
+  new Set(
+    typesOf(text).flatMap((entry) =>
+      entry !== null && typeof entry === "object" && !Array.isArray(entry) ? [Object.keys(entry)[0]!] : [],
+    ),
+  );
+
+const mappedName = (module: string, file: string): string => {
+  if (module === "root") return file;
+  if (file === `${module}.yaml`) return "types.yaml";
+  if (file === `${module}_datasource.yaml`) return "datasource.yaml";
+  if (file === `${module}_datasource_seeds.yaml`) return "datasource_seeds.yaml";
+  const engine = file.match(new RegExp(`^${module}_(datasource\\.[a-z0-9]+\\.yaml)$`));
+  return engine?.[1] ?? file;
+};
+
+const snapshotFiles = (snapshot: VersionSnapshot, module: string, files: string[]): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const file of files) {
+    if (!own(snapshot.documents, file)) continue;
+    out[mappedName(module, file)] = snapshot.yaml(file);
+  }
+  return out;
+};
+
+const mergeSpec = (
+  parts: Record<string, string>[],
+  seeds: Record<string, string> | undefined,
+): Record<string, string> => {
+  const types = parts.flatMap((part) => typesOf(part["types.yaml"]));
+  const datasource = parts.flatMap((part) => typesOf(part["datasource.yaml"]));
+  return {
+    "types.yaml": stringify({ version: "1.0.0", types }),
+    "datasource.yaml": stringify({
+      version: "1.0.0",
+      includes: [{ types: { filter: 'tag == "datasource_type" || tag == "view_type"' } }],
+      types: datasource,
+    }),
+    ...(seeds?.["datasource_seeds.yaml"] === undefined
+      ? {}
+      : { "datasource_seeds.yaml": stringify({ version: "1.0.0", seeds: seedsOf(seeds["datasource_seeds.yaml"]) }) }),
+  };
+};
+
+const compileFiles = async (
+  files: Record<string, string>,
+  settings: Record<string, string>,
+): Promise<SchemaSnapshot & { seeds: Map<string, SeedRow[]> }> => {
+  const spec = await DeterministicParser(memoryReader(await filesOf(VersionSnapshot.combine([{
+    ...Object.fromEntries(Object.entries(files).map(([path, text]) => [path, { added: true, content: parse(text) }])),
+  }])))).parse(settings);
+  const types = sqlTablesFrom(spec);
+  const naming = createCasing(settings).naming;
+  return { tables: buildLiveTables(types, naming), naming, seeds: spec.datasourceSeeds };
+};
+
+const existingUps = (settings: Record<string, string>, dialect: string): string[] =>
+  (settings[`migrations.existing.${dialect}`] ?? settings["migrations.existing"] ?? "")
+    .split("\n")
+    .map((name) => name.trim())
+    .filter((name) => name.endsWith("_up.sql") && !name.includes("_custom_"))
+    .sort();
+
+const nextNumber = (names: string[]): number =>
+  names.reduce((max, name) => Math.max(max, Number(name.slice(0, 4)) || 0), 0) + 1;
+
+const moduleMigrationFiles = async (
+  dialect: SqlDialect,
+  ctx: GenerateContext,
+  casing: PackCasing,
+): Promise<{ files: { path: string; content: string }[]; count: number }> => {
+  const modules = splitList(ctx.settings["version.modules"]);
+  if (modules.length === 0) throw new Error("version.modules is empty");
+  const paths = versionDiffPaths(ctx.settings);
+  const chains = new Map<string, { seq: number; snapshot: VersionSnapshot }[]>();
+  for (const module of modules) chains.set(module, []);
+  const grouped = new Map<string, Diff[]>();
+  for (const path of paths) {
+    const match = path.match(moduleDiff);
+    if (match === null) continue;
+    const module = match[1]!;
+    const text = await ctx.reader.read(path);
+    if (text === "") continue;
+    const diffs = grouped.get(module) ?? [];
+    diffs.push(parseDiff(text, path));
+    grouped.set(module, diffs);
+    const list = chains.get(module) ?? [];
+    list.push({ seq: Number(match[3]), snapshot: VersionSnapshot.combine(diffs) });
+    chains.set(module, list);
+  }
+
+  for (const module of modules) {
+    const last = chains.get(module)?.at(-1)?.snapshot;
+    const files = splitList(ctx.settings[`version.files.${module}`]);
+    if (last === undefined) continue;
+    for (const file of files.filter((name) => name !== "settings.yaml" && name !== "services.yaml" && name !== "routes.yaml" && !name.endsWith("_services.yaml"))) {
+      const live = (await ctx.reader.exists(file)) ? await ctx.reader.read(file) : undefined;
+      const authored = file === "types.yaml" && (await ctx.reader.exists("types.yaml.authored"))
+        ? await ctx.reader.read("types.yaml.authored")
+        : file === "datasource.yaml" && (await ctx.reader.exists("datasource.yaml.authored"))
+          ? await ctx.reader.read("datasource.yaml.authored")
+          : live;
+      if (!matches(last, file, authored, file === "datasource.yaml" ? defaultDatasourceYaml : undefined)) {
+        throw new Error(`${file} differs from the frozen version diffs; run datasources version first`);
+      }
+    }
+  }
+
+  const finals = new Map<string, Record<string, string>>();
+  for (const module of modules) {
+    const last = chains.get(module)?.at(-1)?.snapshot;
+    finals.set(module, last === undefined ? {} : snapshotFiles(last, module, splitList(ctx.settings[`version.files.${module}`])));
+  }
+
+  const emitted: { module: string; seq: number; up: string; down: string }[] = [];
+  for (const module of modules) {
+    const deps = splitList(ctx.settings[`version.depends.${module}`]);
+    const files = splitList(ctx.settings[`version.files.${module}`]);
+    let previousCompiled = await compileFiles(mergeSpec(deps.map((dep) => finals.get(dep) ?? {}), undefined), ctx.settings);
+    let first = true;
+    for (const step of chains.get(module) ?? []) {
+      const currentFiles = snapshotFiles(step.snapshot, module, files);
+      const owned = typeNames(currentFiles["types.yaml"]);
+      const depParts = deps.map((dep) => finals.get(dep) ?? {});
+      const compiled = await compileFiles(mergeSpec([...depParts, currentFiles], currentFiles), ctx.settings);
+      const current = { ...compiled, seeds: new Map([...compiled.seeds].filter(([name]) => owned.has(name))) };
+      const previousBase = first ? await compileFiles(mergeSpec(depParts, undefined), ctx.settings) : previousCompiled;
+      const previous = { ...previousBase, seeds: new Map([...previousBase.seeds].filter(([name]) => owned.has(name))) };
+      const up = [
+        ...schemaDiff(dialect, previous, current, ctx.settings),
+        ...procedureDiff(dialect, ctx.settings, previous, current),
+      ];
+      const down = [
+        ...schemaDiff(dialect, current, previous, ctx.settings),
+        ...procedureDiff(dialect, ctx.settings, current, previous),
+      ];
+      const added = addedSeeds(previous.seeds, current.seeds);
+      const removed = addedSeeds(current.seeds, previous.seeds);
+      const seedUp = seedSections(dialect, current.tables, added, current.naming);
+      const seedDown = [
+        ...seedDeletes(dialect, previous.tables, added, previous.naming),
+        ...seedSections(dialect, previous.tables, removed, previous.naming),
+      ];
+      first = false;
+      previousCompiled = compiled;
+      if (up.length === 0 && down.length === 0 && seedUp.length === 0 && seedDown.length === 0) continue;
+      const separator = batchSeparatorOf(ctx.settings);
+      const upSql = [
+        `-- Generated migration for ${dialect}`,
+        renderAll(dialect, up, separator),
+        ...(seedUp.length ? ["-- Seed data", joinBatches(seedUp, separator)] : []),
+      ]
+        .filter((line) => line !== "")
+        .join("\n");
+      const downSql = [
+        `-- Rollback migration for ${dialect}`,
+        renderAll(dialect, down, separator),
+        ...(seedDown.length ? ["-- Seed data", joinBatches(seedDown, separator)] : []),
+      ]
+        .filter((line) => line !== "")
+        .join("\n");
+      emitted.push({
+        module,
+        seq: step.seq,
+        up: finalize(upSql, casing, dialect),
+        down: finalize(downSql, casing, dialect),
+      });
+    }
+  }
+
+  const existing = existingUps(ctx.settings, dialect);
+  const claimed = new Set<string>();
+  const moduleUp = /^(\d{4})_(.+)_(initial|\d{4})_up\.sql$/;
+  const legacyUp = /^\d{4}_up\.sql$/;
+  const files: { path: string; content: string }[] = [];
+  let number = nextNumber(existing);
+  for (const item of emitted) {
+    const label = item.seq === 1 ? "initial" : pad(item.seq);
+    const named = existing.find((name) => {
+      if (claimed.has(name)) return false;
+      const match = name.match(moduleUp);
+      return match !== null && match[2] === item.module && match[3] === label;
+    });
+    const keep =
+      named ??
+      existing.find((name) => !claimed.has(name) && legacyUp.test(name));
+    if (keep !== undefined) claimed.add(keep);
+    const upName = keep ?? `${pad(number++)}_${item.module}_${label}_up.sql`;
+    const downName = upName.replace(/_up\.sql$/, "_down.sql");
+    files.push({ path: upName, content: item.up });
+    files.push({ path: downName, content: item.down });
+  }
+  return { files, count: emitted.length };
 };

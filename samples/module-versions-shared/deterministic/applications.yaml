@@ -1,0 +1,10 @@
+version: 1.0.0
+types:
+  - application:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - owner_id:
+            references: user.id

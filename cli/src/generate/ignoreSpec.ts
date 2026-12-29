@@ -57,8 +57,14 @@ const dropFromDiff = (root: unknown, names: Set<string>): unknown => {
   const out: Record<string, unknown> = {};
   for (const [path, body] of Object.entries(rec)) {
     const file = path.slice(path.lastIndexOf("/") + 1);
-    if (file === "datasource_seeds.yaml") out[path] = dropCollection(body, "seeds", names);
-    else if (file === "types.yaml" || file === "datasource.yaml" || /^datasource\.[a-z0-9]+\.yaml$/.test(file)) {
+    if (file === "datasource_seeds.yaml" || file.endsWith("_datasource_seeds.yaml")) out[path] = dropCollection(body, "seeds", names);
+    else if (
+      file === "types.yaml" ||
+      file === "datasource.yaml" ||
+      /^datasource\.[a-z0-9]+\.yaml$/.test(file) ||
+      file.endsWith("_datasource.yaml") ||
+      (file.endsWith(".yaml") && file !== "services.yaml" && file !== "settings.yaml" && file !== "routes.yaml" && file !== "ignore.yaml")
+    ) {
       out[path] = dropCollection(body, "types", names);
     } else out[path] = body;
   }
@@ -71,7 +77,7 @@ const rewrite = (text: string, names: Set<string>, transform: (root: unknown) =>
   return isDeepStrictEqual(root, next) ? text : stringify(next);
 };
 
-const versionDiff = /^version-\d{8}T\d{6}Z-\d{3}\/diff\.yaml$/;
+const versionDiff = /^(?:versions\/[^/]+\/)?version-\d{8}T\d{6}Z-\d{3}\/diff\.yaml$/;
 
 const rewriteFile = (name: string, text: string, names: Set<string>, datasource: boolean): string => {
   if (datasource && versionDiff.test(name)) return rewrite(text, names, (root) => dropFromDiff(root, names));

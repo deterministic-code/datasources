@@ -3642,6 +3642,299 @@ types:
     expect(store.files[handwritten]).toBe("INSERT INTO categories VALUES (2);\n");
   });
 
+  it("replays version diffs that snapshot file includes", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const types = `version: 1.0.0
+includes:
+  - file: users.yaml
+types: []
+`;
+    const users = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+`;
+    const seeded = {
+      [join(input, "types.yaml")]: types,
+      [join(input, "users.yaml")]: users,
+      [join(input, "datasource.yaml")]: `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+      [join(input, "version-20261016T000000Z-001", "diff.yaml")]: stringify({
+        "types.yaml": { added: true, content: parse(types) },
+        "users.yaml": { added: true, content: parse(users) },
+        "datasource.yaml": {
+          added: true,
+          content: parse(`version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`),
+        },
+      }),
+    };
+    const store = mem(seeded);
+    const io = deps(store.fs);
+    expect(await exec(["migrations", "create", "--cwd", cwd], io, cwd)).toBe(0);
+    const up = store.files[join(cwd, "sql/sqlite/migrations/0001_up.sql")];
+    expect(up).toMatch(/CREATE TABLE/i);
+    expect(up).toMatch(/users/i);
+    expect(up).toMatch(/email/i);
+  });
+
+  it("emits per-module migrations in foreign-key order and appends without renaming", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const identity = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+`;
+    const applications = `version: 1.0.0
+types:
+  - application:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - owner_id:
+            references: user.id
+`;
+    const types = `version: 1.0.0
+includes:
+  - file: identity.yaml
+  - file: applications.yaml
+types: []
+`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`;
+    const seeded: Record<string, string> = {
+      [join(input, "types.yaml")]: types,
+      [join(input, "identity.yaml")]: identity,
+      [join(input, "applications.yaml")]: applications,
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+      [join(input, "versions/root/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "types.yaml": { added: true, content: parse(types) },
+        "datasource.yaml": { added: true, content: parse(datasource) },
+      }),
+      [join(input, "versions/identity/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "identity.yaml": { added: true, content: parse(identity) },
+      }),
+      [join(input, "versions/applications/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "applications.yaml": { added: true, content: parse(applications) },
+      }),
+    };
+    const store = mem(seeded);
+    expect(await exec(["migrations", "create", "--cwd", cwd], deps(store.fs), cwd)).toBe(0);
+    const firstIdentity = store.files[join(cwd, "sql/sqlite/migrations/0001_identity_initial_up.sql")];
+    const firstApplications = store.files[join(cwd, "sql/sqlite/migrations/0002_applications_initial_up.sql")];
+    expect(firstIdentity).toMatch(/CREATE TABLE/i);
+    expect(firstIdentity).toMatch(/users/i);
+    expect(firstApplications).toMatch(/applications/i);
+    expect(firstApplications).toMatch(/owner_id/i);
+    const identityBytes = firstIdentity;
+    const applicationsBytes = firstApplications;
+
+    store.files[join(input, "applications.yaml")] = `version: 1.0.0
+types:
+  - application:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - owner_id:
+            references: user.id
+        - name:
+            type: string
+            is_nullable: true
+`;
+    store.files[join(input, "versions/applications/version-20261016T000000Z-002/diff.yaml")] = stringify({
+      "applications.yaml": {
+        types: {
+          changed: [
+            {
+              application: {
+                fields: {
+                  added: [{ name: { type: "string", is_nullable: true } }],
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(await exec(["migrations", "create", "--cwd", cwd], deps(store.fs), cwd)).toBe(0);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0001_identity_initial_up.sql")]).toBe(identityBytes);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0002_applications_initial_up.sql")]).toBe(applicationsBytes);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0003_applications_0002_up.sql")]).toMatch(/name/);
+    const applicationsSecond = store.files[join(cwd, "sql/sqlite/migrations/0003_applications_0002_up.sql")];
+
+    store.files[join(input, "identity.yaml")] = identity.replace(
+      "        - email:\n            type: string\n",
+      "        - email:\n            type: string\n        - nickname:\n            type: string\n            is_nullable: true\n",
+    );
+    store.files[join(input, "versions/identity/version-20261016T000000Z-002/diff.yaml")] = stringify({
+      "identity.yaml": {
+        types: {
+          changed: [
+            {
+              user: {
+                fields: {
+                  added: [{ nickname: { type: "string", is_nullable: true } }],
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(await exec(["migrations", "create", "--cwd", cwd], deps(store.fs), cwd)).toBe(0);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0001_identity_initial_up.sql")]).toBe(identityBytes);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0002_applications_initial_up.sql")]).toBe(applicationsBytes);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0003_applications_0002_up.sql")]).toBe(applicationsSecond);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0004_identity_0002_up.sql")]).toMatch(/nickname/);
+  });
+
+  it("inserts each module's seed idN in that module's migration", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const identity = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+`;
+    const applications = `version: 1.0.0
+types:
+  - application:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - owner_id:
+            references: user.id
+`;
+    const identitySeeds = `version: 1.0.0
+seeds:
+  - user:
+      - id1:
+          email: a@example.com
+`;
+    const applicationSeeds = `version: 1.0.0
+seeds:
+  - application:
+      - id1:
+          owner_id: 1
+`;
+    const types = `version: 1.0.0
+includes:
+  - file: identity.yaml
+  - file: applications.yaml
+types: []
+`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: types,
+      [join(input, "identity.yaml")]: identity,
+      [join(input, "applications.yaml")]: applications,
+      [join(input, "identity_datasource_seeds.yaml")]: identitySeeds,
+      [join(input, "applications_datasource_seeds.yaml")]: applicationSeeds,
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+      [join(input, "versions/root/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "types.yaml": { added: true, content: parse(types) },
+        "datasource.yaml": { added: true, content: parse(datasource) },
+      }),
+      [join(input, "versions/identity/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "identity.yaml": { added: true, content: parse(identity) },
+        "identity_datasource_seeds.yaml": { added: true, content: parse(identitySeeds) },
+      }),
+      [join(input, "versions/applications/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "applications.yaml": { added: true, content: parse(applications) },
+        "applications_datasource_seeds.yaml": { added: true, content: parse(applicationSeeds) },
+      }),
+    });
+    expect(await exec(["migrations", "create", "--cwd", cwd], deps(store.fs), cwd)).toBe(0);
+    const identityUp = store.files[join(cwd, "sql/sqlite/migrations/0001_identity_initial_up.sql")];
+    const applicationsUp = store.files[join(cwd, "sql/sqlite/migrations/0002_applications_initial_up.sql")];
+    expect(identityUp).toMatch(/a@example.com/);
+    expect(identityUp).not.toMatch(/INSERT INTO ["']?applications/i);
+    expect(applicationsUp).toMatch(/INSERT INTO ["']?applications/i);
+    expect(applicationsUp).not.toMatch(/a@example.com/);
+  });
+
+  it("fails generate when a module file drifted from its chain", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const identity = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+      [join(input, "identity.yaml")]: identity.replace("user:", "account:"),
+      [join(input, "datasource.yaml")]: "includes:\n  - types:\n      filter: tag == \"datasource_type\"\ntypes: []\n",
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+      [join(input, "versions/root/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "types.yaml": { added: true, content: parse("includes:\n  - file: identity.yaml\ntypes: []\n") },
+        "datasource.yaml": {
+          added: true,
+          content: parse("includes:\n  - types:\n      filter: tag == \"datasource_type\"\ntypes: []\n"),
+        },
+      }),
+      [join(input, "versions/identity/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "identity.yaml": { added: true, content: parse(identity) },
+      }),
+    });
+    const io = deps(store.fs);
+    expect(await exec(["migrations", "create", "--cwd", cwd], io, cwd)).toBe(1);
+  });
+
   it("keeps 0001_initial_up.sql when version snapshots would emit 0001_up.sql", async () => {
     const cwd = "app";
     const input = join(cwd, "deterministic");

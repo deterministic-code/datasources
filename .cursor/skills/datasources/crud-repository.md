@@ -1183,7 +1183,7 @@ See [Bulk repository](bulk-repository.md) for list writes.
 
 The table, columns, and id come from `User`. Create omits `id`. The repository reads the inserted id and writes it onto `user.id`.
 
-#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Sqlite.Tests/ReadonlyRepositoryIntegrationTests.cs#L645-L677)
+#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Sqlite.Tests/ReadonlyRepositoryIntegrationTests.cs#L648-L680)
 
 ```csharp
 var ds = Datasource.Default;
@@ -1600,7 +1600,7 @@ CREATE TABLE user_groups (user_id int NOT NULL, group_id int NOT NULL, CONSTRAIN
 
 `account` is identified by `tenant_id` and `id`. The same `id` in another tenant is a different row. `ReadSingleById` / `readSingleById` / `read_single_by_id`, update, and delete take both keys. Create omits every configured id column, so this sample seeds the rows.
 
-#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Sqlite.Tests/ReadonlyRepositoryIntegrationTests.cs#L703-L736)
+#### C# [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/csharp/Providers/Sqlite.Tests/ReadonlyRepositoryIntegrationTests.cs#L706-L739)
 
 ```csharp
 var ds = new Datasource("sqlite", new SqliteDriver(), new Dictionary<string, string?> { ["DATASOURCE_URL"] = "sqlite:///:memory:" });
@@ -1656,7 +1656,7 @@ let casing = ChangeCasingMapper::new(Casing::Pascal, Casing::Snake);
 options.entity_mapper = Some(std::sync::Arc::new(ChangeCasingMapper::new(Casing::Pascal, Casing::Snake)));
 options.property_mappings = Some(std::sync::Arc::new(casing));
 options.ids = vec!["TenantId".into(), "Id".into()];
-options.row_converter = Some(RowTypeConverter::new(std::collections::HashMap::new()));
+options.row_converter = Some(RowTypeConverter::from(std::collections::HashMap::new(), &std::collections::HashMap::new()));
 let accounts_repo = CRUDRepository::<Row>::new(connection, options).unwrap();
 let mut key = datasources::Row::new();
 key.insert("TenantId".into(), Value::Int(1));
@@ -1813,7 +1813,7 @@ var loaded = await contactsRepo.ReadSingle(new Where("Id", eq, created.Id));
 }
 ```
 
-#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/providers/sqlite/tests/contacts.rs#L133-L245)
+#### Rust [⟨/⟩](https://github.com/deterministic-code/datasources/blob/main/rust/providers/sqlite/tests/contacts.rs#L132-L244)
 
 ```rust
 let conn = Arc::new(SqliteConnection::new(Some(":memory:".into())));
@@ -1822,7 +1822,7 @@ register_sql();
 let command = SqliteCommand::new(conn.clone());
 apply_sql(&command, &contact_schema("sqlite")).await.unwrap();
 
-let field = super::converters::field;
+let field = super::converters::row_type_converters;
 let named = ["Id", "Uuid", "Created", "Updated", "Version", "Name", "Description"];
 let address = [
     "Id", "Uuid", "Created", "Updated", "Version", "Contact", "AddressType", "Line1", "Line2",

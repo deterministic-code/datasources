@@ -79,7 +79,7 @@ describe("applyVersion", () => {
     const { files, fs } = tree({ [join(root, "types.yaml")]: types });
     const io = deps(fs);
     const now = () => new Date("2026-10-16T08:34:00.000Z");
-    const command = { kind: "version" as const, input: "deterministic" };
+    const command = { kind: "version" as const, input: "deterministic", modules: [] };
     const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
 
     await applyVersion(command, flags, io, now);
@@ -110,7 +110,7 @@ describe("applyVersion", () => {
     const { files, fs } = tree({ [join(root, "types.yaml")]: types });
     const io = deps(fs);
     const now = () => new Date("2026-10-16T08:34:00.000Z");
-    const command = { kind: "version" as const, input: "deterministic" };
+    const command = { kind: "version" as const, input: "deterministic", modules: [] };
     const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
     await applyVersion(command, flags, io, now);
     files[join(root, "ignore.yaml")] = "ignore-types:\n  - user: all\n";
@@ -142,7 +142,7 @@ services:
     });
     const io = deps(fs);
     const now = () => new Date("2026-10-16T08:34:00.000Z");
-    const command = { kind: "version" as const, input: "deterministic" };
+    const command = { kind: "version" as const, input: "deterministic", modules: [] };
     const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
 
     await applyVersion(command, flags, io, now);
@@ -169,7 +169,7 @@ services:
     const { files, fs } = tree({ [join(root, "types.yaml")]: types });
     const io = deps(fs);
     await applyVersion(
-      { kind: "version", input: "deterministic" },
+      { kind: "version", input: "deterministic", modules: [] },
       { cwd: "app", dryRun: true, yes: false },
       io,
       () => new Date("2026-10-16T08:34:00.000Z"),
@@ -200,10 +200,10 @@ services:
     const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
     const { files, fs } = tree({ [join(root, "types.yaml")]: types });
     const io = deps(fs);
-    await applyVersion({ kind: "version", input: root }, flags, io, now);
+    await applyVersion({ kind: "version", input: root, modules: [] }, flags, io, now);
     delete files[join(root, "types.yaml")];
     io.logs.length = 0;
-    await applyVersion({ kind: "version", input: root }, flags, io, now);
+    await applyVersion({ kind: "version", input: root, modules: [] }, flags, io, now);
     expect((parse(files[io.logs[0]!]!) as { [path: string]: Json })["types.yaml"]).toEqual({ removed: true });
 
     const overflow = deps(
@@ -212,7 +212,7 @@ services:
         [join(root, "version-20261016T000000Z-999", "diff.yaml")]: "types.yaml:\n  added: true\n  content: {}\n",
       }).fs,
     );
-    await expect(applyVersion({ kind: "version", input: root }, flags, overflow, now)).rejects.toThrow(
+    await expect(applyVersion({ kind: "version", input: root, modules: [] }, flags, overflow, now)).rejects.toThrow(
       /version sequence exceeds 999/,
     );
 
@@ -222,6 +222,124 @@ services:
         [join(root, "version-20261016T000000Z-001", "diff.yaml")]: "- not a mapping\n",
       }).fs,
     );
-    await expect(applyVersion({ kind: "version", input: root }, flags, bad, now)).rejects.toThrow(/expected a mapping/);
+    await expect(applyVersion({ kind: "version", input: root, modules: [] }, flags, bad, now)).rejects.toThrow(/expected a mapping/);
+  });
+
+  it("writes a versions/<module> chain only for modules that changed", async () => {
+    const root = join("app", "deterministic");
+    const types = `version: 1.0.0
+includes:
+  - file: identity.yaml
+  - file: applications.yaml
+types: []
+`;
+    const identity = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const applications = `version: 1.0.0
+types:
+  - application:
+      tags: [datasource_type]
+      fields:
+        - owner_id:
+            references: user.id
+`;
+    const { files, fs } = tree({
+      [join(root, "types.yaml")]: types,
+      [join(root, "identity.yaml")]: identity,
+      [join(root, "applications.yaml")]: applications,
+    });
+    const io = deps(fs);
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual([
+      join(root, "versions", "root", "version-20261016T083400Z-001", "diff.yaml"),
+      join(root, "versions", "identity", "version-20261016T083400Z-001", "diff.yaml"),
+      join(root, "versions", "applications", "version-20261016T083400Z-001", "diff.yaml"),
+    ]);
+
+    files[join(root, "applications.yaml")] = applications.replace("owner_id", "user_id");
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual([join(root, "versions", "applications", "version-20261016T083400Z-002", "diff.yaml")]);
+    expect(files[join(root, "versions", "identity", "version-20261016T083400Z-002", "diff.yaml")]).toBeUndefined();
+
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: ["identity"] }, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+
+    await expect(
+      applyVersion({ kind: "version", input: "deterministic", modules: ["missing"] }, flags, io, now),
+    ).rejects.toThrow(/unknown module missing/);
+
+    delete files[join(root, "applications.yaml")];
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual([join(root, "versions", "applications", "version-20261016T083400Z-003", "diff.yaml")]);
+    expect(files[io.logs[0]!]).toMatch(/removed: true/);
+
+    files[join(root, "versions", "orphan", "version-20261016T083400Z-001", "diff.yaml")] =
+      "gone.yaml:\n  added: true\n  content:\n    types: []\n";
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual([join(root, "versions", "orphan", "version-20261016T083400Z-002", "diff.yaml")]);
+  });
+
+  it("keeps a legacy flat chain when version-* already exists", async () => {
+    const root = join("app", "deterministic");
+    const { files, fs } = tree({
+      [join(root, "types.yaml")]: `includes:\n  - file: identity.yaml\ntypes: []\n`,
+      [join(root, "identity.yaml")]: "types: []\n",
+      [join(root, "version-20261016T000000Z-001", "diff.yaml")]: "types.yaml:\n  added: true\n  content:\n    types: []\n",
+    });
+    const io = deps(fs);
+    await applyVersion(
+      { kind: "version", input: "deterministic", modules: [] },
+      { cwd: "app", dryRun: false, yes: false },
+      io,
+      () => new Date("2026-10-16T08:34:00.000Z"),
+    );
+    expect(io.logs[0]).toMatch(/deterministic\/version-20261016T083400Z-002\/diff\.yaml$/);
+    expect(files[join(root, "versions", "root", "version-20261016T083400Z-001", "diff.yaml")]).toBeUndefined();
+  });
+
+  it("reports each module on dry-run", async () => {
+    const root = join("app", "deterministic");
+    const { files, fs } = tree({
+      [join(root, "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+      [join(root, "identity.yaml")]: "types:\n  - user:\n      fields: []\n",
+    });
+    const io = deps(fs);
+    await applyVersion(
+      { kind: "version", input: "deterministic", modules: [] },
+      { cwd: "app", dryRun: true, yes: false },
+      io,
+      () => new Date("2026-10-16T08:34:00.000Z"),
+    );
+    expect(io.logs.some((line) => line.includes("versions/identity/"))).toBe(true);
+    expect(files[join(root, "versions", "identity", "version-20261016T083400Z-001", "diff.yaml")]).toBeUndefined();
+
+    await applyVersion(
+      { kind: "version", input: "deterministic", modules: [] },
+      { cwd: "app", dryRun: false, yes: false },
+      io,
+      () => new Date("2026-10-16T08:34:00.000Z"),
+    );
+    io.logs.length = 0;
+    await applyVersion(
+      { kind: "version", input: "deterministic", modules: [] },
+      { cwd: "app", dryRun: true, yes: false },
+      io,
+      () => new Date("2026-10-16T08:34:00.000Z"),
+    );
+    expect(io.logs).toContain("identity: unchanged");
+    expect(io.logs).toContain("unchanged");
   });
 });
