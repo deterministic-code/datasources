@@ -1,6 +1,6 @@
 {
   "name": "@deterministic-code/datasources-cli",
-  "version": "0.1.83",
+  "version": "0.1.100",
   "type": "module",
   "bin": {
     "datasources": "./bin/datasources.mjs"
