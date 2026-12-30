@@ -135,6 +135,35 @@ describe("setup", () => {
       "npx --yes --package @deterministic-code/migraters migrate-init --language typescript --dialect sqlite",
     );
     expect(files[join(cwd, "deterministic", "types.yaml")]).toBeUndefined();
+    expect(files[join(cwd, ".cursor/hooks.json")]).toBeDefined();
+  });
+
+  it("skips the block-generated hook when declined", async () => {
+    const { files, fs } = mem(["package.json"], {
+      [join(cwd, "package.json")]: JSON.stringify({
+        dependencies: { "@deterministic-code/datasources-sqlite": "*" },
+      }),
+    });
+    const io = deps(fs, {
+      prompt: {
+        ...silentPrompt,
+        confirm: async ({ message, default: def }) => (message.includes("block-generated") ? false : def),
+      },
+    });
+    expect(await exec(["setup", "--cwd", cwd], io)).toBe(0);
+    expect(files[join(cwd, ".cursor/hooks.json")]).toBeUndefined();
+  });
+
+  it("skips the block-generated hook in the datasources repo", async () => {
+    const { files, fs } = mem(["package.json"], {
+      [join(cwd, "package.json")]: JSON.stringify({
+        dependencies: { "@deterministic-code/datasources-sqlite": "*" },
+      }),
+      [join(cwd, "scripts/generate-skill.mjs")]: "",
+    });
+    expect(await exec(["setup", "--yes", "--cwd", cwd], deps(fs))).toBe(0);
+    expect(files[join(cwd, ".cursor/hooks.json")]).toBeUndefined();
+    expect(files[join(cwd, ".claude/settings.json")]).toBeUndefined();
   });
 
   it("installs from this checkout with --local", async () => {
@@ -708,8 +737,9 @@ datasources = { path = "../../../rust/datasources" }
     const io = deps(fs, {
       prompt: {
         ...silentPrompt,
-        confirm: async () => {
-          throw new Error("should not ask to scaffold");
+        confirm: async ({ message }) => {
+          if (message.includes("deterministic")) throw new Error("should not ask to scaffold");
+          return true;
         },
       },
     });

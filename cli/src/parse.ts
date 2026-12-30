@@ -14,6 +14,15 @@ export type Flags = {
   local: boolean;
 };
 
+export const hooksHosts = ["claude", "cursor", "all"] as const;
+
+export type HooksHost = (typeof hooksHosts)[number];
+
+export type HooksInstallCommand = {
+  kind: "hooks-install";
+  host?: HooksHost;
+};
+
 export const generateTargets = ["all", "types", "schema", "repositories", "services", "datasource"] as const;
 
 export type GenerateTarget = (typeof generateTargets)[number];
@@ -54,7 +63,8 @@ export type Command =
   | { kind: "help" }
   | GenerateCommand
   | MigrationsCreateCommand
-  | VersionCommand;
+  | VersionCommand
+  | HooksInstallCommand;
 
 export const help = `Usage: datasources <command> [options]
 
@@ -120,6 +130,12 @@ version [module...]   Snapshot YAML as the next version-*/diff.yaml
   --cwd <dir>                 Consumer project directory (default: .)
   --input <dir>               Deterministic project (default: ./deterministic)
   --dry-run                   Print the version path without writing
+
+hooks install         Copy the block-generated hook and merge host registrations
+  --cwd <dir>                 Consumer project directory (default: .)
+  --yes                       Install without prompts
+  --dry-run                   Print paths without writing
+  --host claude|cursor|all    Host configs to write (default: detected)
 `;
 
 const isTarget = (value: string): value is GenerateTarget => (generateTargets as readonly string[]).includes(value);
@@ -154,6 +170,7 @@ export const parseArgs = (argv: string[], cwd = "."): { command: Command; flags:
     sqlKeywords: undefined as LetterCase | undefined,
     batchSeparator: undefined as string | undefined,
   };
+  let host: HooksHost | undefined;
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -206,11 +223,13 @@ export const parseArgs = (argv: string[], cwd = "."): { command: Command; flags:
     else if (arg.startsWith("--fields=")) generate.fields = parseCaseFlag(arg.slice("--fields=".length), "--fields");
     else if (arg.startsWith("--folder-names=")) generate.directories = parseCaseFlag(arg.slice("--folder-names=".length), "--folder-names");
     else if (arg.startsWith("--directories=")) generate.directories = parseCaseFlag(arg.slice("--directories=".length), "--directories");
+    else if (arg === "--host") host = parseHost(take(argv, ++i, "--host"));
+    else if (arg.startsWith("--host=")) host = parseHost(arg.slice("--host=".length));
     else if (arg === "--help" || arg === "-h") return { command: { kind: "help" }, flags };
     else rest.push(arg);
   }
   const [verb, ...names] = rest;
-  return { command: commandOf(verb, names, flags.datasources, generate), flags };
+  return { command: commandOf(verb, names, flags.datasources, generate, host), flags };
 };
 
 const commandOf = (
@@ -229,6 +248,7 @@ const commandOf = (
     migrationsRoot: string;
   } & CasingFlags &
     SqlFlags,
+  host: HooksHost | undefined,
 ): Command => {
   if (verb === undefined || verb === "help") return { kind: "help" };
   if (verb === "setup") return { kind: "setup", providers: unique([...datasources, ...names]) };
@@ -237,7 +257,21 @@ const commandOf = (
   if (verb === "generate") return generateCommand(names, generate);
   if (verb === "migrations") return migrationsCommand(names, generate);
   if (verb === "version") return versionCommand(names, generate.input);
+  if (verb === "hooks") return hooksCommand(names, host);
   throw new Error(`Unknown command: ${verb}\n${help}`);
+};
+
+const parseHost = (value: string): HooksHost =>
+  (hooksHosts as readonly string[]).includes(value)
+    ? (value as HooksHost)
+    : (() => {
+        throw new Error(`Unknown --host ${value}. Use claude|cursor|all`);
+      })();
+
+const hooksCommand = (names: string[], host: HooksHost | undefined): HooksInstallCommand => {
+  if (names.length !== 1 || names[0] !== "install")
+    throw new Error(`Usage: datasources hooks install\n${help}`);
+  return { kind: "hooks-install", host };
 };
 
 const migrationsCommand = (

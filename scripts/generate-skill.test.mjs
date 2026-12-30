@@ -95,8 +95,11 @@ test("SKILL.md includes install, setup, and fail-fast generate all", () => {
 });
 
 test("the skill offers the generated-directory hook", () => {
-  assert.match(files["SKILL.md"], /offer to install that hook/);
+  assert.match(files["SKILL.md"], /hooks install/);
+  assert.match(files["SKILL.md"], /\.claude\/settings\.json/);
+  assert.match(files["SKILL.md"], /\.cursor\/hooks\.json/);
   assert.match(files["generation.md"], /## Generated directory hook/);
+  assert.match(files["setup.md"], /## Hooks|### Hooks/);
   assert.ok(files["generation.md"].includes(MESSAGE));
   assert.equal(files["hooks/block-generated.mjs"], readFileSync(join(root, "scripts/hooks/block-generated.mjs"), "utf8"));
 });

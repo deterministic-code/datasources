@@ -45,6 +45,7 @@ describe("parseArgs", () => {
     expect(parseArgs(["setup", "--local"]).flags.local).toBe(true);
     expect(help).toMatch(/--languages/);
     expect(help).toMatch(/--datasources/);
+    expect(help).toMatch(/hooks install/);
     expect(help).not.toMatch(/^Options:/m);
   });
 

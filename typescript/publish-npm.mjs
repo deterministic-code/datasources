@@ -202,6 +202,8 @@ const compileCli = async () => {
   for (const dialect of ["csharp", "rust", "typescript"]) {
     await cp(join(templates, dialect), join(outdir, "generate/templates", dialect), { recursive: true });
   }
+  await mkdir(join(outdir, "hooks"), { recursive: true });
+  await cp(join(repo, "scripts/hooks/block-generated.mjs"), join(outdir, "hooks/block-generated.mjs"));
 };
 
 const stageLibrary = async (pkg, version) => {

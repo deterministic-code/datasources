@@ -10,13 +10,14 @@ npx @deterministic-code/datasources-cli add sqlite
 npx @deterministic-code/datasources-cli remove sqlite
 npx @deterministic-code/datasources-cli generate all --dialect typescript
 npx @deterministic-code/datasources-cli migrations create
+npx @deterministic-code/datasources-cli hooks install
 ```
 
 Pass `--languages ts|rust|csharp` when the directory has more than one project type, or to install more than one language in one call. From this repo: `npm run setup` or `npm run cli -- add sqlite`.
 
 ## Setup
 
-Interactive `.env` and datasource install. `--datasources` names the engines to install for `--languages`. A confirm writes `deterministic/types.yaml` (a starter `item` type) and an empty `deterministic/datasource.yaml` when that directory is missing. `--yes` skips prompts and uses those names, or defaults / existing `.env` when none are given; it does not scaffold the spec. When a requested language has no project (`package.json`, `Cargo.toml`, or `.csproj`/`.sln`), setup, add, and remove stop with a message and do not install packages. Setup also writes the generated-registry hook for each language (see Generate). Checked SQL dialects (`sqlite`, `postgres`, `mysql`, `sqlserver`, `oracle`) install `@deterministic-code/migraters` and run `migrate-init --language <typescript|csharp|rust>` with those dialects. `ts` maps to `typescript`. `add` and `remove` re-run init with the same languages and the remaining SQL dialects.
+Interactive `.env` and datasource install. `--datasources` names the engines to install for `--languages`. A confirm writes `deterministic/types.yaml` (a starter `item` type) and an empty `deterministic/datasource.yaml` when that directory is missing. `--yes` skips prompts and uses those names, or defaults / existing `.env` when none are given; it does not scaffold the spec. When a requested language has no project (`package.json`, `Cargo.toml`, or `.csproj`/`.sln`), setup, add, and remove stop with a message and do not install packages. Setup also writes the generated-registry hook for each language (see Generate). Interactive setup asks `Install the block-generated hook? (Y/n)`. `--yes` installs it. `--dry-run` prints the paths and writes nothing. The datasources repo itself is skipped. Checked SQL dialects (`sqlite`, `postgres`, `mysql`, `sqlserver`, `oracle`) install `@deterministic-code/migraters` and run `migrate-init --language <typescript|csharp|rust>` with those dialects. `ts` maps to `typescript`. `add` and `remove` re-run init with the same languages and the remaining SQL dialects.
 
 ```sh
 npx @deterministic-code/datasources-cli setup
@@ -62,6 +63,25 @@ npx @deterministic-code/datasources-cli remove postgres
 | `--languages ts\|rust\|csharp` | Project languages (default: every type found) |
 | `--datasources <name...>` | Datasources to remove |
 | `--dry-run` | Print package-manager commands without running them |
+
+## Hooks
+
+`hooks install` copies `block-generated.mjs` into the project and merges registrations into `.cursor/hooks.json` and `.claude/settings.json`. Existing hooks stay. A second run writes nothing when the entries are already present. `--host claude|cursor|all` selects which configs to write. With no `--host`, the command uses whichever of `.claude/` and `.cursor/` already has a settings file, or both when neither exists.
+
+The hook denies agent writes under a directory named `generated`, Rust `src/generated.rs`, SQL under a `migrations` directory, `version-*/diff.yaml`, and the hook files themselves. `datasources-cli generate`, `version`, `hooks`, and reads stay allowed. Hand-written SQL stays under `deterministic/custom/<dialect>/`.
+
+```sh
+npx @deterministic-code/datasources-cli hooks install
+npx @deterministic-code/datasources-cli hooks install --host claude
+npx @deterministic-code/datasources-cli hooks install --dry-run
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--cwd <dir>` | Consumer project directory (default: `.`) |
+| `--yes` | Install without prompts |
+| `--dry-run` | Print paths without writing |
+| `--host claude\|cursor\|all` | Host configs to write (default: detected) |
 
 ## .env
 
