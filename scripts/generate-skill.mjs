@@ -24,7 +24,7 @@ const TOPICS = [
   },
   {
     file: "setup.md",
-    sources: [{ path: "cli.md", sections: ["Setup", "Add", "Remove", ".env"], intro: true }],
+    sources: [{ path: "cli.md", sections: ["Setup", "Add", "Remove", "Hooks", ".env"], intro: true }],
   },
   {
     file: "generation.md",
@@ -99,6 +99,7 @@ const TOPICS = [
 const HASH_ROUTES = [
   { path: "cli.md", hash: "generate", file: "generation.md" },
   { path: "cli.md", hash: "migrations", file: "generation.md" },
+  { path: "cli.md", hash: "hooks", file: "setup.md" },
   { path: "quickstart.md", hash: "installation-from-source", file: "downloading.md" },
   { path: "repository-generation.md", hash: "tree-and-graph-views", file: "tree-graph.md" },
   { path: "repository-generation.md", hash: "nested-object-on-a-view", file: "tree-graph.md" },
@@ -109,7 +110,7 @@ const HASH_ROUTES = [
 export const SKILL_ONLY = {
   rules: [
     "Types, repositories, SQL, seed rows, and CRUD services come from `types.yaml`, `datasource.yaml` when it exists, `datasource_seeds.yaml` when it exists, and `services.yaml` when it exists. After you change any of those files, run `npx @deterministic-code/datasources-cli version`, then `npx @deterministic-code/datasources-cli generate all --dialect csharp|typescript|rust`. `version` writes the next `versions/<module>/version-*/diff.yaml`, or the next flat `version-*/diff.yaml` when that legacy chain already exists. When it prints `unchanged`, stop. Seed row keys, field names, and which `idN` values the next migration inserts are in generation.md. How to write `services.yaml` is in crud-service-methods.md.",
-    "Do not create, edit, or delete generator output (a directory named `generated`, Rust `src/generated.rs`, or the SQL migrations `generate all` just wrote). If `generate all` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change `types.yaml`, `datasource.yaml`, `datasource_seeds.yaml`, or `services.yaml` and run `generate all` again. In a consumer project, if `.cursor/hooks/block-generated.mjs` is missing, offer to install that hook and wait for a yes. generation.md lists the files to write. Skip that offer when the project root contains `scripts/generate-skill.mjs`.",
+    "Do not create, edit, or delete generator output (a directory named `generated`, Rust `src/generated.rs`, SQL under a `migrations` directory, or `version-*/diff.yaml`). If `generate all` fails, stop immediately. Report the command's error unchanged. Do not patch generated code. Change `types.yaml`, `datasource.yaml`, `datasource_seeds.yaml`, or `services.yaml` and run `version`, then `generate all` again. On the first turn that uses this skill, before opening other topic files, check whether the block-generated hook is registered in `.claude/settings.json` or `.cursor/hooks.json`. If it is missing, offer to run `npx @deterministic-code/datasources-cli hooks install` and wait for a yes. generation.md lists the files to write. Skip that offer when the project root contains `scripts/generate-skill.mjs`.",
     "A read that joins tables, or one endpoint in place of several calls, is one SelectStatement with joins. Fold the flat rows with NestedToObjectEnrichmentStrategy in TypeScript and C#. Do not group those rows by hand. The recipe is in select-statement.md.",
     "A nested children list on a self-parent is a `tree` `view_type`. Nested edges through a self-junction is a `graph` `view_type`. Author those types in tree-graph.md. Do not hand-write TreeReadonlyEnrichmentStrategy or GraphReadonlyEnrichmentStrategy.",
   ],
@@ -127,47 +128,9 @@ npx @deterministic-code/datasources-cli generate all --dialect typescript
 
 ## Generated directory hook
 
-Do not create, edit, or delete a file under a directory named \`generated\`. The hook replies with \`${MESSAGE}\`.
+Do not create, edit, or delete a directory named \`generated\`, Rust \`src/generated.rs\`, SQL under a \`migrations\` directory, or \`version-*/diff.yaml\`. The hook replies with \`${MESSAGE}\`.
 
-In a consumer project, if \`.cursor/hooks/block-generated.mjs\` is missing, offer to install the hook before editing and wait for a yes. Skip the offer when the project root contains \`scripts/generate-skill.mjs\`.
-
-Copy \`hooks/block-generated.mjs\` from the same directory as this file to \`.cursor/hooks/block-generated.mjs\`. \`datasources-cli generate\` and \`npm run cli\` may still write there. Merge the entries below and keep every hook the project already has. Add a command only when that command is not already listed.
-
-\`.cursor/hooks.json\`:
-
-\`\`\`json
-{
-  "version": 1,
-  "hooks": {
-    "preToolUse": [
-      { "command": "node .cursor/hooks/block-generated.mjs", "failClosed": true }
-    ],
-    "beforeShellExecution": [
-      { "command": "node .cursor/hooks/block-generated.mjs", "failClosed": true }
-    ]
-  }
-}
-\`\`\`
-
-\`.claude/settings.json\`:
-
-\`\`\`json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \\"\${CLAUDE_PROJECT_DIR}/.cursor/hooks/block-generated.mjs\\""
-          }
-        ]
-      }
-    ]
-  }
-}
-\`\`\`
+On the first turn that uses this skill, before opening other topic files, check whether the hook is registered in \`.claude/settings.json\` or \`.cursor/hooks.json\`. If it is missing, offer to run \`npx @deterministic-code/datasources-cli hooks install\` and wait for a yes. Skip the offer when the project root contains \`scripts/generate-skill.mjs\`. \`datasources-cli generate\`, \`version\`, and \`hooks\` may still write generator output. Hand-written SQL belongs under \`deterministic/custom/<dialect>/\`.
 
 ## Spec tags and dialect files
 

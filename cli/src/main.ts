@@ -5,6 +5,7 @@ import { applyMigrateUp } from "./generate/migrateUp.ts";
 import { sqlFlagsOf } from "./generate/sqlFlags.ts";
 import { inquirerPrompt, nodeFs, spawnRunner } from "./io.ts";
 import { help, parseArgs } from "./parse.ts";
+import { applyHooksInstall } from "./hooksInstall.ts";
 import { applyAddRemove, applySetup } from "./setup.ts";
 import { applyVersion } from "./version/applyVersion.ts";
 
@@ -27,6 +28,7 @@ try {
   else if (command.kind === "remove")
     await applyAddRemove(flags, deps, [], requireProviders(command.providers.length ? command.providers : (() => { throw new Error("Usage: datasources remove --datasources <name...>"); })()));
   else if (command.kind === "version") await applyVersion(command, flags, deps);
+  else if (command.kind === "hooks-install") await applyHooksInstall(command, flags, deps);
   else if (command.kind === "migrations-create") await applyMigrations(command, flags, deps);
   else {
     await applyGenerate(command, flags, deps);

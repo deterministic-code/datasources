@@ -16,6 +16,7 @@ import {
 } from "./env.ts";
 import { flattenSettings } from "./generate/settingsFlat.ts";
 import { defaultDatasourceYaml } from "./generate/loadSpec.ts";
+import { applyHooksInstall, isDatasourcesRepo } from "./hooksInstall.ts";
 import type { Deps, Fs, Prompter } from "./io.ts";
 import { cargoProviders, csharpProviders, hasDatasourcesNpm, npmProviders, type NpmManifest } from "./installed.ts";
 import { migrateInitCommands, migrateLanguage, sqlMigrateProviders } from "./migrateInit.ts";
@@ -143,6 +144,7 @@ export const applySetup = async (flags: Flags, deps: Deps, requested: string[]):
     );
     await applyMigrateInit(flags, deps, language, selected);
   }
+  await offerBlockGeneratedHook(flags, deps);
   if (!answers.scaffold) return;
   if (flags.dryRun) {
     deps.log(typesPath);
@@ -227,6 +229,14 @@ const csharpRestore = (ecosystem: Ecosystem, entries: string[]): Proc[] => {
   if (ecosystem !== "csharp") return [];
   const project = csharpTarget(entries);
   return [{ command: "dotnet", args: ["restore", project] }];
+};
+
+const offerBlockGeneratedHook = async (flags: Flags, deps: Deps): Promise<void> => {
+  if (await isDatasourcesRepo(deps.fs, flags.cwd)) return;
+  const install = flags.yes
+    ? true
+    : await deps.prompt.confirm({ message: "Install the block-generated hook?", default: true });
+  if (install) await applyHooksInstall({ kind: "hooks-install" }, flags, deps);
 };
 
 const applyMigrateInit = async (

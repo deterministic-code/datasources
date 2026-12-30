@@ -528,47 +528,9 @@ npx @deterministic-code/datasources-cli generate all --dialect typescript
 
 ## Generated directory hook
 
-Do not create, edit, or delete a file under a directory named `generated`. The hook replies with `edit types.yaml or datasource.yaml and run generate all`.
+Do not create, edit, or delete a directory named `generated`, Rust `src/generated.rs`, SQL under a `migrations` directory, or `version-*/diff.yaml`. The hook replies with `edit types.yaml, datasource.yaml, datasource_seeds.yaml, or services.yaml, run version, then generate all. If generate output is wrong, report a generator bug`.
 
-In a consumer project, if `.cursor/hooks/block-generated.mjs` is missing, offer to install the hook before editing and wait for a yes. Skip the offer when the project root contains `scripts/generate-skill.mjs`.
-
-Copy `hooks/block-generated.mjs` from the same directory as this file to `.cursor/hooks/block-generated.mjs`. `datasources-cli generate` and `npm run cli` may still write there. Merge the entries below and keep every hook the project already has. Add a command only when that command is not already listed.
-
-`.cursor/hooks.json`:
-
-```json
-{
-  "version": 1,
-  "hooks": {
-    "preToolUse": [
-      { "command": "node .cursor/hooks/block-generated.mjs", "failClosed": true }
-    ],
-    "beforeShellExecution": [
-      { "command": "node .cursor/hooks/block-generated.mjs", "failClosed": true }
-    ]
-  }
-}
-```
-
-`.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PROJECT_DIR}/.cursor/hooks/block-generated.mjs\""
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+On the first turn that uses this skill, before opening other topic files, check whether the hook is registered in `.claude/settings.json` or `.cursor/hooks.json`. If it is missing, offer to run `npx @deterministic-code/datasources-cli hooks install` and wait for a yes. Skip the offer when the project root contains `scripts/generate-skill.mjs`. `datasources-cli generate`, `version`, and `hooks` may still write generator output. Hand-written SQL belongs under `deterministic/custom/<dialect>/`.
 
 ## Spec tags and dialect files
 
