@@ -3963,7 +3963,11 @@ types: []
     expect(store.files[join(migrations, "0001_initial_up.sql")]).toBe("-- combined baseline\n");
     expect(store.files[join(migrations, "0001_initial_down.sql")]).toBe("-- combined down\n");
     expect(store.files[join(migrations, "0001_a_initial_up.sql")]).toBeUndefined();
-    expect(store.files[join(migrations, "0002_a_0002_up.sql")]).toMatch(/512/);
+    const appended = store.files[join(migrations, "0002_a_0002_up.sql")];
+    expect(appended).toMatch(/512/);
+    expect(appended).toMatch(/PRAGMA defer_foreign_keys = ON/);
+    expect(appended).toMatch(/INSERT INTO "items" \([^)]+\) SELECT .+ FROM "items__new"/);
+    expect(appended).not.toMatch(/RENAME TO/);
   });
 
   it("inserts each module's seed idN in that module's migration", async () => {
@@ -4416,7 +4420,11 @@ types: []
       ),
     ).toBe(0);
     expect(store.files[join(cwd, "sql/sqlite/migrations/0001_a_initial_up.sql")]).toBe(firstA);
-    expect(store.files[join(cwd, "sql/sqlite/migrations/0003_a_0002_up.sql")]).toMatch(/512/);
+    const widened = store.files[join(cwd, "sql/sqlite/migrations/0003_a_0002_up.sql")];
+    expect(widened).toMatch(/512/);
+    expect(widened).toMatch(/PRAGMA defer_foreign_keys = ON/);
+    expect(widened).toMatch(/INSERT INTO "items" \([^)]+\) SELECT .+ FROM "items__new"/);
+    expect(widened).not.toMatch(/RENAME TO/);
     io.logs.length = 0;
     await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
     expect(io.logs).toEqual(["unchanged"]);
