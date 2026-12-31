@@ -72,7 +72,12 @@ const canonicalize = (value: unknown): unknown => {
   return value;
 };
 
-const matches = (snapshot: VersionSnapshot, path: string, live: string | undefined, whenMissing: string | undefined): boolean => {
+export const snapshotMatches = (
+  snapshot: VersionSnapshot,
+  path: string,
+  live: string | undefined,
+  whenMissing: string | undefined,
+): boolean => {
   const has = own(snapshot.documents, path);
   const text = live === undefined || live === "" ? whenMissing : live;
   if (text === undefined || text === "") return !has;
@@ -83,7 +88,11 @@ const matches = (snapshot: VersionSnapshot, path: string, live: string | undefin
 
 type Include = { file?: string; types?: { filter?: string } };
 
-const expand = async (files: Record<string, string>, name: string): Promise<string> => {
+const expand = async (
+  files: Record<string, string>,
+  name: string,
+  missing?: (file: string) => Promise<string | undefined>,
+): Promise<string> => {
   const text = files[name];
   const parsed = parse(text) as { includes?: Include[] } | null;
   if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) return text;
@@ -101,7 +110,8 @@ const expand = async (files: Record<string, string>, name: string): Promise<stri
       if (file.length === 0) return { text: empty, key: `${root}#`, ctx: { baseDir: root } };
       const child = join(root, file);
       const key = files[child] !== undefined ? child : (file.split("/").pop() ?? file);
-      return { text: files[key] ?? empty, key, ctx: { baseDir: dirname(child) } };
+      const included = files[key] ?? (missing === undefined ? undefined : await missing(key));
+      return { text: included ?? empty, key, ctx: { baseDir: dirname(child) } };
     },
     { baseDir: dirname(name) },
   );
@@ -166,14 +176,14 @@ export const versionMigrationFiles = async (
   const last = snapshots[snapshots.length - 1]!;
   const covered = async (name: string) => (await ctx.reader.exists(name)) && (await ctx.reader.read(name)) !== "";
   const engine = `datasource.${dialect}.yaml`;
-  if (!matches(last, "types.yaml", live.typesYaml, undefined)) {
+  if (!snapshotMatches(last, "types.yaml", live.typesYaml, undefined)) {
     throw new Error("types.yaml or datasource.yaml differs from the frozen version diffs; run datasources version first");
   }
   if (!(await covered(engine))) {
     if (!(await covered("datasource.yaml"))) {
       throw new Error(`${dialect} requires datasource.${dialect}.yaml or datasource.yaml`);
     }
-    if (!matches(last, "datasource.yaml", live.datasourceYaml, defaultDatasourceYaml)) {
+    if (!snapshotMatches(last, "datasource.yaml", live.datasourceYaml, defaultDatasourceYaml)) {
       throw new Error("types.yaml or datasource.yaml differs from the frozen version diffs; run datasources version first");
     }
   }
@@ -264,6 +274,19 @@ const splitList = (value: string | undefined): string[] =>
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 
+const transitiveDepends = (settings: Record<string, string>, module: string, order: string[]): string[] => {
+  const needed = new Set<string>();
+  const walk = (name: string): void => {
+    for (const dep of splitList(settings[`version.depends.${name}`])) {
+      if (needed.has(dep)) continue;
+      needed.add(dep);
+      walk(dep);
+    }
+  };
+  walk(module);
+  return order.filter((name) => needed.has(name));
+};
+
 const typesOf = (text: string | undefined): unknown[] => {
   if (text === undefined || text === "") return [];
   const doc = parse(text) as { types?: unknown };
@@ -301,12 +324,31 @@ const snapshotFiles = (snapshot: VersionSnapshot, module: string, files: string[
   return out;
 };
 
-const mergeSpec = (
-  parts: Record<string, string>[],
+const mergeSpec = async (
+  parts: { mapped: Record<string, string>; nested: boolean }[],
   seeds: Record<string, string> | undefined,
-): Record<string, string> => {
-  const types = parts.flatMap((part) => typesOf(part["types.yaml"]));
-  const datasource = parts.flatMap((part) => typesOf(part["datasource.yaml"]));
+  originals: Record<string, string>,
+  missing?: (file: string) => Promise<string | undefined>,
+): Promise<Record<string, string>> => {
+  const types: unknown[] = [];
+  const datasource: unknown[] = [];
+  const mergeTypes = async (files: Record<string, string>, name: string): Promise<unknown[]> => {
+    const raw = files[name] === undefined ? [] : typesOf(files[name]);
+    const folded = files[name] === undefined ? [] : typesOf(await expand(files, name, missing));
+    const byName = new Map<string, unknown>();
+    for (const entry of [...folded, ...raw]) {
+      if (entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
+        const key = Object.keys(entry)[0];
+        if (key !== undefined) byName.set(key, entry);
+      }
+    }
+    return [...byName.values()];
+  };
+  for (const part of parts) {
+    const files = { ...(part.nested ? originals : {}), ...part.mapped };
+    if (part.mapped["types.yaml"] !== undefined) types.push(...(await mergeTypes(files, "types.yaml")));
+    if (part.mapped["datasource.yaml"] !== undefined) datasource.push(...(await mergeTypes(files, "datasource.yaml")));
+  }
   return {
     "types.yaml": stringify({ version: "1.0.0", types }),
     "datasource.yaml": stringify({
@@ -373,12 +415,8 @@ const moduleMigrationFiles = async (
     if (last === undefined) continue;
     for (const file of files.filter((name) => name !== "settings.yaml" && name !== "services.yaml" && name !== "routes.yaml" && !name.endsWith("_services.yaml"))) {
       const live = (await ctx.reader.exists(file)) ? await ctx.reader.read(file) : undefined;
-      const authored = file === "types.yaml" && (await ctx.reader.exists("types.yaml.authored"))
-        ? await ctx.reader.read("types.yaml.authored")
-        : file === "datasource.yaml" && (await ctx.reader.exists("datasource.yaml.authored"))
-          ? await ctx.reader.read("datasource.yaml.authored")
-          : live;
-      if (!matches(last, file, authored, file === "datasource.yaml" ? defaultDatasourceYaml : undefined)) {
+      const authored = (await ctx.reader.exists(`${file}.authored`)) ? await ctx.reader.read(`${file}.authored`) : live;
+      if (!snapshotMatches(last, file, authored, file === "datasource.yaml" ? defaultDatasourceYaml : undefined)) {
         throw new Error(`${file} differs from the frozen version diffs; run datasources version first`);
       }
     }
@@ -390,19 +428,49 @@ const moduleMigrationFiles = async (
     finals.set(module, last === undefined ? {} : snapshotFiles(last, module, splitList(ctx.settings[`version.files.${module}`])));
   }
 
+  const ownedFiles = new Set(modules.flatMap((module) => splitList(ctx.settings[`version.files.${module}`])));
+  const originals: Record<string, string> = {};
+  for (const module of modules) {
+    const last = chains.get(module)?.at(-1)?.snapshot;
+    if (last === undefined) continue;
+    for (const file of splitList(ctx.settings[`version.files.${module}`])) {
+      if (own(last.documents, file)) originals[file] = last.yaml(file);
+    }
+  }
+  const missing = async (file: string): Promise<string | undefined> => {
+    if (ownedFiles.has(file)) return undefined;
+    return (await ctx.reader.exists(file)) ? ctx.reader.read(file) : undefined;
+  };
+  const partOf = (name: string, mapped: Record<string, string>): { mapped: Record<string, string>; nested: boolean } => ({
+    mapped,
+    nested: name !== "root",
+  });
   const emitted: { module: string; seq: number; up: string; down: string }[] = [];
   for (const module of modules) {
-    const deps = splitList(ctx.settings[`version.depends.${module}`]);
+    const deps = transitiveDepends(ctx.settings, module, modules);
     const files = splitList(ctx.settings[`version.files.${module}`]);
-    let previousCompiled = await compileFiles(mergeSpec(deps.map((dep) => finals.get(dep) ?? {}), undefined), ctx.settings);
+    let previousCompiled = await compileFiles(
+      await mergeSpec(
+        deps.map((dep) => partOf(dep, finals.get(dep) ?? {})),
+        undefined,
+        originals,
+        missing,
+      ),
+      ctx.settings,
+    );
     let first = true;
     for (const step of chains.get(module) ?? []) {
       const currentFiles = snapshotFiles(step.snapshot, module, files);
       const owned = typeNames(currentFiles["types.yaml"]);
-      const depParts = deps.map((dep) => finals.get(dep) ?? {});
-      const compiled = await compileFiles(mergeSpec([...depParts, currentFiles], currentFiles), ctx.settings);
+      const depParts = deps.map((dep) => partOf(dep, finals.get(dep) ?? {}));
+      const compiled = await compileFiles(
+        await mergeSpec([...depParts, partOf(module, currentFiles)], currentFiles, originals, missing),
+        ctx.settings,
+      );
       const current = { ...compiled, seeds: new Map([...compiled.seeds].filter(([name]) => owned.has(name))) };
-      const previousBase = first ? await compileFiles(mergeSpec(depParts, undefined), ctx.settings) : previousCompiled;
+      const previousBase = first
+        ? await compileFiles(await mergeSpec(depParts, undefined, originals, missing), ctx.settings)
+        : previousCompiled;
       const previous = { ...previousBase, seeds: new Map([...previousBase.seeds].filter(([name]) => owned.has(name))) };
       const up = [
         ...schemaDiff(dialect, previous, current, ctx.settings),
@@ -450,9 +518,11 @@ const moduleMigrationFiles = async (
   const claimed = new Set<string>();
   const moduleUp = /^(\d{4})_(.+)_(initial|\d{4})_up\.sql$/;
   const legacyUp = /^\d{4}_up\.sql$/;
+  const combinedInitial = existing.find((name) => name === "0001_initial_up.sql" || name === "0001_up.sql");
   const files: { path: string; content: string }[] = [];
   let number = nextNumber(existing);
   for (const item of emitted) {
+    if (item.seq === 1 && combinedInitial !== undefined) continue;
     const label = item.seq === 1 ? "initial" : pad(item.seq);
     const named = existing.find((name) => {
       if (claimed.has(name)) return false;

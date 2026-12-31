@@ -13,7 +13,8 @@
     "./sql/common/seed-generator": "./src/sql/common/seed-generator.ts",
     "./sql/common/default-casing": "./src/sql/common/default-casing.ts",
     "./sql/common/reference-target": "./src/sql/common/reference-target.ts",
-    "./sql/common/join-batches": "./src/sql/common/join-batches.ts"
+    "./sql/common/join-batches": "./src/sql/common/join-batches.ts",
+    "./sql/common/version-migrations": "./src/sql/common/version-migrations.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node ../rewrite-declaration-extensions.mjs dist && rm -rf dist/sql/templates && cp -R src/sql/templates dist/sql/templates",

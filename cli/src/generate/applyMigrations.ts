@@ -70,6 +70,7 @@ const pruneStaleCustomMigrations = async (
   for (const dir of dirs) {
     const names = await fs.readdir(dir);
     for (const name of names) {
+      if (isBaselineUp(name) || name === downOf("0001_up.sql") || name === downOf("0001_initial_up.sql")) continue;
       if (STALE_CUSTOM.test(name) || (GENERATED_MIGRATION.test(name) && !keep.has(name))) await fs.unlink(join(dir, name));
     }
   }

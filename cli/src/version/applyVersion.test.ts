@@ -260,9 +260,9 @@ types:
     const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
     await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
     expect(io.logs).toEqual([
-      join(root, "versions", "root", "version-20261016T083400Z-001", "diff.yaml"),
       join(root, "versions", "identity", "version-20261016T083400Z-001", "diff.yaml"),
       join(root, "versions", "applications", "version-20261016T083400Z-001", "diff.yaml"),
+      join(root, "versions", "root", "version-20261016T083400Z-001", "diff.yaml"),
     ]);
 
     files[join(root, "applications.yaml")] = applications.replace("owner_id", "user_id");
@@ -290,6 +290,15 @@ types:
     io.logs.length = 0;
     await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
     expect(io.logs).toEqual([join(root, "versions", "orphan", "version-20261016T083400Z-002", "diff.yaml")]);
+
+    files[join(root, "identity.yaml")] = identity.replace("integer", "string");
+    files[join(root, "applications.yaml")] = applications.replace("owner_id", "account_id");
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: ["identity"] }, flags, io, now);
+    expect(io.logs).toEqual([
+      join(root, "versions", "identity", "version-20261016T083400Z-002", "diff.yaml"),
+      join(root, "versions", "applications", "version-20261016T083400Z-004", "diff.yaml"),
+    ]);
   });
 
   it("keeps a legacy flat chain when version-* already exists", async () => {
@@ -341,5 +350,28 @@ types:
     );
     expect(io.logs).toContain("identity: unchanged");
     expect(io.logs).toContain("unchanged");
+  });
+
+  it("names a module file that still differs after snapshotting", async () => {
+    const root = join("app", "deterministic");
+    const { fs } = tree({
+      [join(root, "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+      [join(root, "identity.yaml")]: "types:\n  - user:\n      fields: []\n",
+      [join(root, "ignore.yaml")]: "ignore-types: []\n",
+      [join(root, "settings.yaml")]: `modules:
+  identity:
+    files: [identity.yaml, ignore.yaml, identity_services.yaml, settings.yaml, routes.yaml, services.yaml, datasource.yaml]
+`,
+    });
+    const io = deps(fs);
+    await applyVersion(
+      { kind: "version", input: "deterministic", modules: ["identity"] },
+      { cwd: "app", dryRun: false, yes: false },
+      io,
+      () => new Date("2026-10-16T08:34:00.000Z"),
+    );
+    expect(io.logs.some((line) => line.includes("versions/identity/"))).toBe(true);
+    expect(io.logs).toContain("ignore.yaml differs from the frozen version diffs (identity)");
+    expect(io.logs).not.toContain("unchanged");
   });
 });

@@ -1,14 +1,19 @@
-import { isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { snapshotMatches } from "@deterministic-code/datasources-code-generators/sql/common/version-migrations";
+import { VersionSnapshot } from "@deterministic-code/deterministic-generators-common/parser";
+import { defaultDatasourceYaml } from "../generate/defaultDatasourceYaml.ts";
 import type { Flags, VersionCommand } from "../parse.ts";
 import type { Deps } from "../io.ts";
-import { VersionSnapshot } from "@deterministic-code/deterministic-generators-common/parser";
 import type { Json } from "./delta.ts";
-import { discoverModules, usesModuleVersions, type ModuleSpec } from "./modules.ts";
+import { discoverModules, moduleOrder, usesModuleVersions, type ModuleSpec } from "./modules.ts";
 import { parseYaml, render } from "./render.ts";
 
 const versionDir = /^version-\d{8}T\d{6}Z-(\d{3})$/;
 
 const at = (root: string, path: string): string => (isAbsolute(path) ? path : join(root, path));
+
+const skipCheck = (name: string): boolean =>
+  name === "settings.yaml" || name === "services.yaml" || name === "routes.yaml" || name.endsWith("_services.yaml");
 
 const diffsOf = async (deps: Deps, dir: string, versions: string[]): Promise<Json[]> =>
   (
@@ -88,6 +93,69 @@ const applyLegacy = async (flags: Flags, deps: Deps, now: () => Date, root: stri
   deps.log(await writeDiff(deps, flags, root, versions, yaml, now));
 };
 
+const dependentsOf = (name: string, modules: ModuleSpec[]): string[] => {
+  const seen = new Set<string>();
+  const walk = (current: string): void => {
+    for (const module of modules) {
+      if (!module.dependsOn.includes(current) || seen.has(module.name)) continue;
+      seen.add(module.name);
+      walk(module.name);
+    }
+  };
+  walk(name);
+  return [...seen];
+};
+
+const selectedModules = (command: VersionCommand, known: ModuleSpec[], discovered: ModuleSpec[]): ModuleSpec[] => {
+  const unknown = command.modules.filter((name) => !known.some((module) => module.name === name));
+  if (unknown.length > 0) throw new Error(`unknown module ${unknown[0]}`);
+  const order = moduleOrder(discovered);
+  const byName = new Map(known.map((module) => [module.name, module]));
+  const orphans = known.filter((module) => !discovered.some((item) => item.name === module.name));
+  if (command.modules.length === 0) return [...order.map((name) => byName.get(name)!), ...orphans];
+  const extra = new Set(command.modules.flatMap((name) => dependentsOf(name, discovered)));
+  for (const name of command.modules) extra.delete(name);
+  return [...command.modules, ...order.filter((name) => extra.has(name))].map((name) => byName.get(name)!);
+};
+
+const liveYaml = async (deps: Deps, root: string, file: string): Promise<string | undefined> => {
+  try {
+    return await deps.fs.readFile(join(root, file));
+  } catch {
+    return undefined;
+  }
+};
+
+const leftoverOf = async (
+  deps: Deps,
+  root: string,
+  module: ModuleSpec,
+  versions: string[],
+): Promise<string[]> => {
+  const last = VersionSnapshot.combine(
+    await diffsOf(
+      deps,
+      root,
+      versions.map((name) => join("versions", module.name, name)),
+    ),
+  );
+  const leftover: string[] = [];
+  for (const file of module.files.filter((name) => !skipCheck(name))) {
+    if (
+      snapshotMatches(
+        last,
+        file,
+        await liveYaml(deps, root, file),
+        file === "datasource.yaml" ? defaultDatasourceYaml : undefined,
+      )
+    ) {
+      continue;
+    }
+    leftover.push(`${file} differs from the frozen version diffs (${module.name})`);
+  }
+  return leftover;
+};
+
 const applyModules = async (
   command: VersionCommand,
   flags: Flags,
@@ -95,32 +163,45 @@ const applyModules = async (
   now: () => Date,
   root: string,
 ): Promise<void> => {
-  const modules = await discoverModules(deps.fs, root);
+  const discovered = await discoverModules(deps.fs, root);
   const chained = await deps.fs.readdir(join(root, "versions")).catch(() => [] as string[]);
-  const known = [...modules];
+  const known = [...discovered];
   for (const name of chained) {
     if (!known.some((module) => module.name === name)) known.push({ name, files: [], dependsOn: [] });
   }
-  const selected = command.modules.length === 0 ? known : known.filter((module) => command.modules.includes(module.name));
-  const unknown = command.modules.filter((name) => !known.some((module) => module.name === name));
-  if (unknown.length > 0) throw new Error(`unknown module ${unknown[0]}`);
+  const selected = selectedModules(command, known, discovered);
   const wrote: string[] = [];
+  const leftover: string[] = [];
   for (const module of selected) {
     const dir = join(root, "versions", module.name);
-    const versions = listedVersions(await deps.fs.readdir(dir).catch(() => [] as string[]));
-    const before = VersionSnapshot.combine(await diffsOf(deps, root, versions.map((name) => join("versions", module.name, name)))).documents;
-    const yaml = await snapshot(deps, root, [...new Set([...module.files, ...Object.keys(before)])], versions.map((name) => join("versions", module.name, name)));
+    let versions = listedVersions(await deps.fs.readdir(dir).catch(() => [] as string[]));
+    const before = VersionSnapshot.combine(
+      await diffsOf(
+        deps,
+        root,
+        versions.map((name) => join("versions", module.name, name)),
+      ),
+    ).documents;
+    const yaml = await snapshot(
+      deps,
+      root,
+      [...new Set([...module.files, ...Object.keys(before)])],
+      versions.map((name) => join("versions", module.name, name)),
+    );
     if (yaml === "") {
       if (flags.dryRun) deps.log(`${module.name}: unchanged`);
-      continue;
+    } else {
+      wrote.push(await writeDiff(deps, flags, dir, versions, yaml, now));
+      versions = listedVersions([...versions, basename(dirname(wrote[wrote.length - 1]!))]);
     }
-    wrote.push(await writeDiff(deps, flags, dir, versions, yaml, now));
+    if (!flags.dryRun) leftover.push(...(await leftoverOf(deps, root, module, versions)));
   }
-  if (wrote.length === 0) {
+  if (wrote.length === 0 && leftover.length === 0) {
     deps.log("unchanged");
     return;
   }
   for (const path of wrote) deps.log(path);
+  for (const line of leftover) deps.log(line);
 };
 
 export const applyVersion = async (

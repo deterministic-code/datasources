@@ -116,6 +116,7 @@ datasource.sqlite.yaml:
         "datasource.yaml.authored": "types:\n  - note:\n      indexes: []\n",
         "datasource.sqlite.yaml": "types:\n  - note:\n      indexes: []\n",
         "datasource_seeds.yaml": seeds,
+        "datasource_seeds.yaml.authored": seeds,
         "types.yaml.authored": types,
         "version-20261016T000000Z-001/diff.yaml": diff,
         "other.yaml": "[]\n",
@@ -130,6 +131,7 @@ datasource.sqlite.yaml:
     expect(await reader.read("datasource.yaml.authored")).not.toMatch(/- note:/);
     expect(await reader.read("datasource.sqlite.yaml")).not.toMatch(/- note:/);
     expect(await reader.read("datasource_seeds.yaml")).not.toMatch(/- note:/);
+    expect(await reader.read("datasource_seeds.yaml.authored")).not.toMatch(/- note:/);
     expect(await reader.read("types.yaml.authored")).not.toMatch(/- note:/);
     const rewritten = await reader.read("version-20261016T000000Z-001/diff.yaml");
     expect(rewritten).not.toMatch(/- note:/);

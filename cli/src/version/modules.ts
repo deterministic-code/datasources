@@ -61,7 +61,7 @@ const siblingNames = (stem: string, listed: string[]): string[] => {
 const rootFiles = (listed: string[]): string[] =>
   listed.filter((name) => (rootNames as readonly string[]).includes(name) || engineFile.test(name)).sort();
 
-const includeFiles = (text: string | undefined): string[] => {
+export const includeFiles = (text: string | undefined): string[] => {
   if (text === undefined) return [];
   const doc = asRecord(parse(text)) as TypesDoc | undefined;
   const includes = Array.isArray(doc?.includes) ? doc.includes : [];
@@ -103,6 +103,15 @@ const typeEntries = (text: string | undefined): { name: string; refs: string[]; 
   });
 };
 
+const typeEntriesDeep = async (fs: Fs, dir: string, file: string, seen: Set<string>): Promise<ReturnType<typeof typeEntries>> => {
+  if (seen.has(file)) return [];
+  seen.add(file);
+  const text = await readOptional(fs, join(dir, file));
+  const nested: ReturnType<typeof typeEntries> = [];
+  for (const include of includeFiles(text)) nested.push(...(await typeEntriesDeep(fs, dir, include, seen)));
+  return [...nested, ...typeEntries(text)];
+};
+
 export const discoverModules = async (fs: Fs, dir: string): Promise<ModuleSpec[]> => {
   const listed = await fs.readdir(dir).catch(() => [] as string[]);
   const yaml = listed.filter((name) => name.endsWith(".yaml") && name !== "ignore.yaml");
@@ -129,7 +138,12 @@ export const discoverModules = async (fs: Fs, dir: string): Promise<ModuleSpec[]
   const owners = new Map<string, string>();
   const parsed = new Map<string, { name: string; refs: string[]; inherits?: string }[]>();
   for (const name of names) {
-    const types = typeEntries(await typesOf(name));
+    const files = filesOf(name);
+    const typesFile = name === "root" ? "types.yaml" : files.find((file) => file === `${name}.yaml` || stemOf(file) === name);
+    const types =
+      name === "root" || typesFile === undefined
+        ? typeEntries(await typesOf(name))
+        : await typeEntriesDeep(fs, dir, typesFile, new Set());
     parsed.set(name, types);
     for (const type of types) owners.set(type.name, name);
   }

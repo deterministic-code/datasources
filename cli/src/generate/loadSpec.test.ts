@@ -67,7 +67,17 @@ describe("loadSpec", () => {
     );
     expect(loaded.files["datasource.sqlite.yaml"]).toBe(sqlite);
     expect(loaded.files["datasource.mysql.yaml"]).toBe(mysql);
+    expect(loaded.files["datasource.sqlite.yaml.authored"]).toBe(sqlite);
     expect(loaded.files["datasource.yaml"]).toBe(defaultDatasourceYaml);
+    const listed = mem(["types.yaml"], { [join(dir, "types.yaml")]: "types: []\n" });
+    const missingEngine = await loadSpec(
+      {
+        ...listed,
+        readdir: async (path) => [...(await listed.readdir(path)), "datasource.sqlite.yaml"],
+      },
+      dir,
+    );
+    expect(missingEngine.files["datasource.sqlite.yaml"]).toBeUndefined();
   });
 
   it("folds file includes and combine_options into types.yaml", async () => {
@@ -202,6 +212,7 @@ seeds:
     expect(loaded.files["datasource_seeds.yaml"]).toMatch(/user:/);
     expect(loaded.files["datasource_seeds.yaml"]).toMatch(/note:/);
     expect(loaded.files["datasource_seeds.yaml"]).not.toMatch(/file:/);
+    expect(loaded.files["datasource_seeds.yaml.authored"]).toMatch(/file: more.yaml/);
     expect(loaded.files["datasource_seeds.yaml"].indexOf("user:")).toBeLessThan(
       loaded.files["datasource_seeds.yaml"].indexOf("note:"),
     );
@@ -547,6 +558,34 @@ types: []
     expect(loaded.files["types.yaml"]).toMatch(/- b:/);
   });
 
+  it("loads a nested include and skips a missing nested include", async () => {
+    const dir = "app";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "a.yaml", "nested.yaml"], {
+        [join(dir, "types.yaml")]: `version: 1.0.0
+includes:
+  - file: a.yaml
+types: []
+`,
+        [join(dir, "a.yaml")]: `version: 1.0.0
+includes:
+  - file: nested.yaml
+types: []
+`,
+        [join(dir, "a_datasource.yaml")]: `version: 1.0.0
+includes:
+  - file: nested.yaml
+  - file: gone.yaml
+types: []
+`,
+        [join(dir, "nested.yaml")]: "version: 1.0.0\ntypes: []\n",
+      }),
+      dir,
+    );
+    expect(loaded.files["nested.yaml"]).toMatch(/types: \[\]/);
+    expect(loaded.files["gone.yaml"]).toBeUndefined();
+  });
+
   it("fails loadSpec when module dependencies cycle", async () => {
     const dir = "app";
     await expect(
@@ -633,6 +672,7 @@ users.yaml:
       dir,
     );
     expect(loaded.files["types.yaml"]).toMatch(/email:/);
+    expect(loaded.files["users.yaml"]).toMatch(/email:/);
     expect(loaded.files["types.yaml"]).not.toMatch(/file:/);
     expect(loaded.files["types.yaml.authored"]).toMatch(/file: users.yaml/);
     expect(loaded.files[path]).toMatch(/users\.yaml/);
