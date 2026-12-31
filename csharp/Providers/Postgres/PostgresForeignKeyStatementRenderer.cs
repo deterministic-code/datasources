@@ -7,7 +7,7 @@ internal sealed class PostgresForeignKeyStatementRenderer
     public string Render(ForeignKeyStatement statement)
     {
         var table = PostgresDriver.Quote(statement.Table);
-        var name = PostgresDriver.Quote(statement.Name);
+        var name = PostgresDriver.Quote(PostgresIdentifier.Fit(statement.Name));
         if (statement.Kind == "drop")
             return $"ALTER TABLE {table} DROP CONSTRAINT {name}";
         var cols = string.Join(", ", statement.Columns.Select(PostgresDriver.Quote));

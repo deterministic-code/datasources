@@ -7,6 +7,7 @@ mod create_table_statement_renderer;
 mod create_trigger_statement_renderer;
 mod drop_routine_statement_renderer;
 mod driver;
+mod identifier;
 mod identity_insert_statement_renderer;
 mod default_value_converter;
 mod default_value_options;

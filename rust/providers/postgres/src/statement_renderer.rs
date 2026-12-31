@@ -48,7 +48,7 @@ impl StatementVisitor for PostgresStatementRenderer {
     ) -> String {
         format!(
             "DROP TRIGGER IF EXISTS {} ON {}",
-            statement.name(),
+            crate::identifier::fit(statement.name()),
             statement.table()
         )
     }
@@ -186,7 +186,7 @@ impl StatementVisitor for PostgresStatementRenderer {
         format!(
             "CREATE {}INDEX {} ON {} ({})",
             if statement.unique() { "UNIQUE " } else { "" },
-            crate::PostgresDriver::quote(statement.name()),
+            crate::PostgresDriver::quote(&crate::identifier::fit(statement.name())),
             crate::PostgresDriver::quote(statement.table()),
             statement
                 .columns()
@@ -198,12 +198,12 @@ impl StatementVisitor for PostgresStatementRenderer {
     }
 
     fn visit_drop_index(&self, statement: &DropIndexStatement, _text: &StatementTextRenderer) -> String {
-        format!("DROP INDEX IF EXISTS {}", crate::PostgresDriver::quote(statement.name()))
+        format!("DROP INDEX IF EXISTS {}", crate::PostgresDriver::quote(&crate::identifier::fit(statement.name())))
     }
 
     fn visit_foreign_key(&self, statement: &ForeignKeyStatement, _text: &StatementTextRenderer) -> String {
         let table = crate::PostgresDriver::quote(statement.table());
-        let name = crate::PostgresDriver::quote(statement.name());
+        let name = crate::PostgresDriver::quote(&crate::identifier::fit(statement.name()));
         if statement.kind() == "drop" {
             return format!("ALTER TABLE {table} DROP CONSTRAINT {name}");
         }
@@ -459,6 +459,127 @@ mod tests {
         assert_eq!(
             renderer().render(&insert),
             "INSERT INTO contacts (version, id) VALUES ($version, $id)"
+        );
+    }
+
+    #[test]
+    fn shortens_long_names_the_same_way_on_drop() {
+        use datasources::{
+            AlterAction, AlterTableStatement, CreateIndexStatement, CreateTriggerStatement,
+            DropIndexStatement, DropTriggerStatement, ForeignKey, ForeignKeyStatement,
+            UniqueConstraint,
+        };
+        let index = "identity_provider_linked_users_identity_provider_linked_users_base_identity_provider_id_index";
+        let other = "identity_provider_linked_users_identity_provider_linked_users_base_user_id_index";
+        let foreign_key = "identity_provider_linked_users_identity_provider_id_foreign_key_name_that_is_long";
+        let trigger = "trg_identity_provider_linked_users_updated_at_and_then_some_more";
+        let unique = "identity_provider_linked_users_external_reference_code_unique_constraint";
+        let same = |sql: String, name: &str| {
+            let fitted = crate::identifier::fit(name);
+            assert!(fitted.len() <= 63, "{fitted}");
+            assert_ne!(fitted, name);
+            assert!(sql.contains(&fitted), "{sql}");
+            assert!(!sql.contains(name), "{sql}");
+        };
+        assert_ne!(crate::identifier::fit(index), crate::identifier::fit(other));
+        same(
+            renderer().render(&CreateIndexStatement::new(
+                index,
+                "identity_provider_linked_users",
+                &["identity_provider_id"],
+                false,
+            )),
+            index,
+        );
+        same(
+            renderer().render(&CreateIndexStatement::new(
+                other,
+                "identity_provider_linked_users",
+                &["user_id"],
+                false,
+            )),
+            other,
+        );
+        let unique_index = renderer().render(&CreateIndexStatement::new(
+            index,
+            "identity_provider_linked_users",
+            &["identity_provider_id"],
+            true,
+        ));
+        same(unique_index.clone(), index);
+        assert!(unique_index.starts_with("CREATE UNIQUE INDEX "));
+        same(
+            renderer().render(&DropIndexStatement::new(index, "identity_provider_linked_users")),
+            index,
+        );
+        same(
+            renderer().render(&ForeignKeyStatement::new(
+                "orders",
+                foreign_key,
+                vec!["identity_provider_id".into()],
+                "identity_providers",
+                vec!["id".into()],
+                "add",
+            )),
+            foreign_key,
+        );
+        same(
+            renderer().render(&ForeignKeyStatement::new(
+                "orders",
+                foreign_key,
+                vec![],
+                "",
+                vec![],
+                "drop",
+            )),
+            foreign_key,
+        );
+        same(
+            renderer().render(&CreateTriggerStatement::new(
+                "identity_provider_linked_users",
+                trigger,
+                "updated",
+                "id",
+            )),
+            trigger,
+        );
+        same(
+            renderer().render(&DropTriggerStatement::new(trigger, "identity_provider_linked_users")),
+            trigger,
+        );
+        same(
+            renderer().render(&CreateTableStatement::new(
+                "orders",
+                &[Column::new("identity_provider_id", "INT")],
+                &[
+                    ForeignKey::new(
+                        foreign_key,
+                        &["identity_provider_id"],
+                        "identity_providers",
+                        &["id"],
+                        None,
+                        None,
+                    ),
+                    UniqueConstraint::new(unique, &["identity_provider_id"]),
+                ],
+            )),
+            foreign_key,
+        );
+        same(
+            renderer().render(&AlterTableStatement::new(
+                "orders",
+                AlterAction::DropConstraint {
+                    name: unique.into(),
+                },
+            )),
+            unique,
+        );
+        same(
+            renderer().render(&AlterTableStatement::new(
+                "orders",
+                AlterAction::AddConstraint(UniqueConstraint::new(unique, &["identity_provider_id"])),
+            )),
+            unique,
         );
     }
 

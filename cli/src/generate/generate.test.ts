@@ -29,6 +29,7 @@ import { DictionaryMapper } from "@deterministic-code/datasources";
 import { register } from "@deterministic-code/datasources-code-generators/common/sql-dialect";
 import { SqliteDriver } from "@deterministic-code/datasources-sqlite";
 import { MysqlDriver } from "@deterministic-code/datasources-mysql";
+import { PostgresDriver } from "@deterministic-code/datasources-postgres";
 import {
   CreateIndexStatement,
   CreateTriggerStatement,
@@ -39,6 +40,7 @@ import { createCasing } from "@deterministic-code/datasources-code-generators/sq
 
 register("sqlite", new SqliteDriver());
 register("mysql", new MysqlDriver());
+register("postgres", new PostgresDriver());
 
 const specDir = join(dirname(fileURLToPath(import.meta.url)), "../../../samples/contacts-crud-enriched-medium-rest-shared/deterministic");
 const userRolesDir = join(dirname(fileURLToPath(import.meta.url)), "../../../samples/user-roles-simple-cli-shared/deterministic");
@@ -3590,6 +3592,84 @@ types:
     const triggers = [...up.matchAll(/CREATE TRIGGER [`]?([a-z0-9_]+)[`]?/g)].map((match) => match[1]!);
     for (const name of [...created, ...foreign, ...triggers]) expect(name.length).toBeLessThanOrEqual(64);
     expect(created.some((name) => name.endsWith("_index") && name !== index)).toBe(true);
+  });
+
+  it("fits postgres index names over 63 bytes and keeps colliding names unique", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const naming = createCasing({}).naming;
+    const left = CreateIndexStatement.nameOf(
+      "identity_provider_linked_user",
+      naming,
+      "identity_provider_linked_users_base_identity_provider_id",
+      "index",
+    );
+    const right = CreateIndexStatement.nameOf(
+      "identity_provider_linked_user",
+      naming,
+      "identity_provider_linked_users_base_user_id",
+      "index",
+    );
+    expect(left.length).toBeGreaterThan(63);
+    expect(right.length).toBeGreaterThan(63);
+    expect(left.slice(0, 63)).toBe(right.slice(0, 63));
+    const store = mem({
+      [join(input, "types.yaml")]: `types:
+  - identity_provider:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+  - identity_provider_linked_user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - identity_provider_id:
+            type: integer
+            references: identity_provider.id
+        - user_id:
+            type: integer
+            references: user.id
+`,
+      [join(input, "datasource.yaml")]: `includes:
+  - types:
+      filter: tag == "datasource_type"
+types:
+  - identity_provider_linked_user:
+      indexes:
+        - identity_provider_linked_users_base_identity_provider_id:
+            fields:
+              - identity_provider_id
+        - identity_provider_linked_users_base_user_id:
+            fields:
+              - user_id
+`,
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=postgres\n",
+    });
+    const io = deps(store.fs);
+    expect(await exec(["migrations", "create", "--cwd", cwd], io, cwd)).toBe(0);
+    const up = store.files[join(cwd, "sql/postgres/migrations/0001_initial_up.sql")];
+    const down = store.files[join(cwd, "sql/postgres/migrations/0001_initial_down.sql")];
+    expect(up).toBeDefined();
+    expect(down).toBeDefined();
+    expect(up).not.toContain(left);
+    expect(up).not.toContain(right);
+    expect(down).not.toContain(left);
+    expect(down).not.toContain(right);
+    const created = [...up.matchAll(/CREATE INDEX "([a-z0-9_]+)" ON/g)].map((match) => match[1]!);
+    expect(created).toHaveLength(2);
+    expect(new Set(created).size).toBe(2);
+    for (const name of created) expect(name.length).toBeLessThanOrEqual(63);
+    expect(created.every((name) => name.endsWith("_index"))).toBe(true);
   });
 
   it("writes migrations create into the migraters layout", async () => {

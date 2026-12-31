@@ -12,9 +12,9 @@
     "cli": "tsx src/main.ts",
     "setup": "tsx src/main.ts setup",
     "prepare": "node scripts/build-generators.mjs",
-    "test": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && npm run build --prefix ../typescript/providers/mysql && node scripts/build-generators.mjs && vitest run --coverage",
+    "test": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && npm run build --prefix ../typescript/providers/mysql && npm run build --prefix ../typescript/providers/postgres && node scripts/build-generators.mjs && vitest run --coverage",
     "test:integration": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && node scripts/build-generators.mjs && vitest run --coverage.enabled=false --config vitest.integration.config.ts",
-    "typecheck": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && npm run build --prefix ../typescript/providers/mysql && node scripts/build-generators.mjs && tsc --noEmit"
+    "typecheck": "npm run build --prefix ../typescript/datasources && npm run build --prefix ../typescript/providers/sqlite && npm run build --prefix ../typescript/providers/mysql && npm run build --prefix ../typescript/providers/postgres && node scripts/build-generators.mjs && tsc --noEmit"
   },
   "dependencies": {
     "@deterministic-code/csharp-generators": "github:deterministic-code/generators-csharp#cf54c304aed0465fe64d2fde6449a27f28beab30",
@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@deterministic-code/datasources-mysql": "file:../typescript/providers/mysql",
+    "@deterministic-code/datasources-postgres": "file:../typescript/providers/postgres",
     "@deterministic-code/datasources-sqlite": "file:../typescript/providers/sqlite",
     "@types/node": "^22.15.3",
     "@vitest/coverage-v8": "^3.1.2",

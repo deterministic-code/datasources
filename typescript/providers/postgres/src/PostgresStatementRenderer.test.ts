@@ -22,6 +22,7 @@ import {
   ForeignKeyStatement,
   CreateIndexStatement,
   ForeignKey,
+  UniqueConstraint,
   IdentityInsertStatement,
   BulkInsertStatement,
   InsertStatement,
@@ -36,6 +37,7 @@ import {
 } from "@deterministic-code/datasources";
 import { describe, expect, it } from "vitest";
 import { PostgresCreateTableStatementRenderer } from "./PostgresCreateTableStatementRenderer.ts";
+import { fitPostgresIdentifier } from "./PostgresIdentifier.ts";
 import { PostgresStatementRenderer } from "./PostgresStatementRenderer.ts";
 import { PostgresStoredProcedureStatementRenderer } from "./PostgresStoredProcedureStatementRenderer.ts";
 
@@ -540,5 +542,64 @@ SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT MAX("id") FROM user
         ),
       ),
     ).toContain("jsonb_to_recordset");
+  });
+
+  it("shortens index, foreign key, trigger, and constraint names the same way on drop", () => {
+    const index = "identity_provider_linked_users_identity_provider_linked_users_base_identity_provider_id_index";
+    const other = "identity_provider_linked_users_identity_provider_linked_users_base_user_id_index";
+    const foreignKey = "identity_provider_linked_users_identity_provider_id_foreign_key_name_that_is_long";
+    const trigger = "trg_identity_provider_linked_users_updated_at_and_then_some_more";
+    const unique = "identity_provider_linked_users_external_reference_code_unique_constraint";
+    const same = (sql: string, name: string) => {
+      const fitted = fitPostgresIdentifier(name);
+      expect(new TextEncoder().encode(fitted).length).toBeLessThanOrEqual(63);
+      expect(fitted).not.toBe(name);
+      expect(sql).toContain(fitted);
+      expect(sql).not.toContain(name);
+    };
+    expect(fitPostgresIdentifier(index)).not.toBe(fitPostgresIdentifier(other));
+    same(renderer.render(new CreateIndexStatement(index, "identity_provider_linked_users", ["identity_provider_id"])), index);
+    same(renderer.render(new CreateIndexStatement(other, "identity_provider_linked_users", ["user_id"])), other);
+    const uniqueIndex = renderer.render(
+      new CreateIndexStatement(index, "identity_provider_linked_users", ["identity_provider_id"], true),
+    );
+    same(uniqueIndex, index);
+    expect(uniqueIndex.startsWith("CREATE UNIQUE INDEX ")).toBe(true);
+    same(renderer.render(new DropIndexStatement(index, "identity_provider_linked_users")), index);
+    same(
+      renderer.render(new ForeignKeyStatement("orders", foreignKey, ["identity_provider_id"], "identity_providers", ["id"])),
+      foreignKey,
+    );
+    same(
+      renderer.render(new ForeignKeyStatement("orders", foreignKey, ["identity_provider_id"], "identity_providers", ["id"], "drop")),
+      foreignKey,
+    );
+    same(renderer.render(new CreateTriggerStatement("identity_provider_linked_users", trigger, "updated", "id")), trigger);
+    same(renderer.render(new DropTriggerStatement(trigger, "identity_provider_linked_users")), trigger);
+    same(
+      renderer.render(
+        new CreateTableStatement("orders", [{ name: "identity_provider_id", type: "INT" }], [
+          new ForeignKey(foreignKey, ["identity_provider_id"], "identity_providers", ["id"]),
+          new UniqueConstraint(unique, ["identity_provider_id"]),
+        ]),
+      ),
+      foreignKey,
+    );
+    same(
+      renderer.render(
+        new CreateTableStatement("orders", [{ name: "identity_provider_id", type: "INT" }], [
+          new UniqueConstraint(unique, ["identity_provider_id"]),
+        ]),
+      ),
+      unique,
+    );
+    same(
+      renderer.render(new AlterTableStatement("orders", { kind: "addConstraint", constraint: new UniqueConstraint(unique, ["identity_provider_id"]) })),
+      unique,
+    );
+    same(
+      renderer.render(new AlterTableStatement("orders", { kind: "dropConstraint", name: unique })),
+      unique,
+    );
   });
 });

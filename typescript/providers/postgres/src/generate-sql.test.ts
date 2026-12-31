@@ -4,6 +4,9 @@ import { parse, stringify } from "yaml";
 import { memoryReader } from "@deterministic-code/generators-common/deterministic-reader";
 import { generate as generateSql } from "@deterministic-code/datasources-code-generators/sql/generate-sql";
 import { generate as generateStoredProcedures } from "@deterministic-code/datasources-code-generators/sql/generate-stored-procedures";
+import { CreateIndexStatement } from "@deterministic-code/datasources";
+import { createCasing } from "../../../code-generators/src/sql/common/default-casing.ts";
+import { fitPostgresIdentifier } from "./PostgresIdentifier.ts";
 import "./register-sql-generate.ts";
 
 const TYPES_YAML = `types:
@@ -356,6 +359,85 @@ types: []
     assert.ok(contacts, "expected contacts table body");
     assert.match(contacts, /"gender_type_id" INTEGER/);
     assert.doesNotMatch(contacts, /"gender_type_id" TEXT/);
+  });
+
+  it("shortens colliding index names over 63 bytes in migrations", async () => {
+    const naming = createCasing({}).naming;
+    const left = CreateIndexStatement.nameOf(
+      "identity_provider_linked_user",
+      naming,
+      "identity_provider_linked_users_base_identity_provider_id",
+      "index",
+    );
+    const right = CreateIndexStatement.nameOf(
+      "identity_provider_linked_user",
+      naming,
+      "identity_provider_linked_users_base_user_id",
+      "index",
+    );
+    assert.ok(left.length > 63, left);
+    assert.ok(right.length > 63, right);
+    assert.equal(left.slice(0, 63), right.slice(0, 63));
+    const files = await generateSql(
+      {
+        reader: memoryReader({
+          "types.yaml": `types:
+  - identity_provider:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+  - identity_provider_linked_user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - identity_provider_id:
+            type: integer
+            references: identity_provider.id
+        - user_id:
+            type: integer
+            references: user.id
+`,
+          "datasource.yaml": `includes:
+  - types:
+      filter: tag == "datasource_type"
+types:
+  - identity_provider_linked_user:
+      indexes:
+        - identity_provider_linked_users_base_identity_provider_id:
+            fields:
+              - identity_provider_id
+        - identity_provider_linked_users_base_user_id:
+            fields:
+              - user_id
+`,
+        }),
+        settings: {},
+      },
+      ["postgres"],
+    );
+    const up = body(files.find((entry) => entry.filename.endsWith("postgres/migrations/0001_initial_up.sql")));
+    const down = body(files.find((entry) => entry.filename.endsWith("postgres/migrations/0001_initial_down.sql")));
+    const fittedLeft = fitPostgresIdentifier(left);
+    const fittedRight = fitPostgresIdentifier(right);
+    assert.notEqual(fittedLeft, fittedRight);
+    assert.ok(new TextEncoder().encode(fittedLeft).length <= 63, fittedLeft);
+    assert.ok(new TextEncoder().encode(fittedRight).length <= 63, fittedRight);
+    assert.match(up, new RegExp(`CREATE INDEX "${fittedLeft}" ON`));
+    assert.match(up, new RegExp(`CREATE INDEX "${fittedRight}" ON`));
+    assert.equal(up.includes(left), false);
+    assert.equal(up.includes(right), false);
+    assert.equal(down.includes(left), false);
+    assert.equal(down.includes(right), false);
   });
 
 });

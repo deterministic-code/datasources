@@ -8,9 +8,20 @@ internal sealed class PostgresAlterTableStatementRenderer : AlterTableStatementT
 
     protected override string Type(Column column) => PostgresDriver.NativeType(column);
 
+    protected override string Default(Column column) =>
+        column.Default is { Name: { } name }
+            ? base.Default(column with { Default = column.Default with { Name = PostgresIdentifier.Fit(name) } })
+            : base.Default(column);
+
+    protected override string NotNullSql(NotNull? value) =>
+        value is null ? "" : value.Name is null ? " NOT NULL" : $" CONSTRAINT {Quote(PostgresIdentifier.Fit(value.Name))} NOT NULL";
+
+    protected override string Constraint(ITableConstraint constraint) => base.Constraint(PostgresIdentifier.Fit(constraint));
+
     protected override string ActionSql(AlterTableStatement.IAction action) => action switch
     {
         AlterTableStatement.AlterColumn alter => PostgresAlter(alter.Column),
+        AlterTableStatement.DropConstraint drop => $"DROP CONSTRAINT {Quote(PostgresIdentifier.Fit(drop.Name))}",
         _ => base.ActionSql(action)
     };
 

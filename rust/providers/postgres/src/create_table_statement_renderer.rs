@@ -1,8 +1,12 @@
-use datasources::{Column, ColumnDefault, CreateTableStatementTextRenderer};
+use datasources::{Column, ColumnDefault, CreateTableStatementTextRenderer, NotNull, TableConstraint};
 
 pub struct PostgresCreateTableStatementRenderer;
 
 impl CreateTableStatementTextRenderer for PostgresCreateTableStatementRenderer {
+    fn constraint(&self, constraint: &TableConstraint) -> String {
+        crate::identifier::render_constraint(self, constraint)
+    }
+
     fn quote(&self, name: &str) -> String {
         crate::PostgresDriver::quote(name)
     }
@@ -13,11 +17,24 @@ impl CreateTableStatementTextRenderer for PostgresCreateTableStatementRenderer {
 
     fn column_default(&self, column: &Column) -> String {
         match column.default.as_ref() {
-            Some(value) => self.write_default(Some(&ColumnDefault::new(
-                crate::PostgresDriver::native_default(column),
-                value.name.as_deref(),
-            ))),
+            Some(value) => {
+                let fitted = value.name.as_deref().map(crate::identifier::fit);
+                self.write_default(Some(&ColumnDefault::new(
+                    crate::PostgresDriver::native_default(column),
+                    fitted.as_deref(),
+                )))
+            }
             None => String::new(),
+        }
+    }
+
+    fn not_null_sql(&self, value: Option<&NotNull>) -> String {
+        match value {
+            None => String::new(),
+            Some(NotNull { name: None }) => " NOT NULL".into(),
+            Some(NotNull { name: Some(name) }) => {
+                format!(" CONSTRAINT {} NOT NULL", self.quote(&crate::identifier::fit(name)))
+            }
         }
     }
 

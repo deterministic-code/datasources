@@ -145,4 +145,51 @@ public class PostgresStatementRendererTests
                 "id",
                 "INT")));
     }
+
+    [Fact]
+    public void ShortensLongNamesTheSameWayOnDrop()
+    {
+        const string index = "identity_provider_linked_users_identity_provider_linked_users_base_identity_provider_id_index";
+        const string other = "identity_provider_linked_users_identity_provider_linked_users_base_user_id_index";
+        const string foreignKey = "identity_provider_linked_users_identity_provider_id_foreign_key_name_that_is_long";
+        const string trigger = "trg_identity_provider_linked_users_updated_at_and_then_some_more";
+        const string unique = "identity_provider_linked_users_external_reference_code_unique_constraint";
+        Assert.NotEqual(PostgresIdentifier.Fit(index), PostgresIdentifier.Fit(other));
+        Same(Renderer.Render(new CreateIndexStatement(index, "identity_provider_linked_users", ["identity_provider_id"])), index);
+        Same(Renderer.Render(new CreateIndexStatement(other, "identity_provider_linked_users", ["user_id"])), other);
+        var uniqueIndex = Renderer.Render(new CreateIndexStatement(index, "identity_provider_linked_users", ["identity_provider_id"], true));
+        Same(uniqueIndex, index);
+        Assert.StartsWith("CREATE UNIQUE INDEX ", uniqueIndex);
+        Same(Renderer.Render(new DropIndexStatement(index, "identity_provider_linked_users")), index);
+        Same(Renderer.Render(new ForeignKeyStatement("orders", foreignKey, ["identity_provider_id"], "identity_providers", ["id"])), foreignKey);
+        Same(Renderer.Render(new ForeignKeyStatement("orders", foreignKey, ["identity_provider_id"], "identity_providers", ["id"], "drop")), foreignKey);
+        Same(Renderer.Render(new CreateTriggerStatement("identity_provider_linked_users", trigger, "updated", "id")), trigger);
+        Same(Renderer.Render(new DropTriggerStatement(trigger, "identity_provider_linked_users")), trigger);
+        Same(Renderer.Render(new CreateTableStatement("orders", [new Column("identity_provider_id", "INT")], [
+            new ForeignKey(foreignKey, ["identity_provider_id"], "identity_providers", ["id"]),
+            new UniqueConstraint(unique, ["identity_provider_id"]),
+        ])), foreignKey);
+        Same(Renderer.Render(new CreateTableStatement("orders", [new Column("identity_provider_id", "INT")], [
+            new UniqueConstraint(unique, ["identity_provider_id"]),
+        ])), unique);
+        Same(Renderer.Render(new AlterTableStatement("orders", new AlterTableStatement.AddConstraint(new UniqueConstraint(unique, ["identity_provider_id"])))), unique);
+        Same(Renderer.Render(new AlterTableStatement("orders", new AlterTableStatement.DropConstraint(unique))), unique);
+        Assert.Equal(new string('a', 63), PostgresIdentifier.Fit(new string('a', 63)));
+        Assert.Equal(new string('a', 56) + "_d96f0f", PostgresIdentifier.Fit(new string('a', 64)));
+        Assert.Equal(
+            "identity_provider_linked_users_identity_provider_l_1d9fbc_index",
+            PostgresIdentifier.Fit(index));
+        Assert.Equal(
+            "identity_provider_linked_users_identity_provider_l_c1ee7b_index",
+            PostgresIdentifier.Fit(other));
+    }
+
+    static void Same(string sql, string name)
+    {
+        var fitted = PostgresIdentifier.Fit(name);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(fitted) <= 63);
+        Assert.NotEqual(name, fitted);
+        Assert.Contains(fitted, sql);
+        Assert.DoesNotContain(name, sql);
+    }
 }

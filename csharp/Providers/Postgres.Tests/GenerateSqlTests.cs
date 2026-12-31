@@ -1,9 +1,15 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Datasources;
 using Datasources.CodeGenerators;
+using Datasources.Postgres;
 
 namespace Datasources.Postgres.Tests;
 
 public class GenerateSqlTests
 {
+    public GenerateSqlTests() => RegisterSqlGenerate.Register();
+
     const string TypesYaml = """
         types:
           - user:
@@ -260,5 +266,78 @@ public class GenerateSqlTests
         var contacts = System.Text.RegularExpressions.Regex.Match(sql, @"CREATE TABLE ""contacts"" \(([\s\S]*?)\);").Groups[1].Value;
         Assert.Matches(@"""gender_type_id"" INTEGER", contacts);
         Assert.DoesNotMatch(@"""gender_type_id"" TEXT", contacts);
+    }
+
+    [Fact]
+    public void ShortensCollidingIndexNamesOver63BytesInMigrations()
+    {
+        var naming = PackCasing.Of(new Dictionary<string, string>()).Naming;
+        var left = CreateIndexStatement.NameOf(
+            "identity_provider_linked_user",
+            naming,
+            "identity_provider_linked_users_base_identity_provider_id",
+            "index");
+        var right = CreateIndexStatement.NameOf(
+            "identity_provider_linked_user",
+            naming,
+            "identity_provider_linked_users_base_user_id",
+            "index");
+        Assert.True(left.Length > 63, left);
+        Assert.True(right.Length > 63, right);
+        Assert.Equal(left[..63], right[..63]);
+        var files = Files("""
+            types:
+              - identity_provider:
+                  tags: [datasource_type]
+                  fields:
+                    - id:
+                        type: integer
+                        is_id: true
+              - user:
+                  tags: [datasource_type]
+                  fields:
+                    - id:
+                        type: integer
+                        is_id: true
+              - identity_provider_linked_user:
+                  tags: [datasource_type]
+                  fields:
+                    - id:
+                        type: integer
+                        is_id: true
+                    - identity_provider_id:
+                        type: integer
+                        references: identity_provider.id
+                    - user_id:
+                        type: integer
+                        references: user.id
+            """, """
+            includes:
+              - types:
+                  filter: tag == "datasource_type"
+            types:
+              - identity_provider_linked_user:
+                  indexes:
+                    - identity_provider_linked_users_base_identity_provider_id:
+                        fields:
+                          - identity_provider_id
+                    - identity_provider_linked_users_base_user_id:
+                        fields:
+                          - user_id
+            """);
+        var entries = GenerateSql.Of(files, new Dictionary<string, string>(), ["postgres"]);
+        var up = entries.Single(e => e.Filename.EndsWith("postgres/migrations/0001_initial_up.sql")).Content;
+        var down = entries.Single(e => e.Filename.EndsWith("postgres/migrations/0001_initial_down.sql")).Content;
+        var fittedLeft = PostgresIdentifier.Fit(left);
+        var fittedRight = PostgresIdentifier.Fit(right);
+        Assert.NotEqual(fittedLeft, fittedRight);
+        Assert.True(Encoding.UTF8.GetByteCount(fittedLeft) <= 63, fittedLeft);
+        Assert.True(Encoding.UTF8.GetByteCount(fittedRight) <= 63, fittedRight);
+        Assert.Matches($@"CREATE INDEX ""{Regex.Escape(fittedLeft)}"" ON", up);
+        Assert.Matches($@"CREATE INDEX ""{Regex.Escape(fittedRight)}"" ON", up);
+        Assert.DoesNotContain(left, up);
+        Assert.DoesNotContain(right, up);
+        Assert.DoesNotContain(left, down);
+        Assert.DoesNotContain(right, down);
     }
 }
