@@ -15,7 +15,7 @@ internal sealed class PostgresCreateTriggerStatementRenderer : CreateTriggerStat
               RETURN NEW;
             END;
             $$ LANGUAGE plpgsql;
-            CREATE TRIGGER {PostgresDriver.Quote(statement.Name)} BEFORE UPDATE ON {PostgresDriver.Quote(statement.Table)} FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+            CREATE TRIGGER {PostgresDriver.Quote(PostgresIdentifier.Fit(statement.Name))} BEFORE UPDATE ON {PostgresDriver.Quote(statement.Table)} FOR EACH ROW EXECUTE FUNCTION set_updated_at()
             """;
     }
 }

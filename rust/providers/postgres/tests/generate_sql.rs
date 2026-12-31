@@ -371,3 +371,104 @@ types:
         .is_match(&contacts));
 }
 
+#[test]
+fn shortens_colliding_index_names_over_63_bytes_in_migrations() {
+    register_sql();
+    let naming = datasources::StatementNaming::default();
+    let left = datasources::CreateIndexStatement::name_of(
+        "identity_provider_linked_user",
+        &naming,
+        &["identity_provider_linked_users_base_identity_provider_id", "index"],
+    );
+    let right = datasources::CreateIndexStatement::name_of(
+        "identity_provider_linked_user",
+        &naming,
+        &["identity_provider_linked_users_base_user_id", "index"],
+    );
+    assert!(left.len() > 63, "{left}");
+    assert!(right.len() > 63, "{right}");
+    assert_eq!(&left[..63], &right[..63]);
+    let entries = generate_sql(
+        &files(
+            r#"
+types:
+  - identity_provider:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+  - identity_provider_linked_user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - identity_provider_id:
+            type: integer
+            references: identity_provider.id
+        - user_id:
+            type: integer
+            references: user.id
+"#,
+            Some(
+                r#"
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types:
+  - identity_provider_linked_user:
+      indexes:
+        - identity_provider_linked_users_base_identity_provider_id:
+            fields:
+              - identity_provider_id
+        - identity_provider_linked_users_base_user_id:
+            fields:
+              - user_id
+"#,
+            ),
+            None,
+        ),
+        &HashMap::new(),
+        &["postgres".into()],
+    )
+    .unwrap();
+    let up = entries
+        .iter()
+        .find(|e| e.filename.ends_with("postgres/migrations/0001_initial_up.sql"))
+        .unwrap()
+        .content
+        .clone();
+    let down = entries
+        .iter()
+        .find(|e| e.filename.ends_with("postgres/migrations/0001_initial_down.sql"))
+        .unwrap()
+        .content
+        .clone();
+    let fitted_left = crate::identifier::fit(&left);
+    let fitted_right = crate::identifier::fit(&right);
+    assert_ne!(fitted_left, fitted_right);
+    assert!(fitted_left.len() <= 63, "{fitted_left}");
+    assert!(fitted_right.len() <= 63, "{fitted_right}");
+    assert!(
+        Regex::new(&format!(r#"CREATE INDEX "{fitted_left}" ON"#))
+            .unwrap()
+            .is_match(&up)
+    );
+    assert!(
+        Regex::new(&format!(r#"CREATE INDEX "{fitted_right}" ON"#))
+            .unwrap()
+            .is_match(&up)
+    );
+    assert!(!up.contains(&left), "{left}");
+    assert!(!up.contains(&right), "{right}");
+    assert!(!down.contains(&left), "{left}");
+    assert!(!down.contains(&right), "{right}");
+}
+

@@ -2,10 +2,17 @@ import {
   ColumnDefault,
   CreateTableStatementTextRenderer,
   type Column,
+  type ITableConstraint,
+  type NotNull,
 } from "@deterministic-code/datasources";
 import { PostgresDriver } from "./PostgresDriver.ts";
+import { fitPostgresConstraint, fitPostgresIdentifier } from "./PostgresIdentifier.ts";
 
 export class PostgresCreateTableStatementRenderer extends CreateTableStatementTextRenderer {
+  protected override constraint(constraint: ITableConstraint): string {
+    return super.constraint(fitPostgresConstraint(constraint));
+  }
+
   protected quote(name: string): string {
     return PostgresDriver.quote(name);
   }
@@ -17,7 +24,21 @@ export class PostgresCreateTableStatementRenderer extends CreateTableStatementTe
   protected columnDefault(column: Column): string {
     const value = column.default;
     if (value == null) return "";
-    return super.columnDefault({ ...column, default: new ColumnDefault(PostgresDriver.nativeDefault(column), value.name) });
+    return super.columnDefault({
+      ...column,
+      default: new ColumnDefault(
+        PostgresDriver.nativeDefault(column),
+        value.name == null ? value.name : fitPostgresIdentifier(value.name),
+      ),
+    });
+  }
+
+  protected override notNullSql(value?: NotNull): string {
+    return value == null
+      ? ""
+      : value.name == null
+        ? " NOT NULL"
+        : ` CONSTRAINT ${this.quote(fitPostgresIdentifier(value.name))} NOT NULL`;
   }
 
   protected identity(column: Column): string {
