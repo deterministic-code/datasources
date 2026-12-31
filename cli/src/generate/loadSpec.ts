@@ -3,7 +3,7 @@ import type { Fs } from "../io.ts";
 import { defaultDatasourceYaml } from "./defaultDatasourceYaml.ts";
 import { settingsFrom } from "./settingsFlat.ts";
 import { resolveIncludes } from "./resolveIncludes.ts";
-import { discoverModules, moduleOrder, usesModuleVersions } from "../version/modules.ts";
+import { discoverModules, includeFiles, moduleOrder, usesModuleVersions } from "../version/modules.ts";
 
 export { defaultDatasourceYaml };
 
@@ -54,12 +54,15 @@ export const loadSpec = async (
   for (const name of names) {
     if (!/^datasource\.[a-z0-9]+\.yaml$/.test(name)) continue;
     const text = await readOptional(fs, join(dir, name));
-    if (text !== undefined) files[name] = await resolveIncludes(fs, join(dir, name), text);
+    if (text === undefined) continue;
+    files[`${name}.authored`] = text;
+    files[name] = await resolveIncludes(fs, join(dir, name), text);
   }
   files["datasource.yaml"] ??= defaultDatasourceYaml;
   files["datasource.yaml.authored"] = files["datasource.yaml"];
   files["datasource.yaml"] = await resolveIncludes(fs, join(dir, "datasource.yaml"), files["datasource.yaml"]);
   if (files["datasource_seeds.yaml"] !== undefined) {
+    files["datasource_seeds.yaml.authored"] = files["datasource_seeds.yaml"];
     files["datasource_seeds.yaml"] = await resolveIncludes(
       fs,
       join(dir, "datasource_seeds.yaml"),
@@ -76,6 +79,18 @@ export const loadSpec = async (
       const text = await readOptional(fs, join(dir, name));
       if (text !== undefined) files[name] = text;
     }
+  }
+  const loadNestedIncludes = async (name: string, text: string): Promise<void> => {
+    for (const file of includeFiles(text)) {
+      if (files[file] !== undefined) continue;
+      const child = await readOptional(fs, join(dir, file));
+      if (child === undefined) continue;
+      files[file] = child;
+      await loadNestedIncludes(file, child);
+    }
+  };
+  for (const [name, text] of Object.entries(files)) {
+    if (name.endsWith(".yaml") && !name.endsWith(".authored")) await loadNestedIncludes(name, text);
   }
   const moduleLayout = await usesModuleVersions(fs, dir);
   const versionFiles: string[] = [];

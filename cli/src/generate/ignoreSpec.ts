@@ -82,7 +82,8 @@ const versionDiff = /^(?:versions\/[^/]+\/)?version-\d{8}T\d{6}Z-\d{3}\/diff\.ya
 const rewriteFile = (name: string, text: string, names: Set<string>, datasource: boolean): string => {
   if (datasource && versionDiff.test(name)) return rewrite(text, names, (root) => dropFromDiff(root, names));
   const file = name.slice(name.lastIndexOf("/") + 1);
-  if (file === "datasource_seeds.yaml") return datasource ? rewrite(text, names, (root) => dropFromSeedsDoc(root, names)) : text;
+  if (file === "datasource_seeds.yaml" || file === "datasource_seeds.yaml.authored")
+    return datasource ? rewrite(text, names, (root) => dropFromSeedsDoc(root, names)) : text;
   if (!file.endsWith(".yaml") && !file.endsWith(".yaml.authored")) return text;
   if (file.startsWith("datasource.") || file === "datasource.yaml" || file === "datasource.yaml.authored") {
     return datasource ? rewrite(text, names, (root) => dropFromTypesDoc(root, names)) : text;

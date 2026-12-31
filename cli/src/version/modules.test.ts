@@ -74,6 +74,43 @@ types:
     expect(moduleOrder(modules)).toEqual(["identity", "applications", "root"]);
   });
 
+  it("follows nested includes when deriving dependsOn and skips an include cycle", async () => {
+    const dir = "app";
+    const modules = await discoverModules(
+      tree({
+        [join(dir, "types.yaml")]: `includes:
+  - file: identity.yaml
+  - file: notes.yaml
+types: []
+`,
+        [join(dir, "identity.yaml")]: `types:
+  - user:
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`,
+        [join(dir, "notes.yaml")]: `includes:
+  - file: extras.yaml
+  - file: notes.yaml
+types:
+  - note:
+      fields:
+        - user_id:
+            references: user.id
+`,
+        [join(dir, "extras.yaml")]: `includes:
+  - file: notes.yaml
+types:
+  - extra:
+      fields: []
+`,
+      }),
+      dir,
+    );
+    expect(modules.find((module) => module.name === "notes")?.dependsOn).toEqual(["identity"]);
+  });
+
   it("reads array references, skips shapeless fields, and keeps override file lists", async () => {
     const dir = "app";
     const modules = await discoverModules(

@@ -11,6 +11,7 @@ import { parseArgs } from "../parse.ts";
 import type { Prompter } from "../setup.ts";
 import { applyGenerate } from "./applyGenerate.ts";
 import { applyMigrations } from "./applyMigrations.ts";
+import { applyVersion } from "../version/applyVersion.ts";
 import { applyMigrateUp } from "./migrateUp.ts";
 import { sqlFlagsOf } from "./sqlFlags.ts";
 import { deterministic } from "./DeterministicProvider.ts";
@@ -3822,6 +3823,149 @@ types:
     expect(store.files[join(cwd, "sql/sqlite/migrations/0004_identity_0002_up.sql")]).toMatch(/nickname/);
   });
 
+  it("compiles a module with the transitive types of its dependents' dependencies", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const devices = `version: 1.0.0
+types:
+  - device:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const sessions = `version: 1.0.0
+types:
+  - sessions_base:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - device_id:
+            references: device.id
+`;
+    const identity = `version: 1.0.0
+types:
+  - login:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - session_id:
+            references: sessions_base.id
+`;
+    const types = `version: 1.0.0
+includes:
+  - file: devices.yaml
+  - file: sessions.yaml
+  - file: identity.yaml
+types: []
+`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: types,
+      [join(input, "devices.yaml")]: devices,
+      [join(input, "sessions.yaml")]: sessions,
+      [join(input, "identity.yaml")]: identity,
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+      [join(input, "versions/root/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "types.yaml": { added: true, content: parse(types) },
+        "datasource.yaml": { added: true, content: parse(datasource) },
+      }),
+      [join(input, "versions/devices/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "devices.yaml": { added: true, content: parse(devices) },
+      }),
+      [join(input, "versions/sessions/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "sessions.yaml": { added: true, content: parse(sessions) },
+      }),
+      [join(input, "versions/identity/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "identity.yaml": { added: true, content: parse(identity) },
+      }),
+    });
+    expect(await exec(["migrations", "create", "--cwd", cwd], deps(store.fs), cwd)).toBe(0);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0003_identity_initial_up.sql")]).toMatch(/login/i);
+  });
+
+  it("keeps a combined 0001_initial and only appends later module versions", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const migrations = join(cwd, "sql/sqlite/migrations");
+    const a = `version: 1.0.0
+types:
+  - item:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - name:
+            type: string
+            size: 128
+`;
+    const b = `version: 1.0.0
+types:
+  - item_note:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - item_id:
+            references: item.id
+`;
+    const types = `version: 1.0.0
+includes:
+  - file: a.yaml
+  - file: b.yaml
+types: []
+`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`;
+    const aChanged = a.replace("size: 128", "size: 512");
+    const store = mem({
+      [join(input, "types.yaml")]: types,
+      [join(input, "a.yaml")]: aChanged,
+      [join(input, "b.yaml")]: b,
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+      [join(migrations, "0001_initial_up.sql")]: "-- combined baseline\n",
+      [join(migrations, "0001_initial_down.sql")]: "-- combined down\n",
+      [join(input, "versions/root/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "types.yaml": { added: true, content: parse(types) },
+        "datasource.yaml": { added: true, content: parse(datasource) },
+      }),
+      [join(input, "versions/a/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "a.yaml": { added: true, content: parse(a) },
+      }),
+      [join(input, "versions/a/version-20261016T000000Z-002/diff.yaml")]: stringify({
+        "a.yaml": { added: true, content: parse(aChanged) },
+      }),
+      [join(input, "versions/b/version-20261016T000000Z-001/diff.yaml")]: stringify({
+        "b.yaml": { added: true, content: parse(b) },
+      }),
+    });
+    expect(await exec(["migrations", "create", "--cwd", cwd], deps(store.fs), cwd)).toBe(0);
+    expect(store.files[join(migrations, "0001_initial_up.sql")]).toBe("-- combined baseline\n");
+    expect(store.files[join(migrations, "0001_initial_down.sql")]).toBe("-- combined down\n");
+    expect(store.files[join(migrations, "0001_a_initial_up.sql")]).toBeUndefined();
+    expect(store.files[join(migrations, "0002_a_0002_up.sql")]).toMatch(/512/);
+  });
+
   it("inserts each module's seed idN in that module's migration", async () => {
     const cwd = "app";
     const input = join(cwd, "deterministic");
@@ -4195,5 +4339,86 @@ types: []
     expect(sql).toMatch(/CREATE TABLE "leafs"/);
     expect(sql).toMatch(/CREATE TABLE "statuses"/);
     expect(sql).not.toMatch(/CREATE TABLE "leaves"/);
+  });
+
+  it("versions a module then its dependents so generate all can write the next migration", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const a = `version: 1.0.0
+types:
+  - item:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - name:
+            type: string
+            size: 128
+`;
+    const b = `version: 1.0.0
+types:
+  - item_note:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - item_id:
+            references: item.id
+`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+  - file: a_datasource.yaml
+  - file: b_datasource.yaml
+types: []
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: `version: 1.0.0
+includes:
+  - file: a.yaml
+  - file: b.yaml
+types: []
+`,
+      [join(input, "a.yaml")]: a,
+      [join(input, "b.yaml")]: b,
+      [join(input, "a_datasource.yaml")]: "version: 1.0.0\ntypes:\n  - item:\n      mapping: items\n",
+      [join(input, "b_datasource.yaml")]: "version: 1.0.0\ntypes:\n  - item_note:\n      mapping: item_notes\n",
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "datasource.sqlite.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+    });
+    const io = deps(store.fs);
+    const flags = { cwd, languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(
+      await exec(
+        ["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"],
+        io,
+        cwd,
+      ),
+    ).toBe(0);
+    const firstA = store.files[join(cwd, "sql/sqlite/migrations/0001_a_initial_up.sql")];
+    expect(firstA).toMatch(/CREATE TABLE/i);
+    store.files[join(input, "a.yaml")] = a.replace("size: 128", "size: 512");
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: ["a"] }, flags, io, now);
+    expect(io.logs).toContain(join(input, "versions", "a", "version-20261016T083400Z-002", "diff.yaml"));
+    expect(
+      await exec(
+        ["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"],
+        io,
+        cwd,
+      ),
+    ).toBe(0);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0001_a_initial_up.sql")]).toBe(firstA);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0003_a_0002_up.sql")]).toMatch(/512/);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
   });
 });
