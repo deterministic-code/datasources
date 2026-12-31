@@ -240,15 +240,32 @@ mod tests {
             vec![CreateIndexStatement::new("ix_users_age", "users", &["age"], false)],
             vec![],
         ));
+        assert!(rebuilt.contains("PRAGMA defer_foreign_keys = ON"));
         assert!(rebuilt.contains("CREATE TABLE \"users__new\""));
         assert!(rebuilt.contains(
             "INSERT INTO \"users__new\" (\"id\", \"age\") SELECT \"id\", CAST(\"age\" AS INTEGER) FROM \"users\""
         ));
+        assert!(rebuilt.contains(
+            "INSERT INTO \"users\" (\"id\", \"age\") SELECT \"id\", \"age\" FROM \"users__new\""
+        ));
+        assert!(!rebuilt.contains("RENAME TO"));
+        let defer_at = rebuilt.find("PRAGMA defer_foreign_keys = ON").unwrap();
         let create_at = rebuilt.find("CREATE TABLE \"users__new\"").unwrap();
-        let drop_at = rebuilt.find("DROP TABLE IF EXISTS \"users\"").unwrap();
-        let rename_at = rebuilt.find("ALTER TABLE \"users__new\" RENAME TO \"users\"").unwrap();
+        let drop_at = rebuilt
+            .find("DROP TABLE IF EXISTS \"users\"\nGO\nCREATE TABLE \"users\" (")
+            .unwrap();
+        let copy_back_at = rebuilt
+            .find("INSERT INTO \"users\" (\"id\", \"age\") SELECT \"id\", \"age\" FROM \"users__new\"")
+            .unwrap();
+        let drop_tmp_at = rebuilt.find("DROP TABLE IF EXISTS \"users__new\"").unwrap();
         let index_at = rebuilt.find("CREATE INDEX \"ix_users_age\" ON \"users\" (\"age\")").unwrap();
-        assert!(create_at < drop_at && drop_at < rename_at && rename_at < index_at);
+        assert!(
+            defer_at < create_at
+                && create_at < drop_at
+                && drop_at < copy_back_at
+                && copy_back_at < drop_tmp_at
+                && drop_tmp_at < index_at
+        );
         let copied = renderer().render(&RebuildTableStatement::new(
             "users",
             CreateTableStatement::new(

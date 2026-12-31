@@ -64,11 +64,16 @@ export class SqliteRebuildTableStatementRenderer {
     const from = SqliteDriver.quote(statement.table);
     const to = SqliteDriver.quote(dest);
     const tmpName = SqliteDriver.quote(tmp);
+    const drop = new SqliteDropTableStatementRenderer();
+    const create = new SqliteCreateTableStatementRenderer();
     return [
-      new SqliteCreateTableStatementRenderer().render(rebuilt),
+      "PRAGMA defer_foreign_keys = ON",
+      create.render(rebuilt),
       `INSERT INTO ${tmpName} (${names}) SELECT ${values} FROM ${from}`,
-      new SqliteDropTableStatementRenderer().render(new DropTableStatement(statement.table)),
-      `ALTER TABLE ${tmpName} RENAME TO ${to}`,
+      drop.render(new DropTableStatement(statement.table)),
+      create.render(statement.create),
+      `INSERT INTO ${to} (${names}) SELECT ${names} FROM ${tmpName}`,
+      drop.render(new DropTableStatement(tmp)),
       ...statement.recreate.map((item) => recreate(item)),
     ]
       .filter((sql) => sql !== "")

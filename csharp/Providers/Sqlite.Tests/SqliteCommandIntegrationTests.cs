@@ -424,6 +424,51 @@ public class SqliteCommandIntegrationTests
     }
 
     [Fact]
+    public async Task RebuildsAReferencedTableWithRowsWhenForeignKeysStayOn()
+    {
+        var conn = new SqliteConnection(new SqliteConnectionOptions { Filename = ":memory:" });
+        await conn.Open();
+        var command = new SqliteCommand(conn);
+        await command.Execute(Native.N("""
+            PRAGMA foreign_keys = ON
+            GO
+            CREATE TABLE "parents" ("id" INTEGER PRIMARY KEY NOT NULL, "name" VARCHAR(128) NOT NULL)
+            GO
+            CREATE TABLE "children" ("id" INTEGER PRIMARY KEY NOT NULL, "parent_id" INTEGER NOT NULL,
+              CONSTRAINT "children_parent_id_foreign_key" FOREIGN KEY ("parent_id") REFERENCES "parents" ("id"))
+            GO
+            INSERT INTO "parents" ("id", "name") VALUES (1, 'a')
+            GO
+            INSERT INTO "children" ("id", "parent_id") VALUES (1, 1)
+            """));
+        var rebuild = new RebuildTableStatement(
+            "parents",
+            new CreateTableStatement(
+                "parents",
+                [
+                    new Column("id", "INTEGER", NotNull: new NotNull()),
+                    new Column("name", "VARCHAR(512)", NotNull: new NotNull()),
+                ],
+                [new PrimaryKey("pk_parents", ["id"])]),
+            [new RebuildColumn("id", "id"), new RebuildColumn("name", "name", "VARCHAR(512)")]);
+        var sql = new StatementTextRenderer(t => new SqliteStatementRenderer(t)).Render(rebuild);
+        await command.Execute(Native.N($"BEGIN\nGO\n{sql}\nGO\nCOMMIT"));
+        await using var schema = await command.ExecuteReader(Native.N("SELECT sql FROM sqlite_master WHERE name = 'parents'"));
+        Assert.True(await schema.Next());
+        Assert.Contains("VARCHAR(512)", schema.Current!["sql"] is Value.Text text ? text.Item : "");
+        await using var children = await command.ExecuteReader(Native.N("SELECT parent_id FROM children"));
+        Assert.True(await children.Next());
+        Assert.Equal(new Value.Int(1), children.Current!["parent_id"]);
+        await command.Execute(Native.N("INSERT INTO parents (id, name) VALUES (2, 'b')"));
+        await using var leftover = await command.ExecuteReader(Native.N("SELECT name FROM sqlite_master WHERE name LIKE 'parents%'"));
+        var names = new List<string>();
+        while (await leftover.Next())
+            names.Add(leftover.Current!["name"] is Value.Text name ? name.Item : "");
+        Assert.Contains("parents", names);
+        Assert.DoesNotContain("parents__new", names);
+    }
+
+    [Fact]
     public async Task LogsAfterCommandRowsForASelect()
     {
         var ds = Datasource.Default;

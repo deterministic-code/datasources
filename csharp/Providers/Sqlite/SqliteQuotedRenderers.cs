@@ -47,12 +47,17 @@ internal sealed class SqliteRebuildTableStatementRenderer
         var from = SqliteDriver.Quote(statement.Table);
         var to = SqliteDriver.Quote(dest);
         var tmpName = SqliteDriver.Quote(tmp);
+        var drop = new SqliteDropTableStatementRenderer();
+        var create = new SqliteCreateTableStatementRenderer();
         List<string> parts =
         [
-            new SqliteCreateTableStatementRenderer().Render(rebuilt),
+            "PRAGMA defer_foreign_keys = ON",
+            create.Render(rebuilt),
             $"INSERT INTO {tmpName} ({names}) SELECT {values} FROM {from}",
-            new SqliteDropTableStatementRenderer().Render(new DropTableStatement(statement.Table)),
-            $"ALTER TABLE {tmpName} RENAME TO {to}",
+            drop.Render(new DropTableStatement(statement.Table)),
+            create.Render(statement.Create),
+            $"INSERT INTO {to} ({names}) SELECT {names} FROM {tmpName}",
+            drop.Render(new DropTableStatement(tmp)),
         ];
         parts.AddRange(statement.Recreate.Select(Recreate).Where(sql => sql != ""));
         return string.Join("\nGO\n", parts.Where(sql => sql != ""));

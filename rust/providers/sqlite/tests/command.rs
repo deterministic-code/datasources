@@ -1,8 +1,9 @@
 use datasources::{
     default, Casing, ChangeCasingMapper, Column, CreateIndexStatement, CreateTableStatement,
     CreateTriggerStatement, FlatToNestedMapper, ForeignKey, InsertStatement, MappedRow, MappedValue,
-    Mapper, Native, Parameter, RebuildColumn, RebuildTableStatement, Row, RowTypeConverter, Schema,
-    SchemaColumn, TransformMapper, TypeMap, TypeMapField, TypeMapGroup, Value,
+    Mapper, Native, NotNull, Parameter, PrimaryKey, RebuildColumn, RebuildTableStatement, Row,
+    RowTypeConverter, Schema, SchemaColumn, StatementTextRenderer, TransformMapper, TypeMap,
+    TypeMapField, TypeMapGroup, Value,
 };
 use std::collections::HashMap;
 use datasources_tests::apply_schema;
@@ -395,6 +396,97 @@ async fn rolls_back_a_rebuild_when_foreign_keys_fail() {
         reader.current().unwrap().get("parent_id"),
         Some(&Value::Int(99))
     );
+}
+
+#[tokio::test]
+async fn rebuilds_a_referenced_table_with_rows_when_foreign_keys_stay_on() {
+    let _guard = super::env_lock();
+    let ds = default().unwrap();
+    let connection = ds.create_connection().await.unwrap();
+    connection.open().await.unwrap();
+    let command = connection.create_command();
+    command
+        .execute_native(
+            &Native::new(
+                "PRAGMA foreign_keys = ON\nGO\nCREATE TABLE \"parents\" (\"id\" INTEGER PRIMARY KEY NOT NULL, \"name\" VARCHAR(128) NOT NULL)\nGO\nCREATE TABLE \"children\" (\"id\" INTEGER PRIMARY KEY NOT NULL, \"parent_id\" INTEGER NOT NULL, CONSTRAINT \"children_parent_id_foreign_key\" FOREIGN KEY (\"parent_id\") REFERENCES \"parents\" (\"id\"))\nGO\nINSERT INTO \"parents\" (\"id\", \"name\") VALUES (1, 'a')\nGO\nINSERT INTO \"children\" (\"id\", \"parent_id\") VALUES (1, 1)",
+            ),
+            None,
+        )
+        .await
+        .unwrap();
+    let rebuild = RebuildTableStatement::new(
+        "parents",
+        CreateTableStatement::new(
+            "parents",
+            &[
+                Column::new("id", "INTEGER").not_null(NotNull::new(None)),
+                Column::new("name", "VARCHAR(512)").not_null(NotNull::new(None)),
+            ],
+            &[PrimaryKey::new("pk_parents", &["id"])],
+        ),
+        vec![
+            RebuildColumn::copied("id", "id"),
+            RebuildColumn::copied("name", "name").with_cast("VARCHAR(512)"),
+        ],
+        vec![],
+        vec![],
+    );
+    let sql = StatementTextRenderer::new(
+        Some(Box::new(crate::statement_renderer::SqliteStatementRenderer)),
+        None,
+    )
+    .render(&rebuild);
+    command
+        .execute_native(
+            &Native::new(format!("BEGIN\nGO\n{sql}\nGO\nCOMMIT")),
+            None,
+        )
+        .await
+        .unwrap();
+    let schema = command
+        .execute_reader_native(
+            &Native::new("SELECT sql FROM sqlite_master WHERE name = 'parents'"),
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(schema.next().await.unwrap());
+    let sql_text = match schema.current().unwrap().get("sql") {
+        Some(Value::Text(text)) => text.clone(),
+        _ => String::new(),
+    };
+    assert!(sql_text.contains("VARCHAR(512)"));
+    let children = command
+        .execute_reader_native(&Native::new("SELECT parent_id FROM children"), None)
+        .await
+        .unwrap();
+    assert!(children.next().await.unwrap());
+    assert_eq!(
+        children.current().unwrap().get("parent_id"),
+        Some(&Value::Int(1))
+    );
+    command
+        .execute_native(
+            &Native::new("INSERT INTO parents (id, name) VALUES (2, 'b')"),
+            None,
+        )
+        .await
+        .unwrap();
+    let leftover = command
+        .execute_reader_native(
+            &Native::new("SELECT name FROM sqlite_master WHERE name LIKE 'parents%'"),
+            None,
+        )
+        .await
+        .unwrap();
+    let mut names = Vec::new();
+    while leftover.next().await.unwrap() {
+        if let Some(Value::Text(name)) = leftover.current().unwrap().get("name") {
+            names.push(name.clone());
+        }
+    }
+    assert!(names.iter().any(|name| name == "parents"));
+    assert!(!names.iter().any(|name| name == "parents__new"));
 }
 
 #[tokio::test]
