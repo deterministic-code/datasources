@@ -2,8 +2,8 @@ use crate::SqliteDriver;
 use crate::create_table_statement_renderer::SqliteCreateTableStatementRenderer;
 use crate::create_trigger_statement_renderer::SqliteCreateTriggerStatementRenderer;
 use datasources::{
-    CreateIndexStatement, CreateTableStatement, CreateTableStatementTextRenderer,
-    DropIndexStatement, DropTableStatement, DropTriggerStatement, ForeignKeyStatement, RebuildColumn,
+    CreateIndexStatement, CreateTableStatement, CreateTableStatementTextRenderer, DropIndexStatement,
+    DropTableStatement, DropTriggerStatement, ForeignKeyStatement, RebuildColumn,
     RebuildTableStatement,
 };
 
@@ -98,10 +98,13 @@ impl SqliteRebuildTableStatementRenderer {
         let to = SqliteDriver::quote(dest);
         let tmp_name = SqliteDriver::quote(&tmp);
         let mut parts = vec![
+            "PRAGMA defer_foreign_keys = ON".into(),
             SqliteCreateTableStatementRenderer.render(&rebuilt),
             format!("INSERT INTO {tmp_name} ({names}) SELECT {values} FROM {from}"),
             SqliteDropTableStatementRenderer.render(&DropTableStatement::new(statement.table())),
-            format!("ALTER TABLE {tmp_name} RENAME TO {to}"),
+            SqliteCreateTableStatementRenderer.render(statement.create()),
+            format!("INSERT INTO {to} ({names}) SELECT {names} FROM {tmp_name}"),
+            SqliteDropTableStatementRenderer.render(&DropTableStatement::new(&tmp)),
         ];
         parts.extend(statement.indexes().iter().map(|index| SqliteCreateIndexStatementRenderer.render(index)));
         parts.extend(statement.triggers().iter().map(|trigger| SqliteCreateTriggerStatementRenderer.render(trigger)));

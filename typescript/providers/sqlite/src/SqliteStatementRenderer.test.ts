@@ -202,10 +202,14 @@ END`,
         new CreateTableStatement("users", [{ name: "id", type: "INTEGER" }]),
       ),
     );
+    expect(rebuilt).toContain("PRAGMA defer_foreign_keys = ON");
     expect(rebuilt).toContain('CREATE TABLE "users__new"');
     expect(rebuilt).toContain('INSERT INTO "users__new" ("id") SELECT "id" FROM "users"');
     expect(rebuilt).toContain('DROP TABLE IF EXISTS "users"');
-    expect(rebuilt).toContain('ALTER TABLE "users__new" RENAME TO "users"');
+    expect(rebuilt).toContain('CREATE TABLE "users" (');
+    expect(rebuilt).toContain('INSERT INTO "users" ("id") SELECT "id" FROM "users__new"');
+    expect(rebuilt).toContain('DROP TABLE IF EXISTS "users__new"');
+    expect(rebuilt).not.toContain("RENAME TO");
     expect(
       renderer.render(
         new AlterTableStatement("users", {
@@ -236,18 +240,25 @@ END`,
         [new CreateIndexStatement("ix_users_age", "users", ["age"])],
       ),
     );
+    expect(rebuilt).toContain("PRAGMA defer_foreign_keys = ON");
     expect(rebuilt).toContain('CREATE TABLE "users__new"');
     expect(rebuilt).toContain(
       'INSERT INTO "users__new" ("id", "age") SELECT "id", CAST("age" AS INTEGER) FROM "users"',
     );
+    expect(rebuilt).toContain('INSERT INTO "users" ("id", "age") SELECT "id", "age" FROM "users__new"');
+    expect(rebuilt).not.toContain("RENAME TO");
+    const deferAt = rebuilt.indexOf("PRAGMA defer_foreign_keys = ON");
     const createAt = rebuilt.indexOf('CREATE TABLE "users__new"');
-    const dropAt = rebuilt.indexOf('DROP TABLE IF EXISTS "users"');
-    const renameAt = rebuilt.indexOf('ALTER TABLE "users__new" RENAME TO "users"');
+    const dropAt = rebuilt.indexOf('DROP TABLE IF EXISTS "users"\nGO\nCREATE TABLE "users" (');
+    const copyBackAt = rebuilt.indexOf('INSERT INTO "users" ("id", "age") SELECT "id", "age" FROM "users__new"');
+    const dropTmpAt = rebuilt.indexOf('DROP TABLE IF EXISTS "users__new"');
     const indexAt = rebuilt.indexOf('CREATE INDEX "ix_users_age" ON "users" ("age")');
-    expect(createAt).toBeGreaterThanOrEqual(0);
+    expect(deferAt).toBeGreaterThanOrEqual(0);
+    expect(deferAt).toBeLessThan(createAt);
     expect(createAt).toBeLessThan(dropAt);
-    expect(dropAt).toBeLessThan(renameAt);
-    expect(renameAt).toBeLessThan(indexAt);
+    expect(dropAt).toBeLessThan(copyBackAt);
+    expect(copyBackAt).toBeLessThan(dropTmpAt);
+    expect(dropTmpAt).toBeLessThan(indexAt);
     const copied = renderer.render(
       new RebuildTableStatement(
         "users",

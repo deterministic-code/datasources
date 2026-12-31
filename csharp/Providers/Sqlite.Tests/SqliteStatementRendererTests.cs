@@ -86,10 +86,14 @@ public class SqliteStatementRendererTests
             "other",
             ["id"],
             Create: new CreateTableStatement("users", [new Column("id", "INTEGER")])));
+        Assert.Contains("PRAGMA defer_foreign_keys = ON", rebuilt);
         Assert.Contains("CREATE TABLE \"users__new\"", rebuilt);
         Assert.Contains("INSERT INTO \"users__new\" (\"id\") SELECT \"id\" FROM \"users\"", rebuilt);
         Assert.Contains("DROP TABLE IF EXISTS \"users\"", rebuilt);
-        Assert.Contains("ALTER TABLE \"users__new\" RENAME TO \"users\"", rebuilt);
+        Assert.Contains("CREATE TABLE \"users\" (", rebuilt);
+        Assert.Contains("INSERT INTO \"users\" (\"id\") SELECT \"id\" FROM \"users__new\"", rebuilt);
+        Assert.Contains("DROP TABLE IF EXISTS \"users__new\"", rebuilt);
+        Assert.DoesNotContain("RENAME TO", rebuilt);
     }
 
     [Fact]
@@ -100,13 +104,18 @@ public class SqliteStatementRendererTests
             new CreateTableStatement("users", [new Column("id", "INTEGER"), new Column("age", "INTEGER")]),
             [new RebuildColumn("id", "id"), new RebuildColumn("age", "age", "INTEGER")],
             [new CreateIndexStatement("ix_users_age", "users", ["age"])]));
+        Assert.Contains("PRAGMA defer_foreign_keys = ON", rebuilt);
         Assert.Contains("CREATE TABLE \"users__new\"", rebuilt);
         Assert.Contains("INSERT INTO \"users__new\" (\"id\", \"age\") SELECT \"id\", CAST(\"age\" AS INTEGER) FROM \"users\"", rebuilt);
+        Assert.Contains("INSERT INTO \"users\" (\"id\", \"age\") SELECT \"id\", \"age\" FROM \"users__new\"", rebuilt);
+        Assert.DoesNotContain("RENAME TO", rebuilt);
+        var deferAt = rebuilt.IndexOf("PRAGMA defer_foreign_keys = ON", StringComparison.Ordinal);
         var createAt = rebuilt.IndexOf("CREATE TABLE \"users__new\"", StringComparison.Ordinal);
-        var dropAt = rebuilt.IndexOf("DROP TABLE IF EXISTS \"users\"", StringComparison.Ordinal);
-        var renameAt = rebuilt.IndexOf("ALTER TABLE \"users__new\" RENAME TO \"users\"", StringComparison.Ordinal);
+        var dropAt = rebuilt.IndexOf("DROP TABLE IF EXISTS \"users\"\nGO\nCREATE TABLE \"users\" (", StringComparison.Ordinal);
+        var copyBackAt = rebuilt.IndexOf("INSERT INTO \"users\" (\"id\", \"age\") SELECT \"id\", \"age\" FROM \"users__new\"", StringComparison.Ordinal);
+        var dropTmpAt = rebuilt.IndexOf("DROP TABLE IF EXISTS \"users__new\"", StringComparison.Ordinal);
         var indexAt = rebuilt.IndexOf("CREATE INDEX \"ix_users_age\" ON \"users\" (\"age\")", StringComparison.Ordinal);
-        Assert.True(createAt >= 0 && createAt < dropAt && dropAt < renameAt && renameAt < indexAt);
+        Assert.True(deferAt >= 0 && deferAt < createAt && createAt < dropAt && dropAt < copyBackAt && copyBackAt < dropTmpAt && dropTmpAt < indexAt);
         var copied = Renderer.Render(new RebuildTableStatement(
             "users",
             new CreateTableStatement("users", [new Column("id", "INTEGER"), new Column("note", "TEXT"), new Column("flag", "INTEGER")]),

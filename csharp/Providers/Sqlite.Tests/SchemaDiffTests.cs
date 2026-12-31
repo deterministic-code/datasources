@@ -149,6 +149,36 @@ public class SchemaDiffTests
     }
 
     [Fact]
+    public void RebuildsASqliteTableWhenAStringColumnSizeChanges()
+    {
+        var before = Snap("""
+            types:
+              - user:
+                  tags: [datasource_type]
+                  inherits: set
+                  fields:
+                    - name:
+                        type: string
+                        size: 128
+            """);
+        var after = Snap("""
+            types:
+              - user:
+                  tags: [datasource_type]
+                  inherits: set
+                  fields:
+                    - name:
+                        type: string
+                        size: 512
+            """);
+        var statements = SchemaDiff.Of("sqlite", before.Tables, before.Naming, after.Tables, after.Naming);
+        Assert.Contains(statements, statement => statement is RebuildTableStatement);
+        Assert.DoesNotContain(statements, statement => statement is AlterTableStatement);
+        var sql = statements.Select(statement => new StatementTextRenderer(t => new SqliteStatementRenderer(t)).Render(statement)).ToList();
+        Assert.Contains(sql, item => item.Contains("VARCHAR(512)") && item.Contains("users__new"));
+    }
+
+    [Fact]
     public void RebuildsASqliteTableWhenAColumnTypeChanges()
     {
         var before = Snap("""

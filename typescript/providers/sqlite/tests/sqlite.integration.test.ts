@@ -16,6 +16,8 @@ import {
   RebuildColumn,
   RebuildTableStatement,
   Native,
+  NotNull,
+  PrimaryKey,
   ReturnStatement,
   MetaDataRowTypeConverter,
   SchemaOf,
@@ -382,6 +384,47 @@ describe("command", () => {
     while (await leftover.next()) names.push(String(leftover.current?.name ?? ""));
     expect(names).toContain("children");
     expect(names).not.toContain("children__new");
+  });
+
+  it("rebuilds a referenced table with rows when foreign keys stay on", async () => {
+    const connection = SqliteConnection.from({ DATASOURCE_URL: "sqlite:///:memory:" });
+    await connection.open();
+    const command = new SqliteCommand(connection);
+    await command.executeNative(
+      new Native(
+        'PRAGMA foreign_keys = ON\nGO\nCREATE TABLE "parents" ("id" INTEGER PRIMARY KEY NOT NULL, "name" VARCHAR(128) NOT NULL)\nGO\nCREATE TABLE "children" ("id" INTEGER PRIMARY KEY NOT NULL, "parent_id" INTEGER NOT NULL, CONSTRAINT "children_parent_id_foreign_key" FOREIGN KEY ("parent_id") REFERENCES "parents" ("id"))\nGO\nINSERT INTO "parents" ("id", "name") VALUES (1, \'a\')\nGO\nINSERT INTO "children" ("id", "parent_id") VALUES (1, 1)',
+      ),
+    );
+    const rebuild = new RebuildTableStatement(
+      "parents",
+      new CreateTableStatement(
+        "parents",
+        [
+          { name: "id", type: "INTEGER", notNull: new NotNull() },
+          { name: "name", type: "VARCHAR(512)", notNull: new NotNull() },
+        ],
+        [new PrimaryKey("pk_parents", ["id"])],
+      ),
+      [new RebuildColumn("id", "id"), new RebuildColumn("name", "name", "VARCHAR(512)")],
+    );
+    const sql = new StatementTextRenderer(t => new SqliteStatementRenderer(t)).render(rebuild);
+    await command.executeNative(new Native(`BEGIN\nGO\n${sql}\nGO\nCOMMIT`));
+    await using schema = await command.executeReaderNative(
+      new Native("SELECT sql FROM sqlite_master WHERE name = 'parents'"),
+    );
+    expect(await schema.next()).toBe(true);
+    expect(String(schema.current?.sql ?? "")).toContain("VARCHAR(512)");
+    await using children = await command.executeReaderNative(new Native("SELECT parent_id FROM children"));
+    expect(await children.next()).toBe(true);
+    expect(children.current?.parent_id).toBe(1);
+    await command.executeNative(new Native("INSERT INTO parents (id, name) VALUES (2, 'b')"));
+    await using leftover = await command.executeReaderNative(
+      new Native("SELECT name FROM sqlite_master WHERE name LIKE 'parents%'"),
+    );
+    const names: string[] = [];
+    while (await leftover.next()) names.push(String(leftover.current?.name ?? ""));
+    expect(names).toContain("parents");
+    expect(names).not.toContain("parents__new");
   });
 });
 

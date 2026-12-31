@@ -116,6 +116,16 @@ describe("schemaDiff", () => {
     assert.deepEqual(sql([before], [after]), []);
   });
 
+  it("rebuilds a sqlite table when a string column size changes", () => {
+    const before = table("user", [field("id", { isId: true }), field("name", { type: "string", size: 128 })]);
+    const after = table("user", [field("id", { isId: true }), field("name", { type: "string", size: 512 })]);
+    const statements = schemaDiff("sqlite", snap([before]), snap([after]));
+    assert.equal(statements.some((item) => item.constructor.name === "RebuildTableStatement"), true);
+    assert.equal(statements.some((item) => item.constructor.name === "AlterTableStatement"), false);
+    const sql = statements.map((statement) => renderSql("sqlite", statement));
+    assert.equal(sql.some((item) => item.includes("VARCHAR(512)") && item.includes("users__new")), true);
+  });
+
   it("rebuilds a sqlite table when a column type changes", () => {
     const before = table("user", [field("id", { isId: true }), field("age", { type: "integer" })]);
     const after = table("user", [field("id", { isId: true }), field("age", { type: "string" })]);
