@@ -122,8 +122,11 @@ describe("schemaDiff", () => {
     const statements = schemaDiff("sqlite", snap([before]), snap([after]));
     assert.equal(statements.some((item) => item.constructor.name === "RebuildTableStatement"), true);
     assert.equal(statements.some((item) => item.constructor.name === "AlterTableStatement"), false);
-    const sql = statements.map((statement) => renderSql("sqlite", statement));
-    assert.equal(sql.some((item) => item.includes("VARCHAR(512)") && item.includes("users__new")), true);
+    const sql = statements.map((statement) => renderSql("sqlite", statement)).join("\n");
+    assert.match(sql, /VARCHAR\(512\)/);
+    assert.match(sql, /PRAGMA defer_foreign_keys = ON/);
+    assert.match(sql, /INSERT INTO "users" \([^)]+\) SELECT .+ FROM "users__new"/);
+    assert.equal(sql.includes("RENAME TO"), false);
   });
 
   it("rebuilds a sqlite table when a column type changes", () => {

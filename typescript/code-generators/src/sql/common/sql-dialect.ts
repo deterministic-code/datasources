@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   DriverLoader,
   ProviderCatalog,
@@ -30,13 +30,40 @@ export const forgetDialects = (): void => {
   loaded.clear();
 };
 
+const packageName = (dir: string): string | undefined => {
+  const pkg = join(dir, "package.json");
+  if (!existsSync(pkg)) return undefined;
+  return JSON.parse(readFileSync(pkg, "utf8")).name as string;
+};
+
+const generatorInstallRoot = (): string | undefined => {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    if (packageName(dir) === "@deterministic-code/datasources-code-generators") return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+};
+
+const tryLoad = (catalog: ProviderCatalog, root: string): IDriver | undefined => {
+  try {
+    const driver = DriverLoader.load(catalog, root);
+    return driver.statementRenderer == null ? undefined : driver;
+  } catch {
+    return undefined;
+  }
+};
+
 export const dialectDriver = (dialect: string, cwd = process.cwd()): IDriver => {
   const key = named(dialect);
   const hit = loaded.get(key);
   if (hit !== undefined) return hit;
   const catalog = ProviderCatalog.default[key];
-  const driver = DriverLoader.load(catalog, cwd);
-  if (driver.statementRenderer == null) throw new Error(`"${dialect}" is not a SQL dialect.`);
+  const installed = generatorInstallRoot();
+  const driver =
+    (installed === undefined ? undefined : tryLoad(catalog, installed)) ?? tryLoad(catalog, cwd);
+  if (driver === undefined) throw new ProviderNotInstalledError(key);
   loaded.set(key, driver);
   return driver;
 };

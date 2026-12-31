@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ProviderNotInstalledError } from "@deterministic-code/datasources";
+import { CreateTableStatement, RebuildColumn, RebuildTableStatement } from "@deterministic-code/datasources";
 import { memoryReader } from "@deterministic-code/generators-common/deterministic-reader";
 import { generate } from "./generate-sql.ts";
 import { dialectDriver, ensureDialect, forgetDialects } from "./common/sql-dialect.ts";
@@ -18,22 +18,20 @@ afterEach(() => {
 });
 
 describe("generate-sql", () => {
-  it("does not load sqlite from code-generators when the consumer has no package", async () => {
+  it("loads sqlite from the generator install when the consumer has no package", async () => {
     const root = mkdtempSync(join(tmpdir(), "generate-sql-cwd-"));
     temps.push(root);
     writeFileSync(join(root, "package.json"), "{}");
     process.chdir(root);
-    await assert.rejects(
-      () =>
-        generate(
-          {
-            reader: memoryReader({ "types.yaml": "types: []" }),
-            settings: {},
-          },
-          ["sqlite"],
-        ),
-      ProviderNotInstalledError,
-    );
+    await expect(
+      generate(
+        {
+          reader: memoryReader({ "types.yaml": "types: []" }),
+          settings: {},
+        },
+        ["sqlite"],
+      ),
+    ).resolves.toEqual(expect.any(Array));
   });
 
   it("loads sqlite from the consumer node_modules", async () => {
@@ -86,7 +84,15 @@ describe("generate-sql", () => {
 `,
     );
     await expect(ensureDialect("sqlite", root)).resolves.toBe("sqlite");
-    expect(dialectDriver("sqlite").statementRenderer!.render({} as never)).toBe("FAKE_SQL");
+    const sql = dialectDriver("sqlite").statementRenderer!.render(
+      new RebuildTableStatement(
+        "parents",
+        new CreateTableStatement("parents", []),
+        [new RebuildColumn("id", "id")],
+      ),
+    );
+    expect(sql).toContain("PRAGMA defer_foreign_keys = ON");
+    expect(sql).not.toBe("FAKE_SQL");
   });
 
   it("throws when the dialect is not installed", async () => {
