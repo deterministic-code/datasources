@@ -1,6 +1,6 @@
 {
   "name": "@deterministic-code/datasources-code-generators",
-  "version": "0.1.106",
+  "version": "0.1.107",
   "type": "module",
   "exports": {
     ".": "./src/generateSql.ts",
