@@ -154,10 +154,32 @@ export const snapshotMatches = (
 
 type Include = { file?: string; types?: { filter?: string } };
 
+const movedPaths = (diffs: Diff[]): Map<string, string> => {
+  const hops = new Map<string, string>();
+  for (const diff of diffs) {
+    for (const [path, envelope] of Object.entries(asMap(diff) ?? {})) {
+      const move = asMap(envelope);
+      if (move !== undefined && typeof move.moved_from === "string") hops.set(move.moved_from, path);
+    }
+  }
+  const resolved = new Map<string, string>();
+  for (const from of hops.keys()) {
+    const seen = new Set<string>();
+    let cur = from;
+    while (hops.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = hops.get(cur)!;
+    }
+    if (cur !== from) resolved.set(from, cur);
+  }
+  return resolved;
+};
+
 const expand = async (
   files: Record<string, string>,
   name: string,
   missing?: (file: string) => Promise<string | undefined>,
+  moved?: Map<string, string>,
 ): Promise<string> => {
   const text = files[name];
   const parsed = parse(text) as { includes?: Include[] } | null;
@@ -168,6 +190,8 @@ const expand = async (
   const seeds = name === "datasource_seeds.yaml" || name.endsWith("/datasource_seeds.yaml");
   const fold = seeds ? foldSeedIncludes : foldIncludes;
   const empty = seeds ? "version: 1.0.0\nseeds: []\n" : "types: []\n";
+  const load = async (path: string): Promise<string | undefined> =>
+    files[path] ?? (missing === undefined ? undefined : await missing(path));
   const { yaml } = await fold(
     stringify({ ...parsed, includes: fileIncludes }),
     async (include, ctx) => {
@@ -175,10 +199,11 @@ const expand = async (
       const file = include.file ?? "";
       if (file.length === 0) return { text: empty, key: `${root}#`, ctx: { baseDir: root } };
       const child = resolveInclude(root === "" ? name : `${posixPath(root)}/include.yaml`, file);
+      const relocated = moved?.get(child) ?? moved?.get(file);
       const included =
-        files[child] ??
-        files[file] ??
-        (missing === undefined ? undefined : ((await missing(child)) ?? (await missing(file))));
+        (await load(child)) ??
+        (await load(file)) ??
+        (relocated === undefined ? undefined : await load(relocated));
       return { text: included ?? empty, key: child, ctx: { baseDir: dirname(child) } };
     },
     { baseDir: dirname(name) },
@@ -404,12 +429,13 @@ const mergeSpec = async (
   seeds: Record<string, string> | undefined,
   originals: Record<string, string>,
   missing?: (file: string) => Promise<string | undefined>,
+  moved?: Map<string, string>,
 ): Promise<Record<string, string>> => {
   const types: unknown[] = [];
   const datasource: unknown[] = [];
   const mergeTypes = async (files: Record<string, string>, name: string): Promise<unknown[]> => {
     const raw = files[name] === undefined ? [] : typesOf(files[name]);
-    const folded = files[name] === undefined ? [] : typesOf(await expand(files, name, missing));
+    const folded = files[name] === undefined ? [] : typesOf(await expand(files, name, missing, moved));
     const byName = new Map<string, unknown>();
     for (const entry of [...folded, ...raw]) {
       if (entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
@@ -470,6 +496,7 @@ const moduleMigrationFiles = async (
   const chains = new Map<string, { seq: number; snapshot: VersionSnapshot }[]>();
   for (const module of modules) chains.set(module, []);
   const grouped = new Map<string, Diff[]>();
+  const allDiffs: Diff[] = [];
   for (const path of paths) {
     const match = path.match(moduleDiff);
     if (match === null) continue;
@@ -477,12 +504,15 @@ const moduleMigrationFiles = async (
     const text = await ctx.reader.read(path);
     if (text === "") continue;
     const diffs = grouped.get(module) ?? [];
-    diffs.push(parseDiff(text, path));
+    const parsed = parseDiff(text, path);
+    diffs.push(parsed);
+    allDiffs.push(parsed);
     grouped.set(module, diffs);
     const list = chains.get(module) ?? [];
     list.push({ seq: Number(match[3]), snapshot: combineVersionDiffs(diffs) });
     chains.set(module, list);
   }
+  const moved = movedPaths(allDiffs);
 
   for (const module of modules) {
     const last = chains.get(module)?.at(-1)?.snapshot;
@@ -530,6 +560,7 @@ const moduleMigrationFiles = async (
         undefined,
         originals,
         missing,
+        moved,
       ),
       ctx.settings,
     );
@@ -539,12 +570,12 @@ const moduleMigrationFiles = async (
       const owned = typeNames(currentFiles["types.yaml"]);
       const depParts = deps.map((dep) => partOf(dep, finals.get(dep) ?? {}));
       const compiled = await compileFiles(
-        await mergeSpec([...depParts, partOf(module, currentFiles)], currentFiles, originals, missing),
+        await mergeSpec([...depParts, partOf(module, currentFiles)], currentFiles, originals, missing, moved),
         ctx.settings,
       );
       const current = { ...compiled, seeds: new Map([...compiled.seeds].filter(([name]) => owned.has(name))) };
       const previousBase = first
-        ? await compileFiles(await mergeSpec(depParts, undefined, originals, missing), ctx.settings)
+        ? await compileFiles(await mergeSpec(depParts, undefined, originals, missing, moved), ctx.settings)
         : previousCompiled;
       const previous = { ...previousBase, seeds: new Map([...previousBase.seeds].filter(([name]) => owned.has(name))) };
       const up = [

@@ -197,4 +197,72 @@ types: []
     );
     expect(bodies(folder.files)).toEqual(bodies(flat.files));
   });
+
+  it("replays an old flat include after the target file moved_from into a folder", async () => {
+    const endpoints = `version: 1.0.0
+types:
+  - endpoint:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const quotas = (caption: boolean): string => `version: 1.0.0
+includes:
+  - file: endpoints.yaml
+types:
+  - quota:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - endpoint_id:
+            references: endpoint.id
+        - name:
+            type: string
+${
+  caption
+    ? `        - caption:
+            type: string
+            is_nullable: true
+`
+    : ""
+}`;
+    const quotasDiffs = [
+      "versions/endpoints/version-20261016T083400Z-001/diff.yaml",
+      "versions/quotas/version-20261016T083400Z-001/diff.yaml",
+      "versions/endpoints/version-20261016T083400Z-002/diff.yaml",
+      "versions/quotas/version-20261016T083400Z-003/diff.yaml",
+    ];
+    const result = await run(
+      {
+        "endpoints/types.yaml": endpoints,
+        "quotas.yaml": quotas(true),
+        "types.yaml": `version: 1.0.0
+includes:
+  - file: endpoints/types.yaml
+  - file: quotas.yaml
+types: []
+`,
+        "datasource.yaml": datasourceYaml,
+        [quotasDiffs[0]!]: addedYaml("endpoints.yaml", endpoints),
+        [quotasDiffs[1]!]: addedYaml("quotas.yaml", quotas(false)),
+        [quotasDiffs[2]!]: stringify({ "endpoints/types.yaml": { moved_from: "endpoints.yaml" } }),
+        [quotasDiffs[3]!]: addedYaml("quotas.yaml", quotas(true)),
+      },
+      {
+        "version.layout": "modules",
+        "version.modules": "endpoints,quotas",
+        "version.files.endpoints": "endpoints/types.yaml",
+        "version.files.quotas": "quotas.yaml",
+        "version.depends.quotas": "endpoints",
+        "version.diffs": quotasDiffs.join("\n"),
+      },
+    );
+    const third = result.files.find((file) => /quotas_0003_up\.sql$/.test(file.path));
+    expect(third?.content).toMatch(/ADD COLUMN/i);
+    expect(third?.content).toMatch(/caption/i);
+  });
 });
