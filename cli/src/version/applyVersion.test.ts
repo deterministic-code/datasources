@@ -428,4 +428,90 @@ types:
     await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
     expect(io.logs).toEqual(["unchanged"]);
   });
+
+  it("records a folder move that rewrites includes as moved_from plus the include delta", async () => {
+    const root = join("app", "deterministic");
+    const identity = `includes:
+  - file: base.yaml
+types:
+  - user:
+      fields: []
+`;
+    const identityFolder = `includes:
+  - file: ../base.yaml
+types:
+  - user:
+      fields: []
+`;
+    const services = "services:\n  - users: {}\n";
+    const { files, fs } = tree({
+      [join(root, "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+      [join(root, "base.yaml")]: "types:\n  - base:\n      fields: []\n",
+      [join(root, "identity.yaml")]: identity,
+      [join(root, "identity_services.yaml")]: services,
+    });
+    const io = deps(fs);
+    const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    delete files[join(root, "identity.yaml")];
+    delete files[join(root, "identity_services.yaml")];
+    files[join(root, "identity", "types.yaml")] = identityFolder;
+    files[join(root, "identity", "services.yaml")] = services;
+    files[join(root, "types.yaml")] = "includes:\n  - file: identity/types.yaml\ntypes: []\n";
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    const identityDiff = files[io.logs.find((line) => line.includes("versions/identity/"))!];
+    expect(identityDiff).toMatch(/moved_from: identity.yaml/);
+    expect(identityDiff).toMatch(/moved_from: identity_services.yaml/);
+    expect(identityDiff).toMatch(/file: \.\.\/base\.yaml/);
+    expect(identityDiff).not.toMatch(/removed: true/);
+    expect(identityDiff).not.toMatch(/added: true/);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+  });
+
+  it("records a move when only include paths changed and names are not a module role pair", async () => {
+    const root = join("app", "deterministic");
+    const extra = `includes:
+  - file: a.yaml
+types:
+  - extra:
+      fields: []
+`;
+    const renamed = `includes:
+  - file: b.yaml
+types:
+  - extra:
+      fields: []
+`;
+    const { files, fs } = tree({
+      [join(root, "types.yaml")]: "includes:\n  - file: identity.yaml\n  - file: extra.yaml\ntypes: []\n",
+      [join(root, "identity.yaml")]: "types:\n  - user:\n      fields: []\n",
+      [join(root, "extra.yaml")]: extra,
+      [join(root, "settings.yaml")]: `settings:
+  modules:
+    identity:
+      files: [identity.yaml, extra.yaml]
+`,
+    });
+    const io = deps(fs);
+    const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: ["identity"] }, flags, io, now);
+    delete files[join(root, "extra.yaml")];
+    files[join(root, "renamed.yaml")] = renamed;
+    files[join(root, "types.yaml")] = "includes:\n  - file: identity.yaml\n  - file: renamed.yaml\ntypes: []\n";
+    files[join(root, "settings.yaml")] = `settings:
+  modules:
+    identity:
+      files: [identity.yaml, renamed.yaml]
+`;
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: ["identity"] }, flags, io, now);
+    const identityDiff = files[io.logs.find((line) => line.includes("versions/identity/"))!];
+    expect(identityDiff).toMatch(/moved_from: extra.yaml/);
+    expect(identityDiff).toMatch(/file: b\.yaml/);
+  });
 });

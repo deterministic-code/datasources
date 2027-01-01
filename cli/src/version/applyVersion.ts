@@ -52,12 +52,18 @@ const snapshot = async (
   }
   const gone = Object.keys(before).filter((path) => !current.includes(path) && path !== "ignore.yaml");
   const born = current.filter((path) => before[path] === undefined);
+  const withoutIncludes = (value: Json): Json => {
+    const { includes: _includes, ...rest } = value as { [key: string]: Json };
+    return rest;
+  };
+  const sameIgnoringIncludes = (left: Json, right: Json): boolean =>
+    isDeepStrictEqual(withoutIncludes(left), withoutIncludes(right));
   const movedFrom = new Map<string, string>();
   for (const path of gone) {
     const role = mappedName(module, path);
-    const match = born.find(
-      (next) => !movedFrom.has(next) && mappedName(module, next) === role && isDeepStrictEqual(before[path], live[next]),
-    );
+    const match =
+      born.find((next) => !movedFrom.has(next) && mappedName(module, next) === role) ??
+      born.find((next) => !movedFrom.has(next) && sameIgnoringIncludes(before[path]!, live[next]!));
     if (match !== undefined) movedFrom.set(match, path);
   }
   const moved = new Set(movedFrom.values());

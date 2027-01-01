@@ -200,10 +200,12 @@ const expand = async (
       if (file.length === 0) return { text: empty, key: `${root}#`, ctx: { baseDir: root } };
       const child = resolveInclude(root === "" ? name : `${posixPath(root)}/include.yaml`, file);
       const relocated = moved?.get(child) ?? moved?.get(file);
+      const folder = folderLayout(child) ?? folderLayout(file);
       const included =
         (await load(child)) ??
         (await load(file)) ??
-        (relocated === undefined ? undefined : await load(relocated));
+        (relocated === undefined ? undefined : await load(relocated)) ??
+        (folder === undefined ? undefined : await load(folder));
       return { text: included ?? empty, key: child, ctx: { baseDir: dirname(child) } };
     },
     { baseDir: dirname(name) },
@@ -405,10 +407,35 @@ export const mappedName = (module: string, file: string): string => {
   if (path === `${module}.yaml` || path === `${module}/types.yaml`) return "types.yaml";
   if (path === `${module}_datasource.yaml` || path === `${module}/datasource.yaml`) return "datasource.yaml";
   if (path === `${module}_datasource_seeds.yaml` || path === `${module}/datasource_seeds.yaml`) return "datasource_seeds.yaml";
+  if (path === `${module}_services.yaml` || path === `${module}/services.yaml`) return "services.yaml";
+  if (path === `${module}_routes.yaml` || path === `${module}/routes.yaml`) return "routes.yaml";
   const flatEngine = path.match(new RegExp(`^${module}_(datasource\\.[a-z0-9]+\\.yaml)$`));
   if (flatEngine?.[1] !== undefined) return flatEngine[1];
   const folderEngine = path.match(new RegExp(`^${module}/(datasource\\.[a-z0-9]+\\.yaml)$`));
   return folderEngine?.[1] ?? path;
+};
+
+const rootYaml = new Set([
+  "types.yaml",
+  "datasource.yaml",
+  "datasource_seeds.yaml",
+  "services.yaml",
+  "settings.yaml",
+  "routes.yaml",
+  "ignore.yaml",
+]);
+
+export const folderLayout = (file: string): string | undefined => {
+  const path = posixPath(file);
+  if (path.includes("/")) return undefined;
+  const engine = path.match(/^([^/]+)_(datasource\.[a-z0-9]+\.yaml)$/);
+  if (engine !== null) return `${engine[1]}/${engine[2]}`;
+  if (path.endsWith("_datasource.yaml")) return `${path.slice(0, -"_datasource.yaml".length)}/datasource.yaml`;
+  if (path.endsWith("_datasource_seeds.yaml")) return `${path.slice(0, -"_datasource_seeds.yaml".length)}/datasource_seeds.yaml`;
+  if (path.endsWith("_services.yaml")) return `${path.slice(0, -"_services.yaml".length)}/services.yaml`;
+  if (path.endsWith("_routes.yaml")) return `${path.slice(0, -"_routes.yaml".length)}/routes.yaml`;
+  if (path.endsWith(".yaml") && !rootYaml.has(path)) return `${path.slice(0, -".yaml".length)}/types.yaml`;
+  return undefined;
 };
 
 const snapshotFiles = (snapshot: VersionSnapshot, module: string, files: string[]): Record<string, string> => {

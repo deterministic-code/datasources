@@ -4676,4 +4676,122 @@ types: []
     expect(Object.keys(store.files).some((path) => path.includes("versions/other/"))).toBe(true);
     expect(Object.keys(store.files).some((path) => path.includes("versions/cms/"))).toBe(true);
   });
+
+  it("versions a folder move that rewrites includes then emits the next column migration", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const base = `version: 1.0.0
+types:
+  - base:
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const endpoints = `version: 1.0.0
+includes:
+  - file: base.yaml
+types:
+  - endpoint:
+      tags: [datasource_type]
+      inherits: base
+      fields:
+        - name:
+            type: string
+`;
+    const endpointsFolder = `version: 1.0.0
+includes:
+  - file: ../base.yaml
+types:
+  - endpoint:
+      tags: [datasource_type]
+      inherits: base
+      fields:
+        - name:
+            type: string
+`;
+    const services = "services:\n  - endpoints: {}\n";
+    const quotas = (include: string, caption: boolean): string => `version: 1.0.0
+includes:
+  - file: ${include}
+types:
+  - quota:
+      tags: [datasource_type]
+      inherits: base
+      fields:
+        - endpoint_id:
+            references: endpoint.id
+        - label:
+            type: string
+${
+  caption
+    ? `        - caption:
+            type: string
+            is_nullable: true
+`
+    : ""
+}`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: `version: 1.0.0
+includes:
+  - file: endpoints.yaml
+  - file: quotas.yaml
+types: []
+`,
+      [join(input, "base.yaml")]: base,
+      [join(input, "endpoints.yaml")]: endpoints,
+      [join(input, "endpoints_services.yaml")]: services,
+      [join(input, "quotas.yaml")]: quotas("endpoints.yaml", false),
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "datasource.sqlite.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+    });
+    const io = deps(store.fs);
+    const flags = { cwd, languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(
+      await exec(
+        ["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"],
+        io,
+        cwd,
+      ),
+    ).toBe(0);
+    delete store.files[join(input, "endpoints.yaml")];
+    delete store.files[join(input, "endpoints_services.yaml")];
+    store.files[join(input, "endpoints", "types.yaml")] = endpointsFolder;
+    store.files[join(input, "endpoints", "services.yaml")] = services;
+    store.files[join(input, "types.yaml")] = `version: 1.0.0
+includes:
+  - file: endpoints/types.yaml
+  - file: quotas.yaml
+types: []
+`;
+    store.files[join(input, "quotas.yaml")] = quotas("endpoints/types.yaml", false);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    const moveDiff = store.files[io.logs.find((line) => line.includes("versions/endpoints/"))!];
+    expect(moveDiff).toMatch(/moved_from: endpoints.yaml/);
+    expect(moveDiff).toMatch(/moved_from: endpoints_services.yaml/);
+    store.files[join(input, "quotas.yaml")] = quotas("endpoints/types.yaml", true);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: ["quotas"] }, flags, io, now);
+    expect(
+      await exec(
+        ["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"],
+        io,
+        cwd,
+      ),
+    ).toBe(0);
+    const third = Object.keys(store.files).find((path) => /quotas_0003_up\.sql$/.test(path));
+    expect(store.files[third!]).toMatch(/ADD COLUMN/i);
+    expect(store.files[third!]).toMatch(/caption/i);
+  });
 });

@@ -265,4 +265,75 @@ types: []
     expect(third?.content).toMatch(/ADD COLUMN/i);
     expect(third?.content).toMatch(/caption/i);
   });
+
+  it("resolves a removed flat include to the folder types.yaml when moved_from is missing", async () => {
+    const endpoints = `version: 1.0.0
+types:
+  - endpoint:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const quotas = (caption: boolean): string => `version: 1.0.0
+includes:
+  - file: endpoints.yaml
+types:
+  - quota:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - endpoint_id:
+            references: endpoint.id
+        - name:
+            type: string
+${
+  caption
+    ? `        - caption:
+            type: string
+            is_nullable: true
+`
+    : ""
+}`;
+    const paths = [
+      "versions/endpoints/version-20261016T083400Z-001/diff.yaml",
+      "versions/quotas/version-20261016T083400Z-001/diff.yaml",
+      "versions/endpoints/version-20261016T083400Z-002/diff.yaml",
+      "versions/quotas/version-20261016T083400Z-003/diff.yaml",
+    ];
+    const result = await run(
+      {
+        "endpoints/types.yaml": endpoints,
+        "quotas.yaml": quotas(true),
+        "types.yaml": `version: 1.0.0
+includes:
+  - file: endpoints/types.yaml
+  - file: quotas.yaml
+types: []
+`,
+        "datasource.yaml": datasourceYaml,
+        [paths[0]!]: addedYaml("endpoints.yaml", endpoints),
+        [paths[1]!]: addedYaml("quotas.yaml", quotas(false)),
+        [paths[2]!]: stringify({
+          "endpoints.yaml": { removed: true },
+          "endpoints/types.yaml": { added: true, content: parse(endpoints) },
+        }),
+        [paths[3]!]: addedYaml("quotas.yaml", quotas(true)),
+      },
+      {
+        "version.layout": "modules",
+        "version.modules": "endpoints,quotas",
+        "version.files.endpoints": "endpoints/types.yaml",
+        "version.files.quotas": "quotas.yaml",
+        "version.depends.quotas": "endpoints",
+        "version.diffs": paths.join("\n"),
+      },
+    );
+    const third = result.files.find((file) => /quotas_0003_up\.sql$/.test(file.path));
+    expect(third?.content).toMatch(/ADD COLUMN/i);
+    expect(third?.content).toMatch(/caption/i);
+  });
 });
