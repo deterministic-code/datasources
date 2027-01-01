@@ -374,4 +374,58 @@ types:
     expect(io.logs).toContain("ignore.yaml differs from the frozen version diffs (identity)");
     expect(io.logs).not.toContain("unchanged");
   });
+
+  it("prints unchanged for a module-folder layout, including a second run", async () => {
+    const root = join("app", "deterministic");
+    const { fs } = tree({
+      [join(root, "types.yaml")]: "includes:\n  - file: identity/types.yaml\ntypes: []\n",
+      [join(root, "identity", "types.yaml")]: "types:\n  - user:\n      fields: []\n",
+      [join(root, "identity", "services.yaml")]: "services: []\n",
+      [join(root, "identity", "datasource.yaml")]: "types: []\n",
+    });
+    const io = deps(fs);
+    const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+  });
+
+  it("records a flat-to-folder move and leaves the other module unchanged", async () => {
+    const root = join("app", "deterministic");
+    const identity = "types:\n  - user:\n      fields: []\n";
+    const applications = "types:\n  - application:\n      fields: []\n";
+    const { files, fs } = tree({
+      [join(root, "types.yaml")]: "includes:\n  - file: identity.yaml\n  - file: applications.yaml\ntypes: []\n",
+      [join(root, "identity.yaml")]: identity,
+      [join(root, "identity_datasource.yaml")]: "types: []\n",
+      [join(root, "applications.yaml")]: applications,
+    });
+    const io = deps(fs);
+    const flags = { cwd: "app", languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    delete files[join(root, "identity.yaml")];
+    delete files[join(root, "identity_datasource.yaml")];
+    files[join(root, "identity", "types.yaml")] = identity;
+    files[join(root, "identity", "datasource.yaml")] = "types: []\n";
+    files[join(root, "types.yaml")] = "includes:\n  - file: identity/types.yaml\n  - file: applications.yaml\ntypes: []\n";
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    const identityDiff = io.logs.find((line) => line.includes("versions/identity/"));
+    expect(identityDiff).toBeDefined();
+    expect(files[identityDiff!]).toMatch(/moved_from: identity.yaml/);
+    expect(files[identityDiff!]).toMatch(/moved_from: identity_datasource.yaml/);
+    expect(files[identityDiff!]).not.toMatch(/removed: true/);
+    expect(files[identityDiff!]).not.toMatch(/added: true/);
+    expect(io.logs.some((line) => line.includes("versions/applications/"))).toBe(false);
+    expect(io.logs.some((line) => line.includes("differs from the frozen"))).toBe(false);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+  });
 });

@@ -1,6 +1,12 @@
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { snapshotMatches } from "@deterministic-code/datasources-code-generators/sql/common/version-migrations";
-import { VersionSnapshot } from "@deterministic-code/deterministic-generators-common/parser";
+import { isDeepStrictEqual } from "node:util";
+import {
+  combineVersionDiffs,
+  isDatasourceYaml,
+  mappedName,
+  skipVersionCheck,
+  snapshotMatches,
+} from "@deterministic-code/datasources-code-generators/sql/common/version-migrations";
 import { defaultDatasourceYaml } from "../generate/defaultDatasourceYaml.ts";
 import type { Flags, VersionCommand } from "../parse.ts";
 import type { Deps } from "../io.ts";
@@ -12,8 +18,7 @@ const versionDir = /^version-\d{8}T\d{6}Z-(\d{3})$/;
 
 const at = (root: string, path: string): string => (isAbsolute(path) ? path : join(root, path));
 
-const skipCheck = (name: string): boolean =>
-  name === "settings.yaml" || name === "services.yaml" || name === "routes.yaml" || name.endsWith("_services.yaml");
+const skipCheck = skipVersionCheck;
 
 const diffsOf = async (deps: Deps, dir: string, versions: string[]): Promise<Json[]> =>
   (
@@ -32,26 +37,38 @@ const snapshot = async (
   dir: string,
   files: string[],
   versions: string[],
+  module = "root",
 ): Promise<string> => {
-  const before = VersionSnapshot.combine(await diffsOf(deps, dir, versions)).documents as { [path: string]: Json };
+  const before = combineVersionDiffs(await diffsOf(deps, dir, versions)).documents as { [path: string]: Json };
   const current: string[] = [];
+  const live: { [path: string]: Json } = {};
   for (const path of files) {
     try {
-      await deps.fs.readFile(join(dir, path));
+      live[path] = parseYaml(await deps.fs.readFile(join(dir, path)));
       current.push(path);
     } catch {
       /* missing live file is a removal */
     }
   }
-  const paths = [...new Set([...Object.keys(before), ...current])].filter((path) => path !== "ignore.yaml");
+  const gone = Object.keys(before).filter((path) => !current.includes(path) && path !== "ignore.yaml");
+  const born = current.filter((path) => before[path] === undefined);
+  const movedFrom = new Map<string, string>();
+  for (const path of gone) {
+    const role = mappedName(module, path);
+    const match = born.find(
+      (next) => !movedFrom.has(next) && mappedName(module, next) === role && isDeepStrictEqual(before[path], live[next]),
+    );
+    if (match !== undefined) movedFrom.set(match, path);
+  }
+  const moved = new Set(movedFrom.values());
+  const paths = [...new Set([...Object.keys(before), ...current])].filter((path) => path !== "ignore.yaml" && !moved.has(path));
   return render(
-    await Promise.all(
-      paths.map(async (path) => ({
-        path,
-        before: before[path],
-        after: current.includes(path) ? parseYaml(await deps.fs.readFile(join(dir, path))) : undefined,
-      })),
-    ),
+    paths.map((path) => ({
+      path,
+      before: movedFrom.has(path) ? before[movedFrom.get(path)!] : before[path],
+      after: current.includes(path) ? live[path] : undefined,
+      ...(movedFrom.has(path) ? { movedFrom: movedFrom.get(path)! } : {}),
+    })),
   );
 };
 
@@ -132,7 +149,7 @@ const leftoverOf = async (
   module: ModuleSpec,
   versions: string[],
 ): Promise<string[]> => {
-  const last = VersionSnapshot.combine(
+  const last = combineVersionDiffs(
     await diffsOf(
       deps,
       root,
@@ -146,7 +163,7 @@ const leftoverOf = async (
         last,
         file,
         await liveYaml(deps, root, file),
-        file === "datasource.yaml" ? defaultDatasourceYaml : undefined,
+        isDatasourceYaml(file) ? defaultDatasourceYaml : undefined,
       )
     ) {
       continue;
@@ -175,7 +192,7 @@ const applyModules = async (
   for (const module of selected) {
     const dir = join(root, "versions", module.name);
     let versions = listedVersions(await deps.fs.readdir(dir).catch(() => [] as string[]));
-    const before = VersionSnapshot.combine(
+    const before = combineVersionDiffs(
       await diffsOf(
         deps,
         root,
@@ -187,6 +204,7 @@ const applyModules = async (
       root,
       [...new Set([...module.files, ...Object.keys(before)])],
       versions.map((name) => join("versions", module.name, name)),
+      module.name,
     );
     if (yaml === "") {
       if (flags.dryRun) deps.log(`${module.name}: unchanged`);

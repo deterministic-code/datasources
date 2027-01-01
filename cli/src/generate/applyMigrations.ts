@@ -90,6 +90,10 @@ export const applyMigrations = async (
   const ignore = await ignoreListOf(loadedReader, spec);
   const reader = withoutIgnored(loadedReader, ignore.datasource, "datasource");
   const dialects = sqlDialectsFromEnv(await destEnv(deps.fs, flags.cwd));
+  if (dialects.length === 0) {
+    deps.log("no SQL dialect configured; skipped migrations");
+    return;
+  }
   const migrationsRoot = at(flags.cwd, command.migrationsRoot);
   const existing = Object.fromEntries(
     await Promise.all(

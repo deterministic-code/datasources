@@ -41,10 +41,31 @@ const readOptional = async (fs: Fs, path: string): Promise<string | undefined> =
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
+export const posixPath = (path: string): string => path.replaceAll("\\", "/");
+
+export const resolveInclude = (fromFile: string, include: string): string => {
+  const spec = posixPath(include);
+  if (spec.startsWith("/")) return spec.replace(/^\/+/, "");
+  const from = posixPath(fromFile);
+  const base = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
+  const joined = base === "" ? spec : `${base}/${spec}`;
+  const parts: string[] = [];
+  for (const part of joined.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      parts.pop();
+      continue;
+    }
+    parts.push(part);
+  }
+  return parts.join("/");
+};
+
 export const stemOf = (file: string): string => {
-  const name = basename(file).replace(/\.yaml$/, "");
+  const path = posixPath(file);
+  const name = basename(path).replace(/\.yaml$/, "");
   if (name !== "types") return name;
-  const parent = basename(dirname(file));
+  const parent = basename(dirname(path));
   return parent === "" || parent === "." ? "types" : parent;
 };
 
@@ -61,12 +82,21 @@ const siblingNames = (stem: string, listed: string[]): string[] => {
 const rootFiles = (listed: string[]): string[] =>
   listed.filter((name) => (rootNames as readonly string[]).includes(name) || engineFile.test(name)).sort();
 
+const folderYaml = (stem: string, listed: string[]): string[] =>
+  listed.filter((name) => name.endsWith(".yaml") && name !== "ignore.yaml").map((name) => `${stem}/${name}`).sort();
+
 export const includeFiles = (text: string | undefined): string[] => {
   if (text === undefined) return [];
   const doc = asRecord(parse(text)) as TypesDoc | undefined;
   const includes = Array.isArray(doc?.includes) ? doc.includes : [];
-  return includes.flatMap((entry) => (typeof entry.file === "string" && entry.file.length > 0 ? [entry.file] : []));
+  return includes.flatMap((entry) => {
+    const rec = asRecord(entry);
+    return rec !== undefined && typeof rec.file === "string" && rec.file.length > 0 ? [rec.file] : [];
+  });
 };
+
+export const resolvedIncludes = (fromFile: string, text: string | undefined): string[] =>
+  includeFiles(text).map((file) => resolveInclude(fromFile, file));
 
 const overrideOf = (text: string | undefined): Record<string, { depends_on?: unknown; files?: unknown }> => {
   if (text === undefined) return {};
@@ -108,9 +138,12 @@ const typeEntriesDeep = async (fs: Fs, dir: string, file: string, seen: Set<stri
   seen.add(file);
   const text = await readOptional(fs, join(dir, file));
   const nested: ReturnType<typeof typeEntries> = [];
-  for (const include of includeFiles(text)) nested.push(...(await typeEntriesDeep(fs, dir, include, seen)));
+  for (const include of resolvedIncludes(file, text)) nested.push(...(await typeEntriesDeep(fs, dir, include, seen)));
   return [...nested, ...typeEntries(text)];
 };
+
+const yamlIn = async (fs: Fs, dir: string, stem: string): Promise<string[]> =>
+  folderYaml(stem, await fs.readdir(join(dir, stem)).catch(() => [] as string[]));
 
 export const discoverModules = async (fs: Fs, dir: string): Promise<ModuleSpec[]> => {
   const listed = await fs.readdir(dir).catch(() => [] as string[]);
@@ -118,28 +151,45 @@ export const discoverModules = async (fs: Fs, dir: string): Promise<ModuleSpec[]
   const typesText = await readOptional(fs, join(dir, "types.yaml"));
   const settingsText = await readOptional(fs, join(dir, "settings.yaml"));
   const overrides = overrideOf(settingsText);
-  const included = includeFiles(typesText).map((file) => ({ file, stem: stemOf(file) }));
+  const included = resolvedIncludes("types.yaml", typesText).map((file) => ({ file, stem: stemOf(file) }));
   const names = [...new Set(["root", ...included.map((item) => item.stem), ...Object.keys(overrides)])];
+  const folders = new Map<string, string[]>();
+  for (const name of names) {
+    if (name === "root" || !listed.includes(name)) continue;
+    folders.set(name, await yamlIn(fs, dir, name));
+  }
+  const nestedIn = new Map<string, string[]>();
+  for (const [name, files] of folders) {
+    const nested: string[] = [];
+    for (const file of files) {
+      const text = await readOptional(fs, join(dir, file));
+      nested.push(...resolvedIncludes(file, text).filter((include) => include.startsWith(`${name}/`)));
+    }
+    nestedIn.set(name, nested);
+  }
+  const known = new Set([...yaml, ...listed, ...[...folders.values()].flat()]);
   const filesOf = (name: string): string[] => {
-    const extra = stringList(overrides[name]?.files);
-    if (extra.length > 0) return extra.filter((file) => yaml.includes(file) || listed.includes(file)).sort();
+    const extra = stringList(overrides[name]?.files).map((file) => posixPath(file));
+    if (extra.length > 0) return extra.filter((file) => known.has(file)).sort();
     if (name === "root") {
-      const owned = new Set(included.map((item) => basename(item.file)));
+      const owned = new Set(included.map((item) => item.file));
       return rootFiles(yaml).filter((file) => !owned.has(file));
     }
-    const fromInclude = included.filter((item) => item.stem === name).map((item) => basename(item.file));
-    return [...new Set([...fromInclude, ...siblingNames(name, yaml)])].sort();
+    const fromInclude = included.filter((item) => item.stem === name).map((item) => item.file);
+    return [...new Set([...fromInclude, ...(folders.get(name) ?? []), ...(nestedIn.get(name) ?? []), ...siblingNames(name, yaml)])].sort();
+  };
+  const typesFileOf = (name: string): string | undefined => {
+    if (name === "root") return "types.yaml";
+    return filesOf(name).find((file) => file === `${name}.yaml` || file === `${name}/types.yaml` || stemOf(file) === name);
   };
   const typesOf = async (name: string): Promise<string | undefined> => {
-    const files = filesOf(name);
-    const typesFile = name === "root" ? "types.yaml" : files.find((file) => file === `${name}.yaml` || stemOf(file) === name);
+    const typesFile = typesFileOf(name);
     return typesFile === undefined ? undefined : readOptional(fs, join(dir, typesFile));
   };
   const owners = new Map<string, string>();
   const parsed = new Map<string, { name: string; refs: string[]; inherits?: string }[]>();
   for (const name of names) {
-    const files = filesOf(name);
-    const typesFile = name === "root" ? "types.yaml" : files.find((file) => file === `${name}.yaml` || stemOf(file) === name);
+    const typesFile = typesFileOf(name);
     const types =
       name === "root" || typesFile === undefined
         ? typeEntries(await typesOf(name))

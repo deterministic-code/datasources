@@ -73,16 +73,21 @@ export const isObject = (value: Json | undefined): value is JsonObject =>
   !Array.isArray(value) &&
   Object.getPrototypeOf(value) === Object.prototype;
 
-const isKeyedCollection = (value: Json): value is JsonObject[] =>
-  Array.isArray(value) &&
-  value.length > 0 &&
-  value.every(
-    (item) =>
-      item !== null &&
-      typeof item === "object" &&
-      !Array.isArray(item) &&
-      Object.keys(item).length === 1,
-  );
+const isKeyedCollection = (value: Json): value is JsonObject[] => {
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    !value.every(
+      (item) =>
+        item !== null && typeof item === "object" && !Array.isArray(item) && Object.keys(item).length === 1,
+    )
+  ) {
+    return false;
+  }
+  const keys = value.map((item) => Object.keys(item as JsonObject)[0]!);
+  if (new Set(keys).size === keys.length) return true;
+  return value.every((item) => isObject((item as JsonObject)[Object.keys(item as JsonObject)[0]!]));
+};
 
 const keyedMap = (arr: JsonObject[]): Map<string, Json> => {
   const map = new Map<string, Json>();

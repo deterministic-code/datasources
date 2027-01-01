@@ -46,6 +46,72 @@ const parseDiff = (text: string, source: string): Diff => {
   return value;
 };
 
+const posixPath = (path: string): string => path.replaceAll("\\", "/");
+
+const resolveInclude = (fromFile: string, include: string): string => {
+  const spec = posixPath(include);
+  if (spec.startsWith("/")) return spec.replace(/^\/+/, "");
+  const from = posixPath(fromFile);
+  const base = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
+  const joined = base === "" ? spec : `${base}/${spec}`;
+  const parts: string[] = [];
+  for (const part of joined.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      parts.pop();
+      continue;
+    }
+    parts.push(part);
+  }
+  return parts.join("/");
+};
+
+const asMap = (value: unknown): Record<string, unknown> | undefined =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+
+export const expandMovedDiffs = (diffs: Diff[]): Diff[] => {
+  let current = VersionSnapshot.combine([]);
+  return diffs.map((diff) => {
+    if (diff != null && asMap(diff) === undefined) throw new Error("expected a mapping");
+    const rec = asMap(diff) ?? {};
+    const expanded: Record<string, unknown> = {};
+    for (const [path, envelope] of Object.entries(rec)) {
+      const move = asMap(envelope);
+      if (move === undefined || typeof move.moved_from !== "string") {
+        expanded[path] = envelope;
+        continue;
+      }
+      const from = move.moved_from;
+      const content = own(current.documents, from) ? parse(current.yaml(from)) : null;
+      expanded[from] = { removed: true };
+      const rest = Object.fromEntries(Object.entries(move).filter(([key]) => key !== "moved_from"));
+      expanded[path] =
+        Object.keys(rest).length === 0
+          ? { added: true, content }
+          : {
+              added: true,
+              content: VersionSnapshot.combine([{ [path]: { added: true, content } }, { [path]: rest }]).documents[path],
+            };
+    }
+    current = VersionSnapshot.combine([
+      Object.fromEntries(
+        Object.entries(current.documents).map(([path, content]) => [path, { added: true, content }]),
+      ),
+      expanded as Diff,
+    ]);
+    return expanded as Diff;
+  });
+};
+
+export const combineVersionDiffs = (diffs: Diff[]): VersionSnapshot => VersionSnapshot.combine(expandMovedDiffs(diffs));
+
+export const skipVersionCheck = (name: string): boolean => {
+  const file = posixPath(name).split("/").pop() ?? name;
+  return file === "settings.yaml" || file === "services.yaml" || file === "routes.yaml" || file.endsWith("_services.yaml");
+};
+
+export const isDatasourceYaml = (name: string): boolean => (posixPath(name).split("/").pop() ?? name) === "datasource.yaml";
+
 const fold = (path: string, text: string): string =>
   VersionSnapshot.combine([{ [path]: { added: true, content: parse(text) as Diff } }]).yaml(path);
 
@@ -99,7 +165,7 @@ const expand = async (
   const includes = Array.isArray(parsed.includes) ? parsed.includes : [];
   const fileIncludes = includes.filter((entry) => typeof entry.file === "string" && entry.file.length > 0);
   if (fileIncludes.length === 0) return text;
-  const seeds = name === "datasource_seeds.yaml";
+  const seeds = name === "datasource_seeds.yaml" || name.endsWith("/datasource_seeds.yaml");
   const fold = seeds ? foldSeedIncludes : foldIncludes;
   const empty = seeds ? "version: 1.0.0\nseeds: []\n" : "types: []\n";
   const { yaml } = await fold(
@@ -108,10 +174,12 @@ const expand = async (
       const root = ctx.baseDir ?? "";
       const file = include.file ?? "";
       if (file.length === 0) return { text: empty, key: `${root}#`, ctx: { baseDir: root } };
-      const child = join(root, file);
-      const key = files[child] !== undefined ? child : (file.split("/").pop() ?? file);
-      const included = files[key] ?? (missing === undefined ? undefined : await missing(key));
-      return { text: included ?? empty, key, ctx: { baseDir: dirname(child) } };
+      const child = resolveInclude(root === "" ? name : `${posixPath(root)}/include.yaml`, file);
+      const included =
+        files[child] ??
+        files[file] ??
+        (missing === undefined ? undefined : ((await missing(child)) ?? (await missing(file))));
+      return { text: included ?? empty, key: child, ctx: { baseDir: dirname(child) } };
     },
     { baseDir: dirname(name) },
   );
@@ -306,21 +374,28 @@ const typeNames = (text: string | undefined): Set<string> =>
     ),
   );
 
-const mappedName = (module: string, file: string): string => {
-  if (module === "root") return file;
-  if (file === `${module}.yaml`) return "types.yaml";
-  if (file === `${module}_datasource.yaml`) return "datasource.yaml";
-  if (file === `${module}_datasource_seeds.yaml`) return "datasource_seeds.yaml";
-  const engine = file.match(new RegExp(`^${module}_(datasource\\.[a-z0-9]+\\.yaml)$`));
-  return engine?.[1] ?? file;
+export const mappedName = (module: string, file: string): string => {
+  const path = posixPath(file);
+  if (module === "root") return path;
+  if (path === `${module}.yaml` || path === `${module}/types.yaml`) return "types.yaml";
+  if (path === `${module}_datasource.yaml` || path === `${module}/datasource.yaml`) return "datasource.yaml";
+  if (path === `${module}_datasource_seeds.yaml` || path === `${module}/datasource_seeds.yaml`) return "datasource_seeds.yaml";
+  const flatEngine = path.match(new RegExp(`^${module}_(datasource\\.[a-z0-9]+\\.yaml)$`));
+  if (flatEngine?.[1] !== undefined) return flatEngine[1];
+  const folderEngine = path.match(new RegExp(`^${module}/(datasource\\.[a-z0-9]+\\.yaml)$`));
+  return folderEngine?.[1] ?? path;
 };
 
 const snapshotFiles = (snapshot: VersionSnapshot, module: string, files: string[]): Record<string, string> => {
   const out: Record<string, string> = {};
-  for (const file of files) {
-    if (!own(snapshot.documents, file)) continue;
-    out[mappedName(module, file)] = snapshot.yaml(file);
-  }
+  const assign = (file: string): void => {
+    if (!own(snapshot.documents, file)) return;
+    const yaml = snapshot.yaml(file);
+    out[file] = yaml;
+    out[mappedName(module, file)] = yaml;
+  };
+  for (const file of Object.keys(snapshot.documents)) assign(file);
+  for (const file of files) assign(file);
   return out;
 };
 
@@ -405,7 +480,7 @@ const moduleMigrationFiles = async (
     diffs.push(parseDiff(text, path));
     grouped.set(module, diffs);
     const list = chains.get(module) ?? [];
-    list.push({ seq: Number(match[3]), snapshot: VersionSnapshot.combine(diffs) });
+    list.push({ seq: Number(match[3]), snapshot: combineVersionDiffs(diffs) });
     chains.set(module, list);
   }
 
@@ -413,10 +488,10 @@ const moduleMigrationFiles = async (
     const last = chains.get(module)?.at(-1)?.snapshot;
     const files = splitList(ctx.settings[`version.files.${module}`]);
     if (last === undefined) continue;
-    for (const file of files.filter((name) => name !== "settings.yaml" && name !== "services.yaml" && name !== "routes.yaml" && !name.endsWith("_services.yaml"))) {
+    for (const file of files.filter((name) => !skipVersionCheck(name))) {
       const live = (await ctx.reader.exists(file)) ? await ctx.reader.read(file) : undefined;
       const authored = (await ctx.reader.exists(`${file}.authored`)) ? await ctx.reader.read(`${file}.authored`) : live;
-      if (!snapshotMatches(last, file, authored, file === "datasource.yaml" ? defaultDatasourceYaml : undefined)) {
+      if (!snapshotMatches(last, file, authored, isDatasourceYaml(file) ? defaultDatasourceYaml : undefined)) {
         throw new Error(`${file} differs from the frozen version diffs; run datasources version first`);
       }
     }
