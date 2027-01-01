@@ -4425,6 +4425,48 @@ types: []
     expect(sql).not.toMatch(/CREATE TABLE "leaves"/);
   });
 
+  it("skips migrations when no SQL dialect is configured", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const store = mem({
+      [join(input, "types.yaml")]: `version: 1.0.0
+types:
+  - note:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`,
+      [join(input, "datasource.yaml")]: defaultDatasourceYaml,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+    });
+    const previous = {
+      PROVIDER: process.env.PROVIDER,
+      DATASOURCE_URL: process.env.DATASOURCE_URL,
+      INSTALLED_PROVIDERS: process.env.INSTALLED_PROVIDERS,
+    };
+    delete process.env.PROVIDER;
+    delete process.env.DATASOURCE_URL;
+    delete process.env.INSTALLED_PROVIDERS;
+    try {
+      const io = deps(store.fs);
+      expect(await exec(["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"], io, cwd)).toBe(0);
+      expect(io.logs).toContain("no SQL dialect configured; skipped migrations");
+      expect(store.files[join(cwd, "sql/sqlite/migrations/0001_initial_up.sql")]).toBeUndefined();
+      const create = deps(store.fs);
+      expect(await exec(["migrations", "create", "--cwd", cwd], create, cwd)).toBe(0);
+      expect(create.logs).toEqual(["no SQL dialect configured; skipped migrations"]);
+    } finally {
+      if (previous.PROVIDER === undefined) delete process.env.PROVIDER;
+      else process.env.PROVIDER = previous.PROVIDER;
+      if (previous.DATASOURCE_URL === undefined) delete process.env.DATASOURCE_URL;
+      else process.env.DATASOURCE_URL = previous.DATASOURCE_URL;
+      if (previous.INSTALLED_PROVIDERS === undefined) delete process.env.INSTALLED_PROVIDERS;
+      else process.env.INSTALLED_PROVIDERS = previous.INSTALLED_PROVIDERS;
+    }
+  });
+
   it("versions a module then its dependents so generate all can write the next migration", async () => {
     const cwd = "app";
     const input = join(cwd, "deterministic");
@@ -4508,5 +4550,248 @@ types: []
     io.logs.length = 0;
     await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
     expect(io.logs).toEqual(["unchanged"]);
+  });
+
+  it("replays a flat module chain after a folder move without new SQL", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const identity = `version: 1.0.0
+types:
+  - user:
+      tags: [datasource_type]
+      fields:
+        - id:
+            type: integer
+            is_id: true
+        - email:
+            type: string
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: "version: 1.0.0\nincludes:\n  - file: identity.yaml\ntypes: []\n",
+      [join(input, "identity.yaml")]: identity,
+      [join(input, "datasource.yaml")]: `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+    });
+    const io = deps(store.fs);
+    const flags = { cwd, languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(
+      await exec(["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"], io, cwd),
+    ).toBe(0);
+    const first = store.files[join(cwd, "sql/sqlite/migrations/0001_identity_initial_up.sql")];
+    expect(first).toMatch(/CREATE TABLE/i);
+    delete store.files[join(input, "identity.yaml")];
+    store.files[join(input, "identity", "types.yaml")] = identity;
+    store.files[join(input, "types.yaml")] = "version: 1.0.0\nincludes:\n  - file: identity/types.yaml\ntypes: []\n";
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(store.files[io.logs.find((line) => line.includes("versions/identity/"))!]).toMatch(/moved_from: identity.yaml/);
+    expect(
+      await exec(["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"], io, cwd),
+    ).toBe(0);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0001_identity_initial_up.sql")]).toBe(first);
+    expect(store.files[join(cwd, "sql/sqlite/migrations/0003_identity_0002_up.sql")]).toBeUndefined();
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(io.logs).toEqual(["unchanged"]);
+  });
+
+  it("generate all writes folder-layout module migrations with ../ includes", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const base = `version: 1.0.0
+types:
+  - base:
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const other = `version: 1.0.0
+includes:
+  - file: ../base.yaml
+types:
+  - topic:
+      tags: [datasource_type]
+      inherits: base
+      fields: []
+`;
+    const cms = `version: 1.0.0
+includes:
+  - file: ../base.yaml
+  - file: ../other/types.yaml
+types:
+  - language:
+      tags: [datasource_type]
+      inherits: base
+      fields:
+        - topic_id:
+            references: topic.id
+        - name:
+            type: string
+`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: `version: 1.0.0
+includes:
+  - file: other/types.yaml
+  - file: cms/types.yaml
+types: []
+`,
+      [join(input, "base.yaml")]: base,
+      [join(input, "other", "types.yaml")]: other,
+      [join(input, "cms", "types.yaml")]: cms,
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "datasource.sqlite.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+    });
+    const io = deps(store.fs);
+    const flags = { cwd, languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(
+      await exec(
+        ["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"],
+        io,
+        cwd,
+      ),
+    ).toBe(0);
+    const cmsUp = store.files[join(cwd, "sql/sqlite/migrations/0001_cms_initial_up.sql")];
+    expect(cmsUp).toMatch(/CREATE TABLE/i);
+    expect(cmsUp).toMatch(/"languages"/);
+    expect(cmsUp).toMatch(/"topics"/);
+    expect(Object.keys(store.files).some((path) => path.includes("versions/other/"))).toBe(true);
+    expect(Object.keys(store.files).some((path) => path.includes("versions/cms/"))).toBe(true);
+  });
+
+  it("versions a folder move that rewrites includes then emits the next column migration", async () => {
+    const cwd = "app";
+    const input = join(cwd, "deterministic");
+    const base = `version: 1.0.0
+types:
+  - base:
+      fields:
+        - id:
+            type: integer
+            is_id: true
+`;
+    const endpoints = `version: 1.0.0
+includes:
+  - file: base.yaml
+types:
+  - endpoint:
+      tags: [datasource_type]
+      inherits: base
+      fields:
+        - name:
+            type: string
+`;
+    const endpointsFolder = `version: 1.0.0
+includes:
+  - file: ../base.yaml
+types:
+  - endpoint:
+      tags: [datasource_type]
+      inherits: base
+      fields:
+        - name:
+            type: string
+`;
+    const services = "services:\n  - endpoints: {}\n";
+    const quotas = (include: string, caption: boolean): string => `version: 1.0.0
+includes:
+  - file: ${include}
+types:
+  - quota:
+      tags: [datasource_type]
+      inherits: base
+      fields:
+        - endpoint_id:
+            references: endpoint.id
+        - label:
+            type: string
+${
+  caption
+    ? `        - caption:
+            type: string
+            is_nullable: true
+`
+    : ""
+}`;
+    const datasource = `version: 1.0.0
+includes:
+  - types:
+      filter: tag == "datasource_type"
+types: []
+`;
+    const store = mem({
+      [join(input, "types.yaml")]: `version: 1.0.0
+includes:
+  - file: endpoints.yaml
+  - file: quotas.yaml
+types: []
+`,
+      [join(input, "base.yaml")]: base,
+      [join(input, "endpoints.yaml")]: endpoints,
+      [join(input, "endpoints_services.yaml")]: services,
+      [join(input, "quotas.yaml")]: quotas("endpoints.yaml", false),
+      [join(input, "datasource.yaml")]: datasource,
+      [join(input, "datasource.sqlite.yaml")]: datasource,
+      [join(input, "settings.yaml")]: "settings:\n  backend:\n    datasources: sqlite\n",
+      [join(cwd, ".env")]: "INSTALLED_PROVIDERS=sqlite\n",
+    });
+    const io = deps(store.fs);
+    const flags = { cwd, languages: [], datasources: [], dryRun: false, yes: false };
+    const now = () => new Date("2026-10-16T08:34:00.000Z");
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    expect(
+      await exec(
+        ["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"],
+        io,
+        cwd,
+      ),
+    ).toBe(0);
+    delete store.files[join(input, "endpoints.yaml")];
+    delete store.files[join(input, "endpoints_services.yaml")];
+    store.files[join(input, "endpoints", "types.yaml")] = endpointsFolder;
+    store.files[join(input, "endpoints", "services.yaml")] = services;
+    store.files[join(input, "types.yaml")] = `version: 1.0.0
+includes:
+  - file: endpoints/types.yaml
+  - file: quotas.yaml
+types: []
+`;
+    store.files[join(input, "quotas.yaml")] = quotas("endpoints/types.yaml", false);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: [] }, flags, io, now);
+    const moveDiff = store.files[io.logs.find((line) => line.includes("versions/endpoints/"))!];
+    expect(moveDiff).toMatch(/moved_from: endpoints.yaml/);
+    expect(moveDiff).toMatch(/moved_from: endpoints_services.yaml/);
+    store.files[join(input, "quotas.yaml")] = quotas("endpoints/types.yaml", true);
+    io.logs.length = 0;
+    await applyVersion({ kind: "version", input: "deterministic", modules: ["quotas"] }, flags, io, now);
+    expect(
+      await exec(
+        ["generate", "all", "--dialect", "typescript", "--cwd", cwd, "--no-auto-migrate-up"],
+        io,
+        cwd,
+      ),
+    ).toBe(0);
+    const third = Object.keys(store.files).find((path) => /quotas_0003_up\.sql$/.test(path));
+    expect(store.files[third!]).toMatch(/ADD COLUMN/i);
+    expect(store.files[third!]).toMatch(/caption/i);
   });
 });

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Fs } from "../io.ts";
-import { discoverModules, moduleOrder, stemOf, usesModuleVersions } from "./modules.ts";
+import { discoverModules, moduleOrder, resolveInclude, stemOf, usesModuleVersions } from "./modules.ts";
 
 const tree = (files: Record<string, string>): Fs => ({
   readFile: async (path) => {
@@ -28,6 +28,15 @@ describe("modules", () => {
     expect(stemOf("users/types.yaml")).toBe("users");
     expect(stemOf("accounts_ledger.yaml")).toBe("accounts_ledger");
     expect(stemOf("types.yaml")).toBe("types");
+  });
+
+  it("resolves includes relative to the including file", () => {
+    expect(resolveInclude("types.yaml", "accounts_ledger/types.yaml")).toBe("accounts_ledger/types.yaml");
+    expect(resolveInclude("accounts_ledger/types.yaml", "../base.yaml")).toBe("base.yaml");
+    expect(resolveInclude("accounts_ledger/types.yaml", "extra.yaml")).toBe("accounts_ledger/extra.yaml");
+    expect(resolveInclude("types.yaml", "/abs.yaml")).toBe("abs.yaml");
+    expect(resolveInclude("identity/types.yaml", "./extra.yaml")).toBe("identity/extra.yaml");
+    expect(resolveInclude("identity\\types.yaml", "extra.yaml")).toBe("identity/extra.yaml");
   });
 
   it("discovers included stems, root files, and a cross-module foreign key", async () => {
@@ -214,6 +223,80 @@ types:
       dir,
     );
     expect(modules.find((module) => module.name === "notes")?.dependsOn).toEqual([]);
+  });
+
+  it("discovers the same modules from flat files and module folders", async () => {
+    const flat = await discoverModules(
+      tree({
+        [join("flat", "types.yaml")]: "includes:\n  - file: identity.yaml\n  - file: applications.yaml\ntypes: []\n",
+        [join("flat", "identity.yaml")]: "types:\n  - user:\n      fields:\n        - id:\n            type: integer\n",
+        [join("flat", "identity_datasource.yaml")]: "types: []\n",
+        [join("flat", "identity_datasource_seeds.yaml")]: "seeds: []\n",
+        [join("flat", "identity_services.yaml")]: "services: []\n",
+        [join("flat", "applications.yaml")]: `types:
+  - application:
+      fields:
+        - owner_id:
+            references: user.id
+`,
+        [join("flat", "datasource.yaml")]: "types: []\n",
+      }),
+      "flat",
+    );
+    const folder = await discoverModules(
+      tree({
+        [join("folder", "types.yaml")]:
+          "includes:\n  - file: identity/types.yaml\n  - file: applications/types.yaml\ntypes: []\n",
+        [join("folder", "identity", "types.yaml")]: "includes:\n  - file: extra.yaml\ntypes:\n  - user:\n      fields:\n        - id:\n            type: integer\n",
+        [join("folder", "identity", "extra.yaml")]: "types: []\n",
+        [join("folder", "identity", "datasource.yaml")]: "types: []\n",
+        [join("folder", "identity", "datasource_seeds.yaml")]: "seeds: []\n",
+        [join("folder", "identity", "services.yaml")]: "services: []\n",
+        [join("folder", "identity", "datasource.sqlite.yaml")]: "types: []\n",
+        [join("folder", "identity", "ignore.yaml")]: "ignore-types: []\n",
+        [join("folder", "applications", "types.yaml")]: `includes:
+  - file: ../base.yaml
+types:
+  - application:
+      fields:
+        - owner_id:
+            references: user.id
+`,
+        [join("folder", "base.yaml")]: "types: []\n",
+        [join("folder", "datasource.yaml")]: "types: []\n",
+      }),
+      "folder",
+    );
+    expect(folder.map((module) => module.name).sort()).toEqual(flat.map((module) => module.name).sort());
+    expect(folder.find((module) => module.name === "applications")?.dependsOn).toEqual(["identity"]);
+    expect(flat.find((module) => module.name === "applications")?.dependsOn).toEqual(["identity"]);
+    expect(folder.find((module) => module.name === "identity")?.files).toEqual([
+      "identity/datasource.sqlite.yaml",
+      "identity/datasource.yaml",
+      "identity/datasource_seeds.yaml",
+      "identity/extra.yaml",
+      "identity/services.yaml",
+      "identity/types.yaml",
+    ]);
+    expect(folder.find((module) => module.name === "root")?.files).toEqual(["datasource.yaml", "types.yaml"]);
+    expect(flat.find((module) => module.name === "identity")?.files).toEqual([
+      "identity.yaml",
+      "identity_datasource.yaml",
+      "identity_datasource_seeds.yaml",
+      "identity_services.yaml",
+    ]);
+  });
+
+  it("keeps override file lists that name module-folder paths", async () => {
+    const modules = await discoverModules(
+      tree({
+        [join("app", "types.yaml")]: "types: []\n",
+        [join("app", "notes", "datasource_seeds.yaml")]: "seeds: []\n",
+        [join("app", "settings.yaml")]: "modules:\n  notes:\n    files: [notes/datasource_seeds.yaml]\n",
+      }),
+      "app",
+    );
+    expect(modules.find((module) => module.name === "notes")?.files).toEqual(["notes/datasource_seeds.yaml"]);
   });
 
   it("treats a versions directory as module layout and a flat chain as legacy", async () => {

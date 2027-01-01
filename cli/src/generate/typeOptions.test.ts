@@ -460,6 +460,24 @@ types:
     expect(opts.get("gender")?.readonlyLookup).toBe(true);
   });
 
+  it("reads options from a module-folder datasource include", async () => {
+    const reader = memoryReader({
+      "datasource.yaml": `version: 1.0.0
+includes:
+  - file: identity/datasource.yaml
+types: []
+`,
+      "identity/datasource.yaml": `version: 1.0.0
+types:
+  - gender:
+      options:
+        - readonly_lookup: true
+`,
+    });
+    const opts = await typeOptionsOf(reader);
+    expect(opts.get("gender")?.readonlyLookup).toBe(true);
+  });
+
   it("plans cache_lookup for contacts and complex-game lookup types", async () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const planSample = async (dir: string, names: Record<string, number>): Promise<void> => {

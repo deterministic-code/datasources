@@ -130,4 +130,50 @@ describe("delta", () => {
     expect(asDocument({ a: 1 }, "diff.yaml")).toEqual({ a: 1 });
     expect(() => asDocument([], "diff.yaml")).toThrow(/diff.yaml: expected a mapping/);
   });
+
+  it("replaces an includes list instead of keying entries by file", () => {
+    const before: Json = {
+      includes: [{ file: "identity.yaml" }, { file: "applications.yaml" }],
+      types: [],
+    };
+    const after: Json = {
+      includes: [{ file: "identity/types.yaml" }, { file: "applications.yaml" }],
+      types: [],
+    };
+    expect(delta(before, after)).toEqual({
+      includes: [{ file: "identity/types.yaml" }, { file: "applications.yaml" }],
+    });
+    expect(delta([{ file: "a.yaml" }, { file: "b.yaml" }], [{ file: "c.yaml" }, { file: "d.yaml" }])).toEqual([
+      { file: "c.yaml" },
+      { file: "d.yaml" },
+    ]);
+  });
+
+  it("records a move without a removed or added envelope", () => {
+    expect(parse(render([{ path: "identity/types.yaml", before: { n: 1 }, after: { n: 1 }, movedFrom: "identity.yaml" }]))).toEqual({
+      "identity/types.yaml": { moved_from: "identity.yaml" },
+    });
+    expect(parse(render([{ path: "identity/types.yaml", after: { n: 1 }, movedFrom: "identity.yaml" }]))).toEqual({
+      "identity/types.yaml": { moved_from: "identity.yaml" },
+    });
+    expect(
+      parse(render([{ path: "identity/types.yaml", before: { n: 1 }, after: { n: 2 }, movedFrom: "identity.yaml" }])),
+    ).toEqual({
+      "identity/types.yaml": { moved_from: "identity.yaml", n: 2 },
+    });
+    expect(parse(render([{ path: "note.yaml", before: "old", after: "new", movedFrom: "legacy.yaml" }]))).toEqual({
+      "note.yaml": { moved_from: "legacy.yaml", content: "new" },
+    });
+    expect(
+      parse(
+        render([
+          { path: "identity.yaml", before: { n: 1 } },
+          { path: "identity/types.yaml", before: { n: 1 }, after: { n: 1 }, movedFrom: "identity.yaml" },
+          { path: "gone.yaml", movedFrom: "missing.yaml" },
+        ]),
+      ),
+    ).toEqual({
+      "identity/types.yaml": { moved_from: "identity.yaml" },
+    });
+  });
 });

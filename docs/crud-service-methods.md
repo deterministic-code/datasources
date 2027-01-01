@@ -36,7 +36,7 @@ includes:
 services: []
 ```
 
-`version` snapshots YAML in the deterministic project. An included file belongs to its module chain under `versions/<module>/`, or to the flat `version-*` chain when that legacy layout is already present. Editing it writes the next diff for that chain.
+`version` snapshots YAML in the deterministic project. An included file belongs to its module chain under `versions/<module>/`, or to the flat `version-*` chain when that legacy layout is already present. Module services live in `<module>_services.yaml` or `<module>/services.yaml`. Editing either writes the next diff for that chain.
 
 The bound type is the first name in `types`. Method `input` and `output` must match the parameters and return type the grammar implies. `options` is a list of `{ name, value }` strings. A missing list is empty. Duplicate `name` values fail generate.
 

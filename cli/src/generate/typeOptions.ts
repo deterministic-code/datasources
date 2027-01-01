@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import type { IDeterministicReader } from "@deterministic-code/generators-common/deterministic-reader";
+import { resolvedIncludes } from "../version/modules.ts";
 import { datasourceEngines } from "./datasourceYaml.ts";
 
 const KNOWN = new Set(["readonly_lookup", "cache_lookup"]);
@@ -43,18 +44,6 @@ export const parseTypeOptions = (text: string): Map<string, TypeOptions> => {
   return out;
 };
 
-const includeFiles = (text: string): string[] => {
-  const root = parseYaml(text) as { includes?: unknown };
-  if (!Array.isArray(root.includes)) return [];
-  return root.includes.flatMap((item) => {
-    if (item === null) return [];
-    if (typeof item !== "object") return [];
-    if (!("file" in item)) return [];
-    const file = (item as { file: unknown }).file;
-    return typeof file === "string" ? [file] : [];
-  });
-};
-
 const datasourceFiles = (): string[] => [
   "datasource.yaml",
   ...datasourceEngines.map((engine) => `datasource.${engine}.yaml`),
@@ -73,7 +62,7 @@ const mergeTypeOptions = async (
     seen.add(file);
     const text = await reader.read(file);
     for (const [name, opts] of parseTypeOptions(text)) out.set(name, opts);
-    queue.push(...includeFiles(text));
+    queue.push(...resolvedIncludes(file, text));
   }
 };
 

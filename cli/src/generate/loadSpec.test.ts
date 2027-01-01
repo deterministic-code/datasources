@@ -679,6 +679,43 @@ users.yaml:
     expect(loaded.settings["version.diffs"]).toBe(path);
   });
 
+  it("loads an include that resolves outside the spec directory", async () => {
+    const dir = "app";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "identity.yaml"], {
+        [join(dir, "types.yaml")]: "includes:\n  - file: identity.yaml\ntypes: []\n",
+        [join(dir, "identity.yaml")]: "includes:\n  - file: ../outside.yaml\ntypes: []\n",
+        [join("outside.yaml")]: "types:\n  - outside:\n      fields: []\n",
+      }),
+      dir,
+    );
+    expect(loaded.files["../outside.yaml"]).toMatch(/outside:/);
+  });
+
+  it("loads module-folder files and resolves includes from the including file", async () => {
+    const dir = "app";
+    const loaded = await loadSpec(
+      mem(["types.yaml", "identity", "base.yaml"], {
+        [join(dir, "types.yaml")]: "includes:\n  - file: identity/types.yaml\ntypes: []\n",
+        [join(dir, "identity", "types.yaml")]: `includes:
+  - file: ../base.yaml
+types:
+  - user:
+      fields:
+        - id:
+            type: integer
+`,
+        [join(dir, "base.yaml")]: "types:\n  - base:\n      fields: []\n",
+        [join(dir, "identity", "datasource.yaml")]: "types: []\n",
+      }),
+      dir,
+    );
+    expect(loaded.files["identity/types.yaml"]).toMatch(/user:/);
+    expect(loaded.files["base.yaml"]).toMatch(/base:/);
+    expect(loaded.files["types.yaml"]).toMatch(/user:/);
+    expect(loaded.settings["version.files.identity"]).toBe("identity/datasource.yaml,identity/types.yaml");
+  });
+
   it("skips a version directory without a diff", async () => {
     const dir = "app";
     const loaded = await loadSpec(

@@ -3,7 +3,7 @@ import type { Fs } from "../io.ts";
 import { defaultDatasourceYaml } from "./defaultDatasourceYaml.ts";
 import { settingsFrom } from "./settingsFlat.ts";
 import { resolveIncludes } from "./resolveIncludes.ts";
-import { discoverModules, includeFiles, moduleOrder, usesModuleVersions } from "../version/modules.ts";
+import { discoverModules, includeFiles, moduleOrder, resolveInclude, usesModuleVersions } from "../version/modules.ts";
 
 export { defaultDatasourceYaml };
 
@@ -81,12 +81,15 @@ export const loadSpec = async (
     }
   }
   const loadNestedIncludes = async (name: string, text: string): Promise<void> => {
-    for (const file of includeFiles(text)) {
-      if (files[file] !== undefined) continue;
-      const child = await readOptional(fs, join(dir, file));
+    for (const raw of includeFiles(text)) {
+      const resolved = resolveInclude(name, raw);
+      if (files[resolved] !== undefined || files[raw] !== undefined) continue;
+      const nested = await readOptional(fs, join(dir, resolved));
+      const child = nested ?? (await readOptional(fs, join(dir, raw)));
       if (child === undefined) continue;
-      files[file] = child;
-      await loadNestedIncludes(file, child);
+      const key = nested === undefined ? raw : resolved;
+      files[key] = child;
+      await loadNestedIncludes(key, child);
     }
   };
   for (const [name, text] of Object.entries(files)) {
